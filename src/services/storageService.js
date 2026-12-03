@@ -1,6 +1,23 @@
-import { CATEGORIES } from '../config/gradeRules';
+import { CATEGORIES, GRADE_RULES } from '../config/gradeRules';
 
 const STORAGE_KEY = 'bilsem_zeka_v1_data';
+
+function getTodayStr() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function getYesterdayStr() {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 
 function createInitialStats() {
   const stats = {};
@@ -16,18 +33,134 @@ function createInitialStats() {
   return stats;
 }
 
+function normalizeProfile(profile) {
+  if (!profile) return null;
+  const stats = { ...createInitialStats(), ...(profile.stats || {}) };
+  const today = getTodayStr();
+  const dailyProgress =
+    profile.dailyProgress?.date === today
+      ? profile.dailyProgress
+      : { date: today, count: 0 };
+
+  const defaultVoice = GRADE_RULES[profile.grade]?.autoVoice ?? true;
+
+  return {
+    ...profile,
+    stats,
+    stars: profile.stars || 0,
+    dailyGoal: profile.dailyGoal || 10,
+    dailyProgress,
+    dayStreak: profile.dayStreak || 0,
+    lastActiveDate: profile.lastActiveDate || null,
+    currentCorrectStreak: profile.currentCorrectStreak || 0,
+    bestCorrectStreak: profile.bestCorrectStreak || 0,
+    voiceEnabled: typeof profile.voiceEnabled === 'boolean' ? profile.voiceEnabled : defaultVoice,
+    history: Array.isArray(profile.history) ? profile.history : [],
+  };
+}
+
 function readStore() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { profiles: [], activeProfileId: null, parentPin: '1234' };
-    return JSON.parse(raw);
+    if (!raw) return { profiles: [], activeProfileId: null };
+    const parsed = JSON.parse(raw);
+    return {
+      profiles: (parsed.profiles || []).map(normalizeProfile),
+      activeProfileId: parsed.activeProfileId || null,
+    };
   } catch {
-    return { profiles: [], activeProfileId: null, parentPin: '1234' };
+    return { profiles: [], activeProfileId: null };
   }
 }
 
 function writeStore(data) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+export function getRankInfo(stars = 0) {
+  const ranks = [
+    { name: 'Meraklı Kâşif', min: 0, icon: '🌱', next: 100 },
+    { name: 'Dikkat Dedektifi', min: 100, icon: '🔍', next: 250 },
+    { name: 'Örüntü Avcısı', min: 250, icon: '🧩', next: 500 },
+    { name: 'Mantık Kaptanı', min: 500, icon: '🧭', next: 1000 },
+    { name: 'Zeka Ustası', min: 1000, icon: '🏆', next: null },
+  ];
+  let current = ranks[0];
+  for (const r of ranks) {
+    if (stars >= r.min) current = r;
+  }
+  return current;
+}
+
+export function getProfileBadges(profile) {
+  const p = normalizeProfile(profile);
+  const totalSolved = Object.values(p.stats).reduce((sum, s) => sum + s.solved, 0);
+  const totalCorrect = Object.values(p.stats).reduce((sum, s) => sum + s.correct, 0);
+  const maxDifficulty = Math.max(...Object.values(p.stats).map((s) => s.difficulty || 1));
+
+  return [
+    {
+      id: 'first_step',
+      title: 'İlk Adım',
+      desc: 'İlk soruyu tamamladın',
+      icon: '🚀',
+      unlocked: totalSolved >= 1,
+    },
+    {
+      id: 'ten_correct',
+      title: 'Onluk Yıldız',
+      desc: 'Toplam 10 doğru cevaba ulaştın',
+      icon: '⭐',
+      unlocked: totalCorrect >= 10,
+    },
+    {
+      id: 'streak_5',
+      title: 'Hatasız Seri',
+      desc: 'Üst üste 5 soruyu doğru bildin',
+      icon: '🔥',
+      unlocked: p.bestCorrectStreak >= 5,
+    },
+    {
+      id: 'daily_goal',
+      title: 'Günlük Şampiyon',
+      desc: 'Günlük soru hedefini tamamladın',
+      icon: '🎯',
+      unlocked: p.dailyProgress.count >= p.dailyGoal,
+    },
+    {
+      id: 'level_3',
+      title: 'Seviye Ustası',
+      desc: 'Bir modülde Seviye 3 ve üzerine çıktın',
+      icon: '🧠',
+      unlocked: maxDifficulty >= 3,
+    },
+    {
+      id: 'first_exam',
+      title: 'Sınav Provası',
+      desc: 'İlk BİLSEM Mini Denemesini bitirdin',
+      icon: '🏅',
+      unlocked: p.history.length >= 1,
+    },
+  ];
+}
+
+function bumpDailyActivity(profile, addedQuestions = 1) {
+  const today = getTodayStr();
+  const yesterday = getYesterdayStr();
+
+  if (profile.dailyProgress.date !== today) {
+    profile.dailyProgress = { date: today, count: 0 };
+  }
+  profile.dailyProgress.count += addedQuestions;
+
+  if (profile.lastActiveDate !== today) {
+    if (profile.lastActiveDate === yesterday) {
+      profile.dayStreak = (profile.dayStreak || 0) + 1;
+    } else {
+      profile.dayStreak = 1;
+    }
+    profile.lastActiveDate = today;
+  }
 }
 
 export const storageService = {
@@ -48,16 +181,19 @@ export const storageService = {
 
   createProfile({ name, grade, avatar = '🦊' }) {
     const store = readStore();
-    const newProfile = {
+    const g = Number(grade);
+    const newProfile = normalizeProfile({
       id: `usr_${Date.now()}`,
       name: name.trim(),
-      grade: Number(grade),
+      grade: g,
       avatar,
       stars: 0,
+      dailyGoal: 10,
+      voiceEnabled: GRADE_RULES[g]?.autoVoice ?? true,
       stats: createInitialStats(),
       history: [],
       createdAt: new Date().toISOString(),
-    };
+    });
     store.profiles.push(newProfile);
     store.activeProfileId = newProfile.id;
     writeStore(store);
@@ -73,6 +209,34 @@ export const storageService = {
     writeStore(store);
   },
 
+  updateProfileSettings(profileId, updates) {
+    const store = readStore();
+    const idx = store.profiles.findIndex((p) => p.id === profileId);
+    if (idx === -1) return null;
+    store.profiles[idx] = normalizeProfile({ ...store.profiles[idx], ...updates });
+    writeStore(store);
+    return store.profiles[idx];
+  },
+
+  resetProfileStats(profileId) {
+    const store = readStore();
+    const idx = store.profiles.findIndex((p) => p.id === profileId);
+    if (idx === -1) return null;
+    store.profiles[idx] = normalizeProfile({
+      ...store.profiles[idx],
+      stars: 0,
+      stats: createInitialStats(),
+      history: [],
+      dailyProgress: { date: getTodayStr(), count: 0 },
+      dayStreak: 0,
+      lastActiveDate: null,
+      currentCorrectStreak: 0,
+      bestCorrectStreak: 0,
+    });
+    writeStore(store);
+    return store.profiles[idx];
+  },
+
   recordAnswer(profileId, { category, isCorrect, responseTimeMs }) {
     const store = readStore();
     const profile = store.profiles.find((p) => p.id === profileId);
@@ -81,16 +245,22 @@ export const storageService = {
     const catStat = profile.stats[category];
     catStat.solved += 1;
     catStat.totalTimeMs += responseTimeMs;
+    bumpDailyActivity(profile, 1);
 
     if (isCorrect) {
       catStat.correct += 1;
       profile.stars += 10;
+      profile.currentCorrectStreak += 1;
+      if (profile.currentCorrectStreak > profile.bestCorrectStreak) {
+        profile.bestCorrectStreak = profile.currentCorrectStreak;
+      }
       catStat.streak = catStat.streak >= 0 ? catStat.streak + 1 : 1;
       if (catStat.streak >= 3 && catStat.difficulty < 5) {
         catStat.difficulty += 1;
         catStat.streak = 0;
       }
     } else {
+      profile.currentCorrectStreak = 0;
       catStat.streak = catStat.streak <= 0 ? catStat.streak - 1 : -1;
       if (catStat.streak <= -2 && catStat.difficulty > 1) {
         catStat.difficulty -= 1;
@@ -100,5 +270,44 @@ export const storageService = {
 
     writeStore(store);
     return catStat;
+  },
+
+  recordExamResult(profileId, { results }) {
+    const store = readStore();
+    const profile = store.profiles.find((p) => p.id === profileId);
+    if (!profile) return null;
+
+    let correctCount = 0;
+    let totalTimeMs = 0;
+
+    results.forEach((item) => {
+      const catStat = profile.stats[item.category];
+      if (catStat) {
+        catStat.solved += 1;
+        catStat.totalTimeMs += item.responseTimeMs;
+        if (item.isCorrect) catStat.correct += 1;
+      }
+      totalTimeMs += item.responseTimeMs;
+      if (item.isCorrect) correctCount += 1;
+    });
+
+    const earnedStars = correctCount * 15;
+    profile.stars += earnedStars;
+    bumpDailyActivity(profile, results.length);
+
+    const summary = {
+      id: `exam_${Date.now()}`,
+      date: new Date().toLocaleDateString('tr-TR'),
+      grade: profile.grade,
+      total: results.length,
+      correct: correctCount,
+      accuracy: Math.round((correctCount / results.length) * 100),
+      avgTimeSec: Number((totalTimeMs / results.length / 1000).toFixed(1)),
+      earnedStars,
+    };
+
+    profile.history = [summary, ...profile.history].slice(0, 15);
+    writeStore(store);
+    return summary;
   },
 };
