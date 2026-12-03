@@ -12,6 +12,26 @@ function resolveColor(c) {
   return COLOR_MAP[c] || c;
 }
 
+const QUAD_PATHS = [
+  'M 50 50 L 50 12 A 38 38 0 0 1 88 50 Z', // 0: Sağ üst
+  'M 50 50 L 88 50 A 38 38 0 0 1 50 88 Z', // 1: Sağ alt
+  'M 50 50 L 50 88 A 38 38 0 0 1 12 50 Z', // 2: Sol alt
+  'M 50 50 L 12 50 A 38 38 0 0 1 50 12 Z', // 3: Sol üst
+];
+
+const SEGMENT_COORDS = {
+  top: [18, 18, 82, 18],
+  right: [82, 18, 82, 82],
+  bottom: [18, 82, 82, 82],
+  left: [18, 18, 18, 82],
+  diag1: [18, 18, 82, 82],
+  diag2: [82, 18, 18, 82],
+  midH: [18, 50, 82, 50],
+  midV: [50, 18, 50, 82],
+};
+
+const DOT_COORDS = [22, 50, 78];
+
 function renderBaseShape(shape, { fillColor, strokeColor, strokeWidth, dotted }) {
   const dot = dotted ? (
     <circle cx="50" cy="50" r="11" fill="#ffffff" stroke={strokeColor} strokeWidth="3" />
@@ -99,6 +119,7 @@ function renderBaseShape(shape, { fillColor, strokeColor, strokeWidth, dotted })
 }
 
 export function ShapeSvg({
+  kind = 'shape',
   shape = 'circle',
   color = '#2563eb',
   rotation = 0,
@@ -108,13 +129,93 @@ export function ShapeSvg({
   scale = 'md',
   innerShape = null,
   innerColor = null,
+  slices = [],
+  dots = [],
+  segs = [],
 }) {
   const mainColor = resolveColor(color);
+
+  // 1. DİLİM BOYAMA (4 ÇEYREKLİ DAİRE)
+  if (kind === 'quad') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 100 100" className="select-none" aria-hidden="true">
+        <circle cx="50" cy="50" r="38" fill="#ffffff" stroke="#334155" strokeWidth="3.5" />
+        {slices.map((idx) => (
+          <path key={idx} d={QUAD_PATHS[idx]} fill={mainColor} />
+        ))}
+        <line x1="50" y1="12" x2="50" y2="88" stroke="#334155" strokeWidth="3" />
+        <line x1="12" y1="50" x2="88" y2="50" stroke="#334155" strokeWidth="3" />
+        <circle cx="50" cy="50" r="38" fill="none" stroke="#334155" strokeWidth="3.5" />
+      </svg>
+    );
+  }
+
+  // 2. HÜCRE İÇİ KONUM HAREKETİ (3x3 NOKTA IZGARASI)
+  if (kind === 'dots3x3') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 100 100" className="select-none" aria-hidden="true">
+        <rect x="8" y="8" width="84" height="84" rx="14" fill="#ffffff" stroke="#cbd5e1" strokeWidth="3" />
+        {[0, 1, 2].map((r) =>
+          [0, 1, 2].map((c) => (
+            <circle key={`${r}-${c}`} cx={DOT_COORDS[c]} cy={DOT_COORDS[r]} r="4" fill="#e2e8f0" />
+          ))
+        )}
+        {dots.map((d, i) => {
+          const r = Math.floor(d.idx / 3);
+          const c = d.idx % 3;
+          return (
+            <circle
+              key={`${d.idx}-${i}`}
+              cx={DOT_COORDS[c]}
+              cy={DOT_COORDS[r]}
+              r="10.5"
+              fill={resolveColor(d.color || mainColor)}
+            />
+          );
+        })}
+      </svg>
+    );
+  }
+
+  // 3. BİRLEŞTİRME VE SİLME (TOPLAMA / XOR ÇİZGİ MATRİSİ)
+  if (kind === 'segments') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 100 100" className="select-none" aria-hidden="true">
+        <rect
+          x="18"
+          y="18"
+          width="64"
+          height="64"
+          fill="#ffffff"
+          stroke="#e2e8f0"
+          strokeWidth="2.5"
+          strokeDasharray="5 5"
+        />
+        {segs.map((name) => {
+          const coords = SEGMENT_COORDS[name];
+          if (!coords) return null;
+          return (
+            <line
+              key={name}
+              x1={coords[0]}
+              y1={coords[1]}
+              x2={coords[2]}
+              y2={coords[3]}
+              stroke={mainColor}
+              strokeWidth="8"
+              strokeLinecap="round"
+            />
+          );
+        })}
+      </svg>
+    );
+  }
+
+  // 4. STANDART ŞEKİL (ADET, BOYUT, DÖNDÜRME, İÇ İÇE)
   const isOutline = fill === 'outline' || Boolean(innerShape);
   const isDotted = !innerShape && (fill === 'dotted' || fill === 'dot');
   const fillColor = isOutline ? (innerShape ? '#ffffff' : 'none') : mainColor;
   const strokeWidth = isOutline ? 8 : 3;
-
   const scaleFactor = scale === 'sm' ? 0.52 : scale === 'lg' ? 1.0 : 0.78;
 
   const positionsByCount = {
