@@ -1,0 +1,65 @@
+export const CATEGORIES = {
+  matrix: { id: 'matrix', label: 'Matris ve Örüntü', activeInMvp: true },
+  memory: { id: 'memory', label: 'Görsel Hafıza', activeInMvp: false },
+  cipher: { id: 'cipher', label: 'Şifreleme ve Kodlama', activeInMvp: false },
+  spatial: { id: 'spatial', label: 'Uzamsal Algı (2B/3B)', activeInMvp: false },
+  part_whole: { id: 'part_whole', label: 'Parça - Bütün', activeInMvp: false },
+  analogy: { id: 'analogy', label: 'Analoji ve Sınıflama', activeInMvp: false },
+};
+
+export const GRADE_RULES = {
+  1: {
+    grade: 1,
+    label: '1. Sınıf',
+    optionsCount: 4,
+    examQuestionCount: 25,
+    timePerQuestionSec: 45,
+    autoVoice: true,
+    voiceLockedOn: true,
+    matrix: { gridSize: 2, maxRules: 1 },
+    memory: { showDurationSec: 5, minItems: 2, maxItems: 3 },
+    cipher: { symbolCount: 3, sequenceLength: 3 },
+  },
+  2: {
+    grade: 2,
+    label: '2. Sınıf',
+    optionsCount: 4,
+    examQuestionCount: 30,
+    timePerQuestionSec: 45,
+    autoVoice: true,
+    voiceLockedOn: false,
+    matrix: { gridSize: 3, maxRules: 1 },
+    memory: { showDurationSec: 5, minItems: 3, maxItems: 4 },
+    cipher: { symbolCount: 4, sequenceLength: 3 },
+  },
+  3: {
+    grade: 3,
+    label: '3. Sınıf',
+    optionsCount: 5,
+    examQuestionCount: 35,
+    timePerQuestionSec: 50,
+    autoVoice: false,
+    voiceLockedOn: false,
+    matrix: { gridSize: 3, maxRules: 2 },
+    memory: { showDurationSec: 4, minItems: 4, maxItems: 5 },
+    cipher: { symbolCount: 4, sequenceLength: 4 },
+  },
+  4: {
+    grade: 4,
+    label: '4. Sınıf',
+    optionsCount: 5,
+    examQuestionCount: 40,
+    timePerQuestionSec: 55,
+    autoVoice: false,
+    voiceLockedOn: false,
+    matrix: { gridSize: 3, maxRules: 3 },
+    memory: { showDurationSec: 4, minItems: 5, maxItems: 6 },
+    cipher: { symbolCount: 5, sequenceLength: 5 },
+  },
+};
+
+export const APP_MODES = {
+  PRACTICE: { id: 'practice', label: 'Konu Alıştırması', timed: false, showHints: true },
+  DAILY: { id: 'daily', label: 'Günlük Antrenman', timed: false, showHints: true, questionCount: 12 },
+  EXAM: { id: 'exam', label: 'BİLSEM Deneme Sınavı', timed: true, showHints: false },
+};

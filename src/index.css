@@ -1,0 +1,7 @@
+@import "tailwindcss";
+
+body {
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  background-color: #f8fafc;
+}
