@@ -1,270 +1,879 @@
 import { GRADE_RULES } from '../config/gradeRules';
-import { createQuestion } from '../config/questionSchema';
 
-const ALL_SHAPES = ['circle', 'square', 'triangle', 'diamond', 'star', 'arrow'];
-const DIRECTIONAL_SHAPES = ['arrow', 'triangle'];
-const ALL_COLORS = ['blue', 'red', 'green', 'amber', 'purple'];
-const ALL_FILLS = ['solid', 'outline', 'dot'];
+const SHAPES = ['circle', 'square', 'triangle', 'diamond', 'star', 'arrow'];
+const DIR_SHAPES = ['arrow', 'triangle'];
+const OUTER_SHAPES = ['circle', 'square', 'diamond'];
+const INNER_SHAPES = ['circle', 'square', 'triangle', 'star', 'diamond'];
+
+const COLORS = ['#2563eb', '#dc2626', '#16a34a', '#ea580c', '#9333ea'];
+const FILLS = ['solid', 'outline', 'dotted'];
+const SCALES = ['sm', 'md', 'lg'];
+const COUNTS = [1, 2, 3];
 const ROTATIONS = [0, 90, 180, 270];
-const OPTION_LABELS = ['A', 'B', 'C', 'D', 'E'];
+
+export const MATRIX_LEVEL_INFO = [
+  {
+    level: 1,
+    title: 'Seviye 1: Temel Kurallar',
+    desc: 'Tek renk, şekil dağılımı ve basit sıralı örüntüler',
+  },
+  {
+    level: 2,
+    title: 'Seviye 2: Adet, Boyut ve Yön',
+    desc: '1-2-3 adet artışı, küçük-orta-büyük ve 90° döndürme',
+  },
+  {
+    level: 3,
+    title: 'Seviye 3: Çift Kural Birleşimi',
+    desc: 'İki kuralın aynı anda değiştiği BİLSEM tabloları',
+  },
+  {
+    level: 4,
+    title: 'Seviye 4: İç İçe Şekil ve Konum',
+    desc: 'Çift katmanlı şekiller ve tablonun farklı yerinde boşluk',
+  },
+  {
+    level: 5,
+    title: 'Seviye 5: Ustalık (Üçlü Kural)',
+    desc: 'Üç değişkenin birlikte işlediği ayırt edici sorular',
+  },
+];
+
+function randInt(max) {
+  return Math.floor(Math.random() * max);
+}
+
+function pick(arr) {
+  return arr[randInt(arr.length)];
+}
 
 function shuffle(arr) {
   const copy = [...arr];
-  for (let i = copy.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = randInt(i + 1);
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
 }
 
-function pickRandom(arr, count) {
-  return shuffle(arr).slice(0, count);
+function pickN(arr, n) {
+  return shuffle(arr).slice(0, n);
 }
 
-function cellKey(cell) {
-  const normalizedRot = DIRECTIONAL_SHAPES.includes(cell.shape) ? cell.rotation % 360 : 0;
-  return `${cell.shape}|${cell.color}|${normalizedRot}|${cell.fill}`;
+function normalizeCell(cell) {
+  return {
+    shape: cell.shape || 'circle',
+    color: cell.color || COLORS[0],
+    rotation: (((cell.rotation || 0) % 360) + 360) % 360,
+    fill: cell.fill || 'solid',
+    count: cell.count || 1,
+    scale: cell.scale || 'md',
+    innerShape: cell.innerShape || null,
+    innerColor: cell.innerColor || null,
+  };
 }
 
-function buildLatinGrid(items, shiftDir = 1) {
-  // 3x3 her satır ve sütunda elemanların eksiksiz birer kez geçtiği tablo
-  return [0, 1, 2].map((r) =>
-    [0, 1, 2].map((c) => items[(c + r * shiftDir + 3) % 3])
-  );
+function cellKey(c) {
+  const n = normalizeCell(c);
+  return `${n.shape}|${n.color}|${n.rotation}|${n.fill}|${n.count}|${n.scale}|${n.innerShape || '-'}|${n.innerColor || '-'}`;
 }
 
-function generateOptions(correctCell, optionsCount, pools) {
-  const usedKeys = new Set([cellKey(correctCell)]);
+function buildOptions(answerRaw, optionsCount, hints = {}) {
+  const answer = normalizeCell(answerRaw);
+  const used = new Set([cellKey(answer)]);
   const distractors = [];
 
-  const tryAdd = (candidate) => {
-    const key = cellKey(candidate);
-    if (!usedKeys.has(key)) {
-      usedKeys.add(key);
-      distractors.push(candidate);
+  const shapePool = hints.shapes || SHAPES;
+  const colorPool = hints.colors || COLORS;
+  const fillPool = hints.fills || FILLS;
+  const rotPool = hints.rotations || ROTATIONS;
+  const countPool = hints.counts || COUNTS;
+  const scalePool = hints.scales || SCALES;
+  const innerShapePool = hints.innerShapes || INNER_SHAPES;
+  const innerColorPool = hints.innerColors || COLORS;
+
+  const tryAdd = (candidateRaw) => {
+    if (distractors.length >= optionsCount - 1) return;
+    const cand = normalizeCell(candidateRaw);
+    const key = cellKey(cand);
+    if (!used.has(key)) {
+      used.add(key);
+      distractors.push(cand);
     }
   };
 
-  // Önce akıllı çeldiriciler (yalnızca 1 özelliği değiştirilmiş şıklar)
-  const candidates = [];
-  pools.shapes.forEach((shape) => candidates.push({ ...correctCell, shape }));
-  pools.colors.forEach((color) => candidates.push({ ...correctCell, color }));
-  pools.fills.forEach((fill) => candidates.push({ ...correctCell, fill }));
-  if (DIRECTIONAL_SHAPES.includes(correctCell.shape)) {
-    ROTATIONS.forEach((rotation) => candidates.push({ ...correctCell, rotation }));
-  }
-
-  shuffle(candidates).forEach((cand) => {
-    if (distractors.length < optionsCount - 1) tryAdd(cand);
-  });
-
-  // Eksik kalırsa tüm havuzdan benzersiz şık tamamla
-  let attempts = 0;
-  while (distractors.length < optionsCount - 1 && attempts < 150) {
-    attempts += 1;
-    const shape = pickRandom(pools.shapes.length > 1 ? pools.shapes : ALL_SHAPES, 1)[0];
-    const color = pickRandom(pools.colors.length > 1 ? pools.colors : ALL_COLORS, 1)[0];
-    const fill = pickRandom(pools.fills.length > 1 ? pools.fills : ALL_FILLS, 1)[0];
-    const rotation = DIRECTIONAL_SHAPES.includes(shape) ? pickRandom(ROTATIONS, 1)[0] : 0;
-    tryAdd({ shape, color, fill, rotation });
-  }
-
-  const allChoices = shuffle([
-    { ...correctCell, _isCorrect: true },
-    ...distractors.slice(0, optionsCount - 1).map((d) => ({ ...d, _isCorrect: false })),
+  // Önce tek özelliği değiştiren yakın çeldiriciler üret
+  const mutations = shuffle([
+    () => tryAdd({ ...answer, color: pick(colorPool) }),
+    () => tryAdd({ ...answer, shape: pick(shapePool) }),
+    () => {
+      if (hints.useRotation) tryAdd({ ...answer, rotation: pick(rotPool) });
+    },
+    () => {
+      if (hints.useFill) tryAdd({ ...answer, fill: pick(fillPool) });
+    },
+    () => {
+      if (hints.useCount) tryAdd({ ...answer, count: pick(countPool) });
+    },
+    () => {
+      if (hints.useScale) tryAdd({ ...answer, scale: pick(scalePool) });
+    },
+    () => {
+      if (hints.useInner) tryAdd({ ...answer, innerShape: pick(innerShapePool) });
+    },
+    () => {
+      if (hints.useInner) tryAdd({ ...answer, innerColor: pick(innerColorPool) });
+    },
   ]);
 
+  for (let round = 0; round < 4 && distractors.length < optionsCount - 1; round++) {
+    mutations.forEach((fn) => fn());
+  }
+
+  // Hâlâ eksik varsa çift değişkenli çeldirici ekle
+  let guard = 0;
+  while (distractors.length < optionsCount - 1 && guard < 80) {
+    guard++;
+    tryAdd({
+      ...answer,
+      shape: Math.random() < 0.5 ? pick(shapePool) : answer.shape,
+      color: Math.random() < 0.6 ? pick(colorPool) : answer.color,
+      rotation: hints.useRotation && Math.random() < 0.5 ? pick(rotPool) : answer.rotation,
+      fill: hints.useFill && Math.random() < 0.5 ? pick(fillPool) : answer.fill,
+      count: hints.useCount && Math.random() < 0.5 ? pick(countPool) : answer.count,
+      scale: hints.useScale && Math.random() < 0.5 ? pick(scalePool) : answer.scale,
+      innerShape: hints.useInner && Math.random() < 0.5 ? pick(innerShapePool) : answer.innerShape,
+      innerColor: hints.useInner && Math.random() < 0.5 ? pick(innerColorPool) : answer.innerColor,
+    });
+  }
+
+  const all = shuffle([answer, ...distractors]);
+  const letters = ['A', 'B', 'C', 'D', 'E'];
+  const answerKey = cellKey(answer);
   let correctOptionId = 'A';
-  const options = allChoices.map((choice, idx) => {
-    const id = OPTION_LABELS[idx];
-    if (choice._isCorrect) correctOptionId = id;
-    const { _isCorrect, ...visualData } = choice;
-    return { id, visualData };
+
+  const options = all.map((item, idx) => {
+    const id = letters[idx];
+    if (cellKey(item) === answerKey) correctOptionId = id;
+    return { id, visualData: item };
   });
 
   return { options, correctOptionId };
 }
 
-export function generateMatrixQuestion(grade = 1, difficulty = 1) {
-  const rule = GRADE_RULES[grade] || GRADE_RULES[1];
-  const gridSize = rule.matrix.gridSize;
-  let grid = [];
-  let explanation = '';
-  let pools = { shapes: ALL_SHAPES, colors: ALL_COLORS, fills: ['solid'] };
+function finalizeGridQuestion({ grid, grade, difficulty, allowRandomBlank, explanation, hints }) {
+  const size = grid.length;
+  let blankR = size - 1;
+  let blankC = size - 1;
 
-  if (grade === 1) {
-    // 1. Sınıf: 2x2 matris, tek ve net kural
-    const variant = Math.floor(Math.random() * 3);
-    if (variant === 0) {
-      const shapes = pickRandom(ALL_SHAPES, 2);
-      const colors = pickRandom(ALL_COLORS, 2);
-      grid = [
-        [
-          { shape: shapes[0], color: colors[0], rotation: 0, fill: 'solid' },
-          { shape: shapes[0], color: colors[1], rotation: 0, fill: 'solid' },
-        ],
-        [
-          { shape: shapes[1], color: colors[0], rotation: 0, fill: 'solid' },
-          { shape: shapes[1], color: colors[1], rotation: 0, fill: 'solid' },
-        ],
-      ];
-      pools = { shapes, colors, fills: ['solid'] };
-      explanation = 'Her satırda şekil aynı kalıyor, renk ise sütuna göre değişiyor.';
-    } else if (variant === 1) {
-      const shape = pickRandom(DIRECTIONAL_SHAPES, 1)[0];
-      const colors = pickRandom(ALL_COLORS, 2);
-      const startRot = pickRandom(ROTATIONS, 1)[0];
-      grid = [
-        [
-          { shape, color: colors[0], rotation: startRot, fill: 'solid' },
-          { shape, color: colors[0], rotation: (startRot + 90) % 360, fill: 'solid' },
-        ],
-        [
-          { shape, color: colors[1], rotation: startRot, fill: 'solid' },
-          { shape, color: colors[1], rotation: (startRot + 90) % 360, fill: 'solid' },
-        ],
-      ];
-      pools = { shapes: [shape], colors, fills: ['solid'] };
-      explanation = 'Her satırda şekil soldan sağa geçerken saat yönünde bir çeyrek tur dönüyor.';
-    } else {
-      const shapes = pickRandom(ALL_SHAPES, 2);
-      const color = pickRandom(ALL_COLORS, 1)[0];
-      grid = [
-        [
-          { shape: shapes[0], color, rotation: 0, fill: 'solid' },
-          { shape: shapes[0], color, rotation: 0, fill: 'outline' },
-        ],
-        [
-          { shape: shapes[1], color, rotation: 0, fill: 'solid' },
-          { shape: shapes[1], color, rotation: 0, fill: 'outline' },
-        ],
-      ];
-      pools = { shapes, colors: [color, ...pickRandom(ALL_COLORS, 2)], fills: ['solid', 'outline'] };
-      explanation = 'Soldaki şekillerin içi dolu, sağdaki şekillerin ise içi boş.';
-    }
-  } else if (grade === 2) {
-    // 2. Sınıf: 3x3 matris, 1 kural (Latin şekil, Latin renk veya 90° döndürme)
-    const variant = Math.floor(Math.random() * 3);
-    if (variant === 0) {
-      const shapes = pickRandom(ALL_SHAPES, 3);
-      const color = pickRandom(ALL_COLORS, 1)[0];
-      const sGrid = buildLatinGrid(shapes, 1);
-      grid = sGrid.map((row) => row.map((shape) => ({ shape, color, rotation: 0, fill: 'solid' })));
-      pools = { shapes, colors: pickRandom(ALL_COLORS, 3), fills: ['solid'] };
-      explanation = 'Her satırda ve sütunda 3 farklı şeklin her birinden tam bir tane bulunmalıdır.';
-    } else if (variant === 1) {
-      const shape = pickRandom(ALL_SHAPES, 1)[0];
-      const colors = pickRandom(ALL_COLORS, 3);
-      const cGrid = buildLatinGrid(colors, 1);
-      grid = cGrid.map((row) => row.map((color) => ({ shape, color, rotation: 0, fill: 'solid' })));
-      pools = { shapes: [shape, ...pickRandom(ALL_SHAPES, 2)], colors, fills: ['solid'] };
-      explanation = 'Her satırda ve sütunda 3 farklı rengin her birinden tam bir tane bulunmalıdır.';
-    } else {
-      const shape = pickRandom(DIRECTIONAL_SHAPES, 1)[0];
-      const colors = pickRandom(ALL_COLORS, 3);
-      const baseRot = pickRandom(ROTATIONS, 1)[0];
-      grid = [0, 1, 2].map((r) =>
-        [0, 1, 2].map((c) => ({
-          shape,
-          color: colors[r],
-          rotation: (baseRot + c * 90) % 360,
-          fill: 'solid',
-        }))
-      );
-      pools = { shapes: [shape], colors, fills: ['solid'] };
-      explanation = 'Her satırın rengi sabit kalıyor, şekil soldan sağa her adımda 90 derece saat yönünde dönüyor.';
-    }
-  } else if (grade === 3) {
-    // 3. Sınıf: 3x3 matris, 2 eş zamanlı kural, 5 seçenek
-    const variant = Math.floor(Math.random() * 2);
-    if (variant === 0) {
-      const shapes = pickRandom(ALL_SHAPES, 3);
-      const colors = pickRandom(ALL_COLORS, 3);
-      const sGrid = buildLatinGrid(shapes, 1);
-      const cGrid = buildLatinGrid(colors, 2);
-      grid = [0, 1, 2].map((r) =>
-        [0, 1, 2].map((c) => ({
-          shape: sGrid[r][c],
-          color: cGrid[r][c],
-          rotation: 0,
-          fill: 'solid',
-        }))
-      );
-      pools = { shapes, colors, fills: ['solid'] };
-      explanation = 'İki kural birlikte işliyor: Her satırda ve sütunda 3 şeklin de, 3 rengin de hepsi birer kez yer almalı.';
-    } else {
-      const shape = pickRandom(DIRECTIONAL_SHAPES, 1)[0];
-      const colors = pickRandom(ALL_COLORS, 3);
-      const cGrid = buildLatinGrid(colors, 1);
-      const baseRot = pickRandom(ROTATIONS, 1)[0];
-      grid = [0, 1, 2].map((r) =>
-        [0, 1, 2].map((c) => ({
-          shape,
-          color: cGrid[r][c],
-          rotation: (baseRot + c * 90) % 360,
-          fill: 'solid',
-        }))
-      );
-      pools = { shapes: [shape], colors, fills: ['solid'] };
-      explanation = 'Her satırda ve sütunda tüm renkler birer kez kullanılıyor; ayrıca şekil sağa gittikçe 90 derece dönüyor.';
-    }
-  } else {
-    // 4. Sınıf: 3x3 matris, 3 birleşik kural (Şekil/Yön + Renk + Dolgu), 5 seçenek
-    const variant = Math.floor(Math.random() * 2);
-    if (variant === 0) {
-      const shapes = pickRandom(ALL_SHAPES, 3);
-      const colors = pickRandom(ALL_COLORS, 3);
-      const fills = shuffle(ALL_FILLS);
-      const sGrid = buildLatinGrid(shapes, 1);
-      const cGrid = buildLatinGrid(colors, 2);
-      const fGrid = buildLatinGrid(fills, 1);
-      grid = [0, 1, 2].map((r) =>
-        [0, 1, 2].map((c) => ({
-          shape: sGrid[r][c],
-          color: cGrid[r][c],
-          rotation: 0,
-          fill: fGrid[r][c],
-        }))
-      );
-      pools = { shapes, colors, fills };
-      explanation = 'Üç kural birlikte işliyor: Her satır ve sütunda 3 şekil, 3 renk ve 3 dolgu biçimi (dolu, boş, noktalı) eksiksiz bulunmalıdır.';
-    } else {
-      const shape = pickRandom(DIRECTIONAL_SHAPES, 1)[0];
-      const colors = pickRandom(ALL_COLORS, 3);
-      const fills = shuffle(ALL_FILLS);
-      const cGrid = buildLatinGrid(colors, 1);
-      const fGrid = buildLatinGrid(fills, 2);
-      const baseRot = pickRandom(ROTATIONS, 1)[0];
-      grid = [0, 1, 2].map((r) =>
-        [0, 1, 2].map((c) => ({
-          shape,
-          color: cGrid[r][c],
-          rotation: (baseRot + (r + c) * 90) % 360,
-          fill: fGrid[r][c],
-        }))
-      );
-      pools = { shapes: [shape], colors, fills };
-      explanation = 'Renk ve dolgu her satırda birer kez geçiyor; ayrıca şekil hem sağa hem aşağı gittikçe 90 derece saat yönünde dönüyor.';
-    }
+  if (allowRandomBlank && size === 3) {
+    const spots = [
+      [2, 2],
+      [2, 1],
+      [1, 2],
+      [1, 1],
+      [0, 2],
+      [2, 0],
+    ];
+    [blankR, blankC] = pick(spots);
   }
 
-  const correctCell = grid[gridSize - 1][gridSize - 1];
+  const answer = normalizeCell(grid[blankR][blankC]);
   const maskedGrid = grid.map((row, r) =>
-    row.map((cell, c) => (r === gridSize - 1 && c === gridSize - 1 ? null : cell))
+    row.map((cell, c) => (r === blankR && c === blankC ? null : normalizeCell(cell)))
   );
 
-  const { options, correctOptionId } = generateOptions(correctCell, rule.optionsCount, pools);
+  const optionsCount = GRADE_RULES[grade]?.optionsCount || 4;
+  const { options, correctOptionId } = buildOptions(answer, optionsCount, hints);
 
-  return createQuestion({
+  return {
+    id: `mtx_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     category: 'matrix',
     grade,
     difficulty,
-    promptText: 'Soru işareti (?) yerine hangi şekil gelmelidir?',
-    voiceText: 'Tablodaki kuralı incele. Soru işareti yerine hangi şekil gelmelidir?',
-    timeLimitSec: rule.timePerQuestionSec,
-    visualData: { gridSize, grid: maskedGrid },
+    promptText: 'Soru işareti (?) olan kutuya hangi şekil gelmelidir?',
+    voiceText: 'Tablodaki kuralı bul. Soru işareti yerine hangi şekil gelmelidir?',
+    visualData: {
+      layout: 'grid',
+      gridSize: size,
+      grid: maskedGrid,
+    },
     options,
     correctOptionId,
     explanation,
+  };
+}
+
+function finalizeSequenceQuestion({ sequence, grade, difficulty, explanation, hints }) {
+  const answer = normalizeCell(sequence[sequence.length - 1]);
+  const masked = sequence.map((cell, idx) =>
+    idx === sequence.length - 1 ? null : normalizeCell(cell)
+  );
+
+  const optionsCount = GRADE_RULES[grade]?.optionsCount || 4;
+  const { options, correctOptionId } = buildOptions(answer, optionsCount, hints);
+
+  return {
+    id: `seq_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    category: 'matrix',
+    grade,
+    difficulty,
+    promptText: 'Sıradaki kuralı bul! Soru işareti (?) yerine hangisi gelmelidir?',
+    voiceText: 'Soldan sağa giden örüntüyü incele. Sıradaki kutuya hangi şekil gelmelidir?',
+    visualData: {
+      layout: 'sequence',
+      sequence: masked,
+    },
+    options,
+    correctOptionId,
+    explanation,
+  };
+}
+
+// ======================================================
+// SEVİYE 1: TEMEL TEK KURAL
+// ======================================================
+function genLevel1(grade) {
+  if (grade === 1) {
+    const mode = pick(['shape_color', 'fill', 'seq_ab']);
+    if (mode === 'shape_color') {
+      const [s0, s1] = pickN(SHAPES, 2);
+      const [c0, c1] = pickN(COLORS, 2);
+      const grid = [
+        [{ shape: s0, color: c0 }, { shape: s0, color: c1 }],
+        [{ shape: s1, color: c0 }, { shape: s1, color: c1 }],
+      ];
+      return finalizeGridQuestion({
+        grid,
+        grade,
+        difficulty: 1,
+        allowRandomBlank: false,
+        explanation: 'Her satırda şekil aynı kalır, sağ sütuna geçince renk değişir.',
+        hints: { shapes: [s0, s1, pick(SHAPES)], colors: [c0, c1, pick(COLORS)] },
+      });
+    }
+    if (mode === 'fill') {
+      const [s0, s1] = pickN(SHAPES, 2);
+      const [c0, c1] = pickN(COLORS, 2);
+      const grid = [
+        [{ shape: s0, color: c0, fill: 'solid' }, { shape: s0, color: c0, fill: 'outline' }],
+        [{ shape: s1, color: c1, fill: 'solid' }, { shape: s1, color: c1, fill: 'outline' }],
+      ];
+      return finalizeGridQuestion({
+        grid,
+        grade,
+        difficulty: 1,
+        allowRandomBlank: false,
+        explanation: 'Sol taraftaki şekillerin içi dolu, sağ taraftakilerin içi boştur.',
+        hints: { shapes: [s0, s1], colors: [c0, c1], fills: ['solid', 'outline'], useFill: true },
+      });
+    }
+    const [s0, s1] = pickN(SHAPES, 2);
+    const [c0, c1] = pickN(COLORS, 2);
+    const a = { shape: s0, color: c0 };
+    const b = { shape: s1, color: c1 };
+    return finalizeSequenceQuestion({
+      sequence: [a, b, a, b],
+      grade,
+      difficulty: 1,
+      explanation: 'İki şekil birer atlayarak (birinci, ikinci, birinci, ikinci) sırayla tekrar ediyor.',
+      hints: { shapes: [s0, s1, pick(SHAPES)], colors: [c0, c1, pick(COLORS)] },
+    });
+  }
+
+  // 2-4. Sınıflar Seviye 1
+  const mode = pick(['latin_shape', 'latin_color', 'seq_abc']);
+  if (mode === 'latin_shape') {
+    const shapes3 = pickN(SHAPES, 3);
+    const col = pick(COLORS);
+    const grid = [0, 1, 2].map((r) =>
+      [0, 1, 2].map((c) => ({ shape: shapes3[(r + c) % 3], color: col }))
+    );
+    return finalizeGridQuestion({
+      grid,
+      grade,
+      difficulty: 1,
+      allowRandomBlank: false,
+      explanation: 'Her satırda ve sütunda 3 farklı şeklin her biri tam 1 kez yer alır.',
+      hints: { shapes: shapes3, colors: [col, pick(COLORS)] },
+    });
+  }
+  if (mode === 'latin_color') {
+    const sh = pick(SHAPES);
+    const colors3 = pickN(COLORS, 3);
+    const grid = [0, 1, 2].map((r) =>
+      [0, 1, 2].map((c) => ({ shape: sh, color: colors3[(r + c) % 3] }))
+    );
+    return finalizeGridQuestion({
+      grid,
+      grade,
+      difficulty: 1,
+      allowRandomBlank: false,
+      explanation: 'Şekiller aynıdır; her satırda ve sütunda 3 farklı renk 1 kez kullanılır.',
+      hints: { shapes: [sh, pick(SHAPES)], colors: colors3 },
+    });
+  }
+
+  const shapes3 = pickN(SHAPES, 3);
+  const colors3 = pickN(COLORS, 3);
+  const items = [0, 1, 2].map((i) => ({ shape: shapes3[i], color: colors3[i] }));
+  return finalizeSequenceQuestion({
+    sequence: [items[0], items[1], items[2], items[0], items[1]],
+    grade,
+    difficulty: 1,
+    explanation: 'Üç farklı şekil aynı sırayla başa dönerek tekrar ediyor.',
+    hints: { shapes: shapes3, colors: colors3 },
+  });
+}
+
+// ======================================================
+// SEVİYE 2: ADET ARTIŞI, BOYUT DEĞİŞİMİ VE 90° DÖNDÜRME
+// ======================================================
+function genLevel2(grade) {
+  if (grade === 1) {
+    const mode = pick(['count_2x2', 'size_2x2', 'rot_2x2', 'seq_rot']);
+    if (mode === 'count_2x2') {
+      const [s0, s1] = pickN(['circle', 'square', 'triangle', 'star'], 2);
+      const [c0, c1] = pickN(COLORS, 2);
+      const grid = [
+        [{ shape: s0, color: c0, count: 1 }, { shape: s0, color: c0, count: 2 }],
+        [{ shape: s1, color: c1, count: 1 }, { shape: s1, color: c1, count: 2 }],
+      ];
+      return finalizeGridQuestion({
+        grid,
+        grade,
+        difficulty: 2,
+        allowRandomBlank: false,
+        explanation: 'Soldan sağa geçince her satırdaki şeklin sayısı 1 taneden 2 taneye çıkar.',
+        hints: { shapes: [s0, s1], colors: [c0, c1], counts: [1, 2, 3], useCount: true },
+      });
+    }
+    if (mode === 'size_2x2') {
+      const [s0, s1] = pickN(SHAPES, 2);
+      const [c0, c1] = pickN(COLORS, 2);
+      const grid = [
+        [{ shape: s0, color: c0, scale: 'sm' }, { shape: s0, color: c0, scale: 'lg' }],
+        [{ shape: s1, color: c1, scale: 'sm' }, { shape: s1, color: c1, scale: 'lg' }],
+      ];
+      return finalizeGridQuestion({
+        grid,
+        grade,
+        difficulty: 2,
+        allowRandomBlank: false,
+        explanation: 'Sol sütundaki şekiller küçük, sağ sütundaki aynı şekiller büyüktür.',
+        hints: { shapes: [s0, s1], colors: [c0, c1], scales: ['sm', 'md', 'lg'], useScale: true },
+      });
+    }
+    if (mode === 'rot_2x2') {
+      const sh = pick(DIR_SHAPES);
+      const [c0, c1] = pickN(COLORS, 2);
+      const start = pick(ROTATIONS);
+      const grid = [
+        [{ shape: sh, color: c0, rotation: start }, { shape: sh, color: c0, rotation: start + 90 }],
+        [{ shape: sh, color: c1, rotation: start + 90 }, { shape: sh, color: c1, rotation: start + 180 }],
+      ];
+      return finalizeGridQuestion({
+        grid,
+        grade,
+        difficulty: 2,
+        allowRandomBlank: false,
+        explanation: 'Soldan sağa geçerken şekil saat yönünde bir çeyrek tur (90°) döner.',
+        hints: { shapes: [sh], colors: [c0, c1], useRotation: true },
+      });
+    }
+    const sh = pick(DIR_SHAPES);
+    const col = pick(COLORS);
+    const start = pick(ROTATIONS);
+    return finalizeSequenceQuestion({
+      sequence: [0, 1, 2, 3].map((i) => ({ shape: sh, color: col, rotation: start + i * 90 })),
+      grade,
+      difficulty: 2,
+      explanation: 'Şekil her adımda saat yönünde 90° (çeyrek tur) dönüyor.',
+      hints: { shapes: [sh], colors: [col, pick(COLORS)], useRotation: true },
+    });
+  }
+
+  // 2-4. Sınıflar Seviye 2
+  const mode = pick(['count_3x3', 'size_3x3', 'rot_3x3', 'seq_rot']);
+  if (mode === 'count_3x3') {
+    const shapes3 = pickN(['circle', 'square', 'triangle', 'star', 'diamond'], 3);
+    const colors3 = pickN(COLORS, 3);
+    const reverse = Math.random() < 0.35;
+    const order = reverse ? [3, 2, 1] : [1, 2, 3];
+    const grid = [0, 1, 2].map((r) =>
+      [0, 1, 2].map((c) => ({ shape: shapes3[r], color: colors3[r], count: order[c] }))
+    );
+    return finalizeGridQuestion({
+      grid,
+      grade,
+      difficulty: 2,
+      allowRandomBlank: false,
+      explanation: reverse
+        ? 'Her satırda aynı şekil bulunur ve soldan sağa şekil sayısı 3, 2, 1 şeklinde azalır.'
+        : 'Her satırda aynı şekil bulunur ve soldan sağa şekil sayısı 1, 2, 3 şeklinde artar.',
+      hints: { shapes: shapes3, colors: colors3, counts: [1, 2, 3], useCount: true },
+    });
+  }
+  if (mode === 'size_3x3') {
+    const shapes3 = pickN(SHAPES, 3);
+    const colors3 = pickN(COLORS, 3);
+    const reverse = Math.random() < 0.35;
+    const order = reverse ? ['lg', 'md', 'sm'] : ['sm', 'md', 'lg'];
+    const grid = [0, 1, 2].map((r) =>
+      [0, 1, 2].map((c) => ({ shape: shapes3[r], color: colors3[r], scale: order[c] }))
+    );
+    return finalizeGridQuestion({
+      grid,
+      grade,
+      difficulty: 2,
+      allowRandomBlank: false,
+      explanation: reverse
+        ? 'Her satırda şekiller soldan sağa doğru büyükten küçüğe küçülür.'
+        : 'Her satırda şekiller soldan sağa doğru küçükten büyüğe büyür.',
+      hints: { shapes: shapes3, colors: colors3, scales: SCALES, useScale: true },
+    });
+  }
+  if (mode === 'rot_3x3') {
+    const sh = pick(DIR_SHAPES);
+    const colors3 = pickN(COLORS, 3);
+    const start = pick(ROTATIONS);
+    const grid = [0, 1, 2].map((r) =>
+      [0, 1, 2].map((c) => ({ shape: sh, color: colors3[r], rotation: start + c * 90 }))
+    );
+    return finalizeGridQuestion({
+      grid,
+      grade,
+      difficulty: 2,
+      allowRandomBlank: false,
+      explanation: 'Her satırda renk sabit kalır; şekil soldan sağa her adımda 90° saat yönünde döner.',
+      hints: { shapes: [sh], colors: colors3, useRotation: true },
+    });
+  }
+
+  const sh = pick(DIR_SHAPES);
+  const col = pick(COLORS);
+  const start = pick(ROTATIONS);
+  return finalizeSequenceQuestion({
+    sequence: [0, 1, 2, 3].map((i) => ({ shape: sh, color: col, rotation: start + i * 90 })),
+    grade,
+    difficulty: 2,
+    explanation: 'Şekil soldan sağa her kutuda saat yönünde 90° dönüyor.',
+    hints: { shapes: [sh], colors: [col, pick(COLORS)], useRotation: true },
+  });
+}
+
+// ======================================================
+// SEVİYE 3: ÇİFT KURAL BİRLEŞİMİ
+// ======================================================
+function genLevel3(grade) {
+  if (grade === 1) {
+    const mode = pick(['g1_color_fill', 'g1_seq_double']);
+    if (mode === 'g1_color_fill') {
+      const [s0, s1] = pickN(SHAPES, 2);
+      const [c0, c1] = pickN(COLORS, 2);
+      const grid = [
+        [{ shape: s0, color: c0, fill: 'solid' }, { shape: s0, color: c1, fill: 'outline' }],
+        [{ shape: s1, color: c0, fill: 'solid' }, { shape: s1, color: c1, fill: 'outline' }],
+      ];
+      return finalizeGridQuestion({
+        grid,
+        grade,
+        difficulty: 3,
+        allowRandomBlank: false,
+        explanation: 'Soldan sağa geçince hem renk değişiyor hem de şeklin içi boşalıyor.',
+        hints: { shapes: [s0, s1], colors: [c0, c1], fills: ['solid', 'outline'], useFill: true },
+      });
+    }
+    const sh = pick(DIR_SHAPES);
+    const [c0, c1] = pickN(COLORS, 2);
+    const start = pick(ROTATIONS);
+    return finalizeSequenceQuestion({
+      sequence: [0, 1, 2, 3].map((i) => ({
+        shape: sh,
+        color: i % 2 === 0 ? c0 : c1,
+        rotation: start + i * 90,
+      })),
+      grade,
+      difficulty: 3,
+      explanation: 'Şekil her adımda 90° dönerken iki renk de sırayla değişiyor.',
+      hints: { shapes: [sh], colors: [c0, c1], useRotation: true },
+    });
+  }
+
+  // 2-4. Sınıflar Seviye 3
+  const mode = pick(['shape_color', 'color_rot', 'count_color', 'seq_double']);
+  if (mode === 'shape_color') {
+    const shapes3 = pickN(SHAPES, 3);
+    const colors3 = pickN(COLORS, 3);
+    const grid = [0, 1, 2].map((r) =>
+      [0, 1, 2].map((c) => ({ shape: shapes3[(r + c) % 3], color: colors3[(r + 2 * c) % 3] }))
+    );
+    return finalizeGridQuestion({
+      grid,
+      grade,
+      difficulty: 3,
+      allowRandomBlank: false,
+      explanation: 'Her satır ve sütunda hem 3 farklı şekil hem de 3 farklı renk tam 1 kez yer alır.',
+      hints: { shapes: shapes3, colors: colors3 },
+    });
+  }
+  if (mode === 'color_rot') {
+    const sh = pick(DIR_SHAPES);
+    const colors3 = pickN(COLORS, 3);
+    const start = pick(ROTATIONS);
+    const grid = [0, 1, 2].map((r) =>
+      [0, 1, 2].map((c) => ({
+        shape: sh,
+        color: colors3[(r + c) % 3],
+        rotation: start + c * 90,
+      }))
+    );
+    return finalizeGridQuestion({
+      grid,
+      grade,
+      difficulty: 3,
+      allowRandomBlank: false,
+      explanation: 'Her satırda 3 renk 1 kez kullanılır ve şekil soldan sağa 90° saat yönünde döner.',
+      hints: { shapes: [sh], colors: colors3, useRotation: true },
+    });
+  }
+  if (mode === 'count_color') {
+    const shapes3 = pickN(['circle', 'square', 'triangle', 'star'], 3);
+    const colors3 = pickN(COLORS, 3);
+    const grid = [0, 1, 2].map((r) =>
+      [0, 1, 2].map((c) => ({
+        shape: shapes3[r],
+        color: colors3[(r + c) % 3],
+        count: c + 1,
+      }))
+    );
+    return finalizeGridQuestion({
+      grid,
+      grade,
+      difficulty: 3,
+      allowRandomBlank: false,
+      explanation: 'Her satırda adet 1-2-3 diye artarken 3 farklı renk de her satır ve sütunda 1 kez bulunur.',
+      hints: { shapes: shapes3, colors: colors3, counts: COUNTS, useCount: true },
+    });
+  }
+
+  const sh = pick(DIR_SHAPES);
+  const [c0, c1] = pickN(COLORS, 2);
+  const start = pick(ROTATIONS);
+  return finalizeSequenceQuestion({
+    sequence: [0, 1, 2, 3].map((i) => ({
+      shape: sh,
+      color: i % 2 === 0 ? c0 : c1,
+      rotation: start + i * 90,
+    })),
+    grade,
+    difficulty: 3,
+    explanation: 'Şekil her adımda 90° saat yönünde dönerken renk de iki renk arasında sırayla değişir.',
+    hints: { shapes: [sh], colors: [c0, c1], useRotation: true },
+  });
+}
+
+// ======================================================
+// SEVİYE 4: İÇ İÇE ÇİFT ŞEKİL VE RASTGELE BOŞLUK
+// ======================================================
+function genLevel4(grade) {
+  if (grade === 1) {
+    const mode = pick(['g1_nested', 'g1_size_color']);
+    if (mode === 'g1_nested') {
+      const [o0, o1] = pickN(OUTER_SHAPES, 2);
+      const [i0, i1] = pickN(INNER_SHAPES, 2);
+      const [oc, ic] = pickN(COLORS, 2);
+      const grid = [
+        [
+          { shape: o0, color: oc, innerShape: i0, innerColor: ic },
+          { shape: o0, color: oc, innerShape: i1, innerColor: ic },
+        ],
+        [
+          { shape: o1, color: oc, innerShape: i0, innerColor: ic },
+          { shape: o1, color: oc, innerShape: i1, innerColor: ic },
+        ],
+      ];
+      return finalizeGridQuestion({
+        grid,
+        grade,
+        difficulty: 4,
+        allowRandomBlank: false,
+        explanation: 'Dışarıdaki büyük şekil satıra göre, içindeki küçük şekil ise sütuna göre değişir.',
+        hints: {
+          shapes: [o0, o1],
+          colors: [oc],
+          innerShapes: [i0, i1, pick(INNER_SHAPES)],
+          innerColors: [ic],
+          useInner: true,
+        },
+      });
+    }
+    const [s0, s1] = pickN(SHAPES, 2);
+    const [c0, c1] = pickN(COLORS, 2);
+    const grid = [
+      [{ shape: s0, color: c0, scale: 'sm' }, { shape: s0, color: c1, scale: 'lg' }],
+      [{ shape: s1, color: c0, scale: 'sm' }, { shape: s1, color: c1, scale: 'lg' }],
+    ];
+    return finalizeGridQuestion({
+      grid,
+      grade,
+      difficulty: 4,
+      allowRandomBlank: false,
+      explanation: 'Soldan sağa geçerken şekil hem renk değiştiriyor hem de büyüyor.',
+      hints: { shapes: [s0, s1], colors: [c0, c1], scales: ['sm', 'md', 'lg'], useScale: true },
+    });
+  }
+
+  // 2-4. Sınıflar Seviye 4 (Rastgele ? konumu aktif)
+  const mode = pick(['nested_3x3', 'size_shape_3x3', 'count_shape_3x3', 'seq_rot_fill']);
+  if (mode === 'nested_3x3') {
+    const outer3 = shuffle(OUTER_SHAPES);
+    const inner3 = pickN(INNER_SHAPES, 3);
+    const [oc, ic] = pickN(COLORS, 2);
+    const grid = [0, 1, 2].map((r) =>
+      [0, 1, 2].map((c) => ({
+        shape: outer3[(r + c) % 3],
+        color: oc,
+        innerShape: inner3[(r + 2 * c) % 3],
+        innerColor: ic,
+      }))
+    );
+    return finalizeGridQuestion({
+      grid,
+      grade,
+      difficulty: 4,
+      allowRandomBlank: true,
+      explanation: 'Her satır ve sütunda hem 3 dış şekil hem de 3 iç şekil tam 1 kez yer alır.',
+      hints: {
+        shapes: outer3,
+        colors: [oc],
+        innerShapes: inner3,
+        innerColors: [ic],
+        useInner: true,
+      },
+    });
+  }
+  if (mode === 'size_shape_3x3') {
+    const shapes3 = pickN(SHAPES, 3);
+    const colors3 = pickN(COLORS, 3);
+    const grid = [0, 1, 2].map((r) =>
+      [0, 1, 2].map((c) => ({
+        shape: shapes3[(r + c) % 3],
+        color: colors3[r],
+        scale: SCALES[c],
+      }))
+    );
+    return finalizeGridQuestion({
+      grid,
+      grade,
+      difficulty: 4,
+      allowRandomBlank: true,
+      explanation: 'Her satırda 3 farklı şekil 1 kez bulunur ve soldan sağa boyut küçükten büyüğe artar.',
+      hints: { shapes: shapes3, colors: colors3, scales: SCALES, useScale: true },
+    });
+  }
+  if (mode === 'count_shape_3x3') {
+    const shapes3 = pickN(['circle', 'square', 'triangle', 'star'], 3);
+    const col = pick(COLORS);
+    const grid = [0, 1, 2].map((r) =>
+      [0, 1, 2].map((c) => ({
+        shape: shapes3[(r + c) % 3],
+        color: col,
+        count: r + 1,
+      }))
+    );
+    return finalizeGridQuestion({
+      grid,
+      grade,
+      difficulty: 4,
+      allowRandomBlank: true,
+      explanation: 'Yukarıdan aşağıya şekil sayısı 1-2-3 diye artar; her satır ve sütunda 3 şekil 1 kez yer alır.',
+      hints: { shapes: shapes3, colors: [col], counts: COUNTS, useCount: true },
+    });
+  }
+
+  const sh = pick(DIR_SHAPES);
+  const col = pick(COLORS);
+  const start = pick(ROTATIONS);
+  return finalizeSequenceQuestion({
+    sequence: [0, 1, 2, 3].map((i) => ({
+      shape: sh,
+      color: col,
+      rotation: start + i * 90,
+      fill: i % 2 === 0 ? 'solid' : 'outline',
+    })),
+    grade,
+    difficulty: 4,
+    explanation: 'Şekil her kutuda 90° saat yönünde dönerken bir dolu bir boş şeklinde değişiyor.',
+    hints: { shapes: [sh], colors: [col], fills: ['solid', 'outline'], useRotation: true, useFill: true },
+  });
+}
+
+// ======================================================
+// SEVİYE 5: ÜÇLÜ KURAL (AYIRT EDİCİ BİLSEM)
+// ======================================================
+function genLevel5(grade) {
+  if (grade === 1) {
+    const [o0, o1] = pickN(OUTER_SHAPES, 2);
+    const [i0, i1] = pickN(INNER_SHAPES, 2);
+    const [c0, c1, ic] = pickN(COLORS, 3);
+    const grid = [
+      [
+        { shape: o0, color: c0, innerShape: i0, innerColor: ic },
+        { shape: o0, color: c1, innerShape: i1, innerColor: ic },
+      ],
+      [
+        { shape: o1, color: c0, innerShape: i0, innerColor: ic },
+        { shape: o1, color: c1, innerShape: i1, innerColor: ic },
+      ],
+    ];
+    return finalizeGridQuestion({
+      grid,
+      grade,
+      difficulty: 5,
+      allowRandomBlank: false,
+      explanation: 'Dış şekil satıra göre aynı kalır; sağ sütuna geçince hem dış renk hem iç şekil değişir.',
+      hints: {
+        shapes: [o0, o1],
+        colors: [c0, c1],
+        innerShapes: [i0, i1],
+        innerColors: [ic],
+        useInner: true,
+      },
+    });
+  }
+
+  // 2-4. Sınıflar Seviye 5 (3 kural + rastgele ? konumu)
+  const mode = pick(['triple_scf', 'triple_rcf', 'triple_nested', 'triple_count_cf']);
+  if (mode === 'triple_scf') {
+    const shapes3 = pickN(SHAPES, 3);
+    const colors3 = pickN(COLORS, 3);
+    const grid = [0, 1, 2].map((r) =>
+      [0, 1, 2].map((c) => ({
+        shape: shapes3[(r + c) % 3],
+        color: colors3[(r + 2 * c) % 3],
+        fill: FILLS[c],
+      }))
+    );
+    return finalizeGridQuestion({
+      grid,
+      grade,
+      difficulty: 5,
+      allowRandomBlank: true,
+      explanation: 'Her satırda 3 şekil ve 3 renk 1 kez yer alır; ayrıca sütunlar sırayla dolu, boş ve noktalıdır.',
+      hints: { shapes: shapes3, colors: colors3, fills: FILLS, useFill: true },
+    });
+  }
+  if (mode === 'triple_rcf') {
+    const sh = pick(DIR_SHAPES);
+    const colors3 = pickN(COLORS, 3);
+    const start = pick(ROTATIONS);
+    const grid = [0, 1, 2].map((r) =>
+      [0, 1, 2].map((c) => ({
+        shape: sh,
+        color: colors3[(r + 2 * c) % 3],
+        fill: FILLS[r],
+        rotation: start + (r + c) * 90,
+      }))
+    );
+    return finalizeGridQuestion({
+      grid,
+      grade,
+      difficulty: 5,
+      allowRandomBlank: true,
+      explanation: 'Şekil hem sağa hem aşağı 90° döner, her satırda 3 renk 1 kez geçer ve her satırın dolgusu farklıdır.',
+      hints: { shapes: [sh], colors: colors3, fills: FILLS, useRotation: true, useFill: true },
+    });
+  }
+  if (mode === 'triple_nested') {
+    const outer3 = shuffle(OUTER_SHAPES);
+    const inner3 = pickN(INNER_SHAPES, 3);
+    const colors4 = pickN(COLORS, 4);
+    const outerColors = colors4.slice(0, 3);
+    const innerCol = colors4[3];
+    const grid = [0, 1, 2].map((r) =>
+      [0, 1, 2].map((c) => ({
+        shape: outer3[(r + c) % 3],
+        color: outerColors[r],
+        innerShape: inner3[(r + 2 * c) % 3],
+        innerColor: innerCol,
+      }))
+    );
+    return finalizeGridQuestion({
+      grid,
+      grade,
+      difficulty: 5,
+      allowRandomBlank: true,
+      explanation: 'Her satırın dış rengi sabittir; her satır ve sütunda 3 dış şekil ile 3 iç şekil 1 kez yer alır.',
+      hints: {
+        shapes: outer3,
+        colors: outerColors,
+        innerShapes: inner3,
+        innerColors: [innerCol],
+        useInner: true,
+      },
+    });
+  }
+
+  const shapes3 = pickN(['circle', 'square', 'triangle', 'star'], 3);
+  const colors3 = pickN(COLORS, 3);
+  const grid = [0, 1, 2].map((r) =>
+    [0, 1, 2].map((c) => ({
+      shape: shapes3[r],
+      color: colors3[(r + c) % 3],
+      fill: FILLS[r],
+      count: c + 1,
+    }))
+  );
+  return finalizeGridQuestion({
+    grid,
+    grade,
+    difficulty: 5,
+    allowRandomBlank: true,
+    explanation: 'Soldan sağa adet 1-2-3 artar, her satırda şekil ve dolgu sabit kalırken 3 renk 1 kez kullanılır.',
+    hints: { shapes: shapes3, colors: colors3, fills: FILLS, counts: COUNTS, useFill: true, useCount: true },
+  });
+}
+
+export function generateMatrixQuestion(grade = 1, difficulty = 1) {
+  const g = Math.min(4, Math.max(1, Number(grade) || 1));
+  const lvl = Math.min(5, Math.max(1, Number(difficulty) || 1));
+
+  switch (lvl) {
+    case 1:
+      return genLevel1(g);
+    case 2:
+      return genLevel2(g);
+    case 3:
+      return genLevel3(g);
+    case 4:
+      return genLevel4(g);
+    default:
+      return genLevel5(g);
+  }
+}
+
+// 10 soruluk ustalık turu: %70 hedef seviye + %30 önceki seviyelerden sarmal tekrar
+export function generateMatrixTour(grade = 1, targetLevel = 1, length = 10) {
+  const lvl = Math.min(5, Math.max(1, Number(targetLevel) || 1));
+  const reviewCount = lvl === 1 ? 0 : Math.round(length * 0.3);
+  const targetCount = length - reviewCount;
+
+  const levels = [];
+  for (let i = 0; i < targetCount; i++) levels.push(lvl);
+  for (let i = 0; i < reviewCount; i++) {
+    const prevLvl = 1 + randInt(lvl - 1);
+    levels.push(prevLvl);
+  }
+
+  return shuffle(levels).map((qLvl) => generateMatrixQuestion(grade, qLvl));
+}
+
+// BİLSEM Mini Deneme merdiveni: Isınma (1-2) -> Gövde (3) -> Ayırt Edici (4-5)
+export function generateMiniExamQuestions(grade = 1, length = 10) {
+  const ladder = [1, 2, 3, 3, 3, 3, 4, 4, 5, 5];
+  return Array.from({ length }, (_, idx) => {
+    const qLvl = ladder[idx] || 5;
+    return generateMatrixQuestion(grade, qLvl);
   });
 }

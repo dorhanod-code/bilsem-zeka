@@ -1,6 +1,7 @@
 import { CATEGORIES, GRADE_RULES } from '../config/gradeRules';
 
 const STORAGE_KEY = 'bilsem_zeka_v1_data';
+const MAX_MISTAKES = 25;
 
 function getTodayStr() {
   const d = new Date();
@@ -56,6 +57,7 @@ function normalizeProfile(profile) {
     bestCorrectStreak: profile.bestCorrectStreak || 0,
     voiceEnabled: typeof profile.voiceEnabled === 'boolean' ? profile.voiceEnabled : defaultVoice,
     history: Array.isArray(profile.history) ? profile.history : [],
+    mistakes: Array.isArray(profile.mistakes) ? profile.mistakes : [],
   };
 }
 
@@ -75,6 +77,20 @@ function readStore() {
 
 function writeStore(data) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+function pushMistake(profile, question) {
+  if (!question || !question.id) return;
+  const exists = profile.mistakes.some((m) => m.id === question.id);
+  if (exists) return;
+  profile.mistakes = [
+    {
+      id: question.id,
+      savedAt: new Date().toISOString(),
+      question,
+    },
+    ...profile.mistakes,
+  ].slice(0, MAX_MISTAKES);
 }
 
 export function getRankInfo(stars = 0) {
@@ -192,6 +208,7 @@ export const storageService = {
       voiceEnabled: GRADE_RULES[g]?.autoVoice ?? true,
       stats: createInitialStats(),
       history: [],
+      mistakes: [],
       createdAt: new Date().toISOString(),
     });
     store.profiles.push(newProfile);
@@ -227,6 +244,7 @@ export const storageService = {
       stars: 0,
       stats: createInitialStats(),
       history: [],
+      mistakes: [],
       dailyProgress: { date: getTodayStr(), count: 0 },
       dayStreak: 0,
       lastActiveDate: null,
@@ -237,7 +255,7 @@ export const storageService = {
     return store.profiles[idx];
   },
 
-  recordAnswer(profileId, { category, isCorrect, responseTimeMs }) {
+  recordAnswer(profileId, { category, isCorrect, responseTimeMs, question = null }) {
     const store = readStore();
     const profile = store.profiles.find((p) => p.id === profileId);
     if (!profile || !profile.stats[category]) return null;
@@ -266,10 +284,24 @@ export const storageService = {
         catStat.difficulty -= 1;
         catStat.streak = 0;
       }
+      pushMistake(profile, question);
     }
 
     writeStore(store);
     return catStat;
+  },
+
+  resolveMistake(profileId, questionId) {
+    const store = readStore();
+    const profile = store.profiles.find((p) => p.id === profileId);
+    if (!profile) return null;
+
+    profile.mistakes = profile.mistakes.filter((m) => m.id !== questionId);
+    profile.stars += 10;
+    bumpDailyActivity(profile, 1);
+
+    writeStore(store);
+    return profile;
   },
 
   recordExamResult(profileId, { results }) {
@@ -288,7 +320,11 @@ export const storageService = {
         if (item.isCorrect) catStat.correct += 1;
       }
       totalTimeMs += item.responseTimeMs;
-      if (item.isCorrect) correctCount += 1;
+      if (item.isCorrect) {
+        correctCount += 1;
+      } else {
+        pushMistake(profile, item.question);
+      }
     });
 
     const earnedStars = correctCount * 15;

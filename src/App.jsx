@@ -24,11 +24,17 @@ import {
   Target,
   X,
   Trophy,
+  RotateCcw,
 } from 'lucide-react';
 import { GRADE_RULES } from './config/gradeRules';
 import { storageService, getRankInfo, getProfileBadges } from './services/storageService';
 import { voiceService } from './services/voiceService';
-import { generateMatrixQuestion } from './engines/matrixEngine';
+import { soundService } from './services/soundService';
+import {
+  MATRIX_LEVEL_INFO,
+  generateMatrixTour,
+  generateMiniExamQuestions,
+} from './engines/matrixEngine';
 import { ShapeSvg } from './components/ShapeSvg';
 import { ParentModal } from './components/ParentModal';
 
@@ -38,7 +44,7 @@ const MODULE_CARDS = [
   {
     id: 'matrix',
     title: 'Matris ve Örüntü',
-    desc: 'Şekil, renk ve döndürme kurallarını keşfet.',
+    desc: 'Şekil, renk, adet, boyut, iç içe şekil ve döndürme.',
     icon: Grid,
     active: true,
     colorBg: 'bg-indigo-600',
@@ -92,7 +98,67 @@ const MODULE_CARDS = [
   },
 ];
 
+const TOUR_LENGTH = 10;
 const EXAM_LENGTH = 10;
+
+function QuestionBoard({ visualData, accent = 'indigo' }) {
+  const blankBorder =
+    accent === 'rose'
+      ? 'border-dashed border-rose-400 bg-rose-50/70'
+      : 'border-dashed border-indigo-400 bg-indigo-50/70';
+  const blankText = accent === 'rose' ? 'text-rose-500' : 'text-indigo-500';
+
+  if (visualData?.layout === 'sequence') {
+    const seq = visualData.sequence || [];
+    return (
+      <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200 flex items-center justify-center flex-wrap gap-2 sm:gap-3">
+        {seq.map((cell, idx) => (
+          <div key={idx} className="flex items-center gap-2 sm:gap-3">
+            <div
+              className={`w-18 h-18 sm:w-24 sm:h-24 rounded-2xl border-2 flex items-center justify-center ${
+                cell === null ? blankBorder : 'border-slate-200 bg-slate-50'
+              }`}
+            >
+              {cell ? (
+                <ShapeSvg {...cell} size={62} />
+              ) : (
+                <span className={`text-3xl sm:text-4xl font-black ${blankText}`}>?</span>
+              )}
+            </div>
+            {idx < seq.length - 1 && (
+              <ArrowRight size={18} className="text-slate-300 shrink-0 hidden sm:block" />
+            )}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  const { gridSize = 3, grid = [] } = visualData || {};
+  return (
+    <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200 flex justify-center">
+      <div
+        className="grid gap-3"
+        style={{ gridTemplateColumns: `repeat(${gridSize}, minmax(0, 1fr))` }}
+      >
+        {grid.flat().map((cell, idx) => (
+          <div
+            key={idx}
+            className={`w-22 h-22 sm:w-28 sm:h-28 rounded-2xl border-2 flex items-center justify-center ${
+              cell === null ? blankBorder : 'border-slate-200 bg-slate-50'
+            }`}
+          >
+            {cell ? (
+              <ShapeSvg {...cell} size={gridSize === 2 ? 78 : 68} />
+            ) : (
+              <span className={`text-4xl font-black ${blankText}`}>?</span>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function App() {
   const [profiles, setProfiles] = useState(() => storageService.getProfiles());
@@ -108,10 +174,14 @@ export default function App() {
   const [newGrade, setNewGrade] = useState(1);
   const [newAvatar, setNewAvatar] = useState('🦊');
 
-  // Alıştırma durumu
-  const [question, setQuestion] = useState(null);
-  const [selectedId, setSelectedId] = useState(null);
-  const [sessionCount, setSessionCount] = useState(0);
+  // 10 Soruluk Matris Ustalık Turu durumu
+  const [tourLevel, setTourLevel] = useState(1);
+  const [tourQuestions, setTourQuestions] = useState([]);
+  const [tourIndex, setTourIndex] = useState(0);
+  const [tourSelectedId, setTourSelectedId] = useState(null);
+  const [tourCorrect, setTourCorrect] = useState(0);
+  const [tourTimeMs, setTourTimeMs] = useState(0);
+  const [tourResult, setTourResult] = useState(null);
   const questionStartRef = useRef(Date.now());
 
   // Mini Deneme Sınavı durumu
@@ -120,6 +190,12 @@ export default function App() {
   const [examResults, setExamResults] = useState([]);
   const [examTimeLeft, setExamTimeLeft] = useState(45);
   const [examSummary, setExamSummary] = useState(null);
+
+  // Hata Kutusu tekrar durumu
+  const [mistakeQueue, setMistakeQueue] = useState([]);
+  const [mistakeIdx, setMistakeIdx] = useState(0);
+  const [mistakeSelectedId, setMistakeSelectedId] = useState(null);
+  const [mistakeFixedCount, setMistakeFixedCount] = useState(0);
 
   const refreshProfiles = () => {
     setProfiles(storageService.getProfiles());
@@ -146,7 +222,11 @@ export default function App() {
   const handleToggleVoice = () => {
     if (!activeProfile) return;
     const nextVal = !activeProfile.voiceEnabled;
-    if (!nextVal) voiceService.stop();
+    if (!nextVal) {
+      voiceService.stop();
+    } else {
+      soundService.playClick();
+    }
     storageService.updateProfileSettings(activeProfile.id, { voiceEnabled: nextVal });
     refreshProfiles();
   };
@@ -159,6 +239,7 @@ export default function App() {
       grade: newGrade,
       avatar: newAvatar,
     });
+    soundService.playClick();
     setNewName('');
     refreshProfiles();
     setActiveProfile(created);
@@ -166,6 +247,7 @@ export default function App() {
   };
 
   const handleSelectProfile = (profile) => {
+    soundService.playClick();
     storageService.setActiveProfile(profile.id);
     refreshProfiles();
     setScreen('home');
@@ -177,57 +259,159 @@ export default function App() {
     refreshProfiles();
   };
 
-  // --- MATRİS ALIŞTIRMA ---
-  const loadNextMatrix = (profileObj = activeProfile) => {
-    if (!profileObj) return;
-    const diff = profileObj.stats?.matrix?.difficulty || 1;
-    const q = generateMatrixQuestion(profileObj.grade, diff);
-    setQuestion(q);
-    setSelectedId(null);
-    questionStartRef.current = Date.now();
+  // --- MATRİS SEVİYE SEÇİMİ VE 10 SORULUK USTALIK TURU ---
+  const openMatrixLevels = () => {
+    if (activeProfile?.voiceEnabled) soundService.playClick();
+    setScreen('matrix_levels');
+  };
 
-    if (profileObj.voiceEnabled) {
-      voiceService.speak(q.voiceText);
+  const startMatrixTour = (level) => {
+    if (!activeProfile) return;
+    if (activeProfile.voiceEnabled) soundService.playClick();
+
+    const list = generateMatrixTour(activeProfile.grade, level, TOUR_LENGTH);
+    setTourLevel(level);
+    setTourQuestions(list);
+    setTourIndex(0);
+    setTourSelectedId(null);
+    setTourCorrect(0);
+    setTourTimeMs(0);
+    setTourResult(null);
+    questionStartRef.current = Date.now();
+    setScreen('practice_matrix');
+
+    if (activeProfile.voiceEnabled && list[0]?.voiceText) {
+      voiceService.speak(list[0].voiceText);
     }
   };
 
-  const startMatrixPractice = () => {
-    setSessionCount(1);
-    setScreen('practice_matrix');
-    loadNextMatrix(activeProfile);
-  };
+  const handleTourAnswer = (optId) => {
+    const currentQ = tourQuestions[tourIndex];
+    if (tourSelectedId || !currentQ || !activeProfile) return;
 
-  const handlePracticeAnswer = (optId) => {
-    if (selectedId || !question || !activeProfile) return;
-    setSelectedId(optId);
-    const isCorrect = optId === question.correctOptionId;
+    setTourSelectedId(optId);
+    const isCorrect = optId === currentQ.correctOptionId;
     const elapsed = Date.now() - questionStartRef.current;
+
+    if (isCorrect) setTourCorrect((c) => c + 1);
+    setTourTimeMs((t) => t + elapsed);
 
     storageService.recordAnswer(activeProfile.id, {
       category: 'matrix',
       isCorrect,
       responseTimeMs: elapsed,
+      question: currentQ,
     });
     refreshProfiles();
 
     if (activeProfile.voiceEnabled) {
-      voiceService.speak(isCorrect ? 'Harika, doğru cevap!' : question.explanation);
+      if (isCorrect) soundService.playCorrect();
+      else soundService.playWrong();
+
+      setTimeout(() => {
+        voiceService.speak(isCorrect ? 'Harika, doğru cevap!' : currentQ.explanation);
+      }, 280);
     }
   };
 
-  const handleNextQuestion = () => {
-    setSessionCount((c) => c + 1);
-    loadNextMatrix(storageService.getActiveProfile());
+  const handleNextTourQuestion = () => {
+    if (tourIndex + 1 < tourQuestions.length) {
+      const nextIdx = tourIndex + 1;
+      setTourIndex(nextIdx);
+      setTourSelectedId(null);
+      questionStartRef.current = Date.now();
+
+      if (activeProfile?.voiceEnabled) {
+        soundService.playClick();
+        if (tourQuestions[nextIdx]?.voiceText) {
+          voiceService.speak(tourQuestions[nextIdx].voiceText);
+        }
+      }
+    } else {
+      const outcome = storageService.recordTourCompletion(activeProfile.id, {
+        category: 'matrix',
+        level: tourLevel,
+        correct: tourCorrect,
+        total: tourQuestions.length,
+      });
+      setTourResult({
+        ...outcome,
+        correct: tourCorrect,
+        total: tourQuestions.length,
+        avgTimeSec: Number((tourTimeMs / tourQuestions.length / 1000).toFixed(1)),
+      });
+      refreshProfiles();
+      if (activeProfile?.voiceEnabled) soundService.playFanfare();
+      setScreen('practice_tour_done');
+    }
   };
 
-  // --- BİLSEM MİNİ DENEME SINAVI ---
+  // --- HATA KUTUSU ---
+  const startMistakeReview = () => {
+    if (!activeProfile || !activeProfile.mistakes?.length) return;
+    if (activeProfile.voiceEnabled) soundService.playClick();
+
+    const queue = [...activeProfile.mistakes];
+    setMistakeQueue(queue);
+    setMistakeIdx(0);
+    setMistakeSelectedId(null);
+    setMistakeFixedCount(0);
+    setScreen('review_mistakes');
+
+    if (activeProfile.voiceEnabled && queue[0]?.question?.voiceText) {
+      voiceService.speak(queue[0].question.voiceText);
+    }
+  };
+
+  const handleMistakeAnswer = (optId) => {
+    const currentItem = mistakeQueue[mistakeIdx];
+    if (mistakeSelectedId || !currentItem || !activeProfile) return;
+
+    setMistakeSelectedId(optId);
+    const q = currentItem.question;
+    const isCorrect = optId === q.correctOptionId;
+
+    if (isCorrect) {
+      storageService.resolveMistake(activeProfile.id, currentItem.id);
+      setMistakeFixedCount((c) => c + 1);
+      refreshProfiles();
+
+      if (activeProfile.voiceEnabled) {
+        soundService.playCorrect();
+        setTimeout(() => {
+          voiceService.speak('Süpersin, bu soruyu artık doğru çözdün!');
+        }, 280);
+      }
+    } else if (activeProfile.voiceEnabled) {
+      soundService.playWrong();
+      setTimeout(() => {
+        voiceService.speak(q.explanation);
+      }, 280);
+    }
+  };
+
+  const handleNextMistake = () => {
+    if (mistakeIdx + 1 < mistakeQueue.length) {
+      const nextIdx = mistakeIdx + 1;
+      setMistakeIdx(nextIdx);
+      setMistakeSelectedId(null);
+      if (activeProfile?.voiceEnabled) {
+        soundService.playClick();
+        if (mistakeQueue[nextIdx]?.question?.voiceText) {
+          voiceService.speak(mistakeQueue[nextIdx].question.voiceText);
+        }
+      }
+    } else {
+      if (activeProfile?.voiceEnabled) soundService.playFanfare();
+      setScreen('review_done');
+    }
+  };
+
+  // --- BİLSEM MİNİ DENEME SINAVI (KOLAYDAN ZORA MERDİVEN) ---
   const startMiniExam = () => {
     if (!activeProfile) return;
     const rule = GRADE_RULES[activeProfile.grade];
-    const diff = activeProfile.stats?.matrix?.difficulty || 1;
-    const list = Array.from({ length: EXAM_LENGTH }, () =>
-      generateMatrixQuestion(activeProfile.grade, diff)
-    );
+    const list = generateMiniExamQuestions(activeProfile.grade, EXAM_LENGTH);
     setExamQuestions(list);
     setExamIndex(0);
     setExamResults([]);
@@ -237,7 +421,8 @@ export default function App() {
     setScreen('exam_running');
 
     if (activeProfile.voiceEnabled) {
-      voiceService.speak('BİLSEM mini denemesi başladı. Başarılar!');
+      soundService.playClick();
+      voiceService.speak('BİLSEM mini denemesi başladı. Sorular kolaydan zora ilerleyecek, başarılar!');
     }
   };
 
@@ -259,6 +444,7 @@ export default function App() {
     ];
 
     if (examIndex + 1 < examQuestions.length) {
+      if (activeProfile.voiceEnabled) soundService.playClick();
       const rule = GRADE_RULES[activeProfile.grade];
       setExamResults(nextResults);
       setExamIndex((i) => i + 1);
@@ -269,6 +455,7 @@ export default function App() {
       setExamResults(nextResults);
       setExamSummary(summary);
       refreshProfiles();
+      if (activeProfile.voiceEnabled) soundService.playFanfare();
       setScreen('exam_result');
     }
   };
@@ -382,7 +569,7 @@ export default function App() {
   }
 
   // ==========================================
-  // EKRAN 2: ZENGİNLEŞTİRİLMİŞ ANA MENÜ
+  // EKRAN 2: ANA MENÜ
   // ==========================================
   if (screen === 'home') {
     const rank = getRankInfo(activeProfile.stars);
@@ -391,11 +578,12 @@ export default function App() {
     const dailyCount = activeProfile.dailyProgress?.count || 0;
     const dailyGoal = activeProfile.dailyGoal || 10;
     const dailyPct = Math.min(100, Math.round((dailyCount / dailyGoal) * 100));
+    const mistakesCount = activeProfile.mistakes?.length || 0;
 
     return (
       <div className="min-h-screen bg-slate-50 p-4 sm:p-6">
         <div className="max-w-4xl mx-auto space-y-5">
-          {/* Üst Profil ve Araç Çubuğu */}
+          {/* Üst Profil Çubuğu */}
           <div className="bg-white rounded-3xl p-4 sm:p-5 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
               <div className="w-14 h-14 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-3xl">
@@ -423,7 +611,7 @@ export default function App() {
 
               <button
                 onClick={handleToggleVoice}
-                title={activeProfile.voiceEnabled ? 'Sesli Okuma Açık' : 'Sesli Okuma Kapalı'}
+                title={activeProfile.voiceEnabled ? 'Ses ve Efektler Açık' : 'Ses ve Efektler Kapalı'}
                 className={`p-2.5 rounded-2xl border transition cursor-pointer ${
                   activeProfile.voiceEnabled
                     ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
@@ -456,9 +644,8 @@ export default function App() {
             </div>
           </div>
 
-          {/* Günlük Hedef & Mini Deneme Vitrini */}
+          {/* Günlük Hedef & Mini Deneme */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Günlük Hedef Kartı */}
             <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-200 flex flex-col justify-between gap-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -492,16 +679,15 @@ export default function App() {
               </div>
             </div>
 
-            {/* BİLSEM Mini Deneme Kartı */}
             <div className="bg-gradient-to-br from-indigo-600 to-violet-700 rounded-3xl p-5 shadow-sm text-white flex flex-col justify-between gap-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/20 text-xs font-bold mb-2">
-                    <Timer size={13} /> Gerçek Sınav Provası
+                    <Timer size={13} /> Kolaydan Zora Sınav Merdiveni
                   </span>
                   <h2 className="text-xl font-extrabold">BİLSEM Mini Deneme</h2>
                   <p className="text-indigo-100 text-xs sm:text-sm mt-1">
-                    {EXAM_LENGTH} soru • Soru başı {GRADE_RULES[activeProfile.grade].timePerQuestionSec} sn • İpuçsuz değerlendirme
+                    {EXAM_LENGTH} soru • Soru başı {GRADE_RULES[activeProfile.grade].timePerQuestionSec} sn • Sv. 1 → Sv. 5
                   </p>
                 </div>
                 <Trophy size={34} className="text-amber-300 shrink-0" />
@@ -516,7 +702,37 @@ export default function App() {
             </div>
           </div>
 
-          {/* 6 Temel BİLSEM Modülü */}
+          {/* Hata Kutusu */}
+          {mistakesCount > 0 ? (
+            <button
+              onClick={startMistakeReview}
+              className="w-full bg-rose-50 hover:bg-rose-100/80 border-2 border-rose-200 rounded-3xl p-4 sm:px-6 flex flex-wrap items-center justify-between gap-3 transition text-left cursor-pointer"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-2xl bg-rose-500 text-white flex items-center justify-center shrink-0">
+                  <RotateCcw size={22} />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-rose-950 text-base">
+                    Hata Kutusu ({mistakesCount} Soru Seni Bekliyor)
+                  </h3>
+                  <p className="text-xs sm:text-sm text-rose-700">
+                    Daha önce yanlış yaptığın soruları tekrar doğru çöz, kutuyu temizle ve +10 ⭐ kazan!
+                  </p>
+                </div>
+              </div>
+              <span className="px-4 py-2 rounded-2xl bg-rose-600 text-white font-bold text-sm flex items-center gap-1.5">
+                Tekrar Çöz <ArrowRight size={16} />
+              </span>
+            </button>
+          ) : (
+            <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl px-4 py-3 flex items-center gap-2.5 text-sm text-emerald-800 font-semibold">
+              <CheckCircle2 size={18} className="text-emerald-600 shrink-0" />
+              Hata Kutusu tertemiz! Yanlış yapılan sorular burada otomatik birikir.
+            </div>
+          )}
+
+          {/* 6 BİLSEM Modülü */}
           <div>
             <div className="flex items-center justify-between mb-3 px-1">
               <h2 className="text-lg font-extrabold text-slate-800">BİLSEM Zeka Modülleri (6 Alan)</h2>
@@ -528,14 +744,18 @@ export default function App() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {MODULE_CARDS.map((mod) => {
                 const IconComp = mod.icon;
-                const stat = activeProfile.stats?.[mod.id] || { solved: 0, correct: 0, difficulty: 1 };
+                const stat = activeProfile.stats?.[mod.id] || {
+                  solved: 0,
+                  correct: 0,
+                  unlockedLevel: 1,
+                };
                 const acc = stat.solved > 0 ? Math.round((stat.correct / stat.solved) * 100) : 0;
 
                 if (mod.active) {
                   return (
                     <button
                       key={mod.id}
-                      onClick={startMatrixPractice}
+                      onClick={openMatrixLevels}
                       className={`bg-white p-5 rounded-3xl border-2 ${mod.border} hover:shadow-md transition text-left cursor-pointer group flex flex-col justify-between`}
                     >
                       <div>
@@ -544,7 +764,7 @@ export default function App() {
                             <IconComp size={24} />
                           </div>
                           <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${mod.badgeBg}`}>
-                            Aktif • Sv. {stat.difficulty}
+                            Aktif • Sv. {stat.unlockedLevel || 1}/5
                           </span>
                         </div>
                         <h3 className="text-lg font-extrabold text-slate-900 group-hover:text-indigo-700">
@@ -643,12 +863,106 @@ export default function App() {
   }
 
   // ==========================================
-  // EKRAN 3: MATRİS ALIŞTIRMA EKRANI
+  // EKRAN 3: MATRİS SEVİYE SEÇİM EKRANI
   // ==========================================
-  if (screen === 'practice_matrix' && question) {
-    const { gridSize, grid } = question.visualData;
-    const isAnswered = selectedId !== null;
-    const isCorrect = selectedId === question.correctOptionId;
+  if (screen === 'matrix_levels') {
+    const stat = activeProfile.stats?.matrix || { unlockedLevel: 1, levelStars: {} };
+    const unlockedLevel = stat.unlockedLevel || 1;
+
+    return (
+      <div className="min-h-screen bg-slate-50 p-4 sm:p-6 flex flex-col items-center">
+        <div className="w-full max-w-2xl space-y-5">
+          <div className="flex items-center justify-between bg-white px-4 py-3.5 rounded-2xl shadow-sm border border-slate-200">
+            <button
+              onClick={() => setScreen('home')}
+              className="flex items-center gap-1.5 text-slate-600 hover:text-slate-900 font-bold cursor-pointer"
+            >
+              <ArrowLeft size={20} /> Ana Menü
+            </button>
+            <div className="font-extrabold text-slate-900">Matris ve Örüntü • {activeProfile.grade}. Sınıf</div>
+            <div className="text-xs font-bold px-2.5 py-1 rounded-xl bg-indigo-50 text-indigo-700">
+              10 Soruluk Turlar
+            </div>
+          </div>
+
+          <div className="bg-indigo-50 border border-indigo-100 rounded-2xl p-4 text-sm text-indigo-950 font-medium">
+            Her seviyede <strong>10 soru</strong> çözülür. Bir sonraki seviyenin kilidini açmak için en az{' '}
+            <strong>8 doğru (%80)</strong> yapmalısın.
+          </div>
+
+          <div className="space-y-3">
+            {MATRIX_LEVEL_INFO.map((lvl) => {
+              const isUnlocked = lvl.level <= unlockedLevel;
+              const bestStars = stat.levelStars?.[lvl.level] || 0;
+
+              return (
+                <div
+                  key={lvl.level}
+                  className={`p-5 rounded-3xl border-2 flex flex-wrap items-center justify-between gap-4 transition ${
+                    isUnlocked
+                      ? 'bg-white border-indigo-200 hover:border-indigo-400 shadow-xs'
+                      : 'bg-slate-100/70 border-dashed border-slate-200 opacity-70'
+                  }`}
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`w-8 h-8 rounded-xl font-black text-sm flex items-center justify-center ${
+                          isUnlocked ? 'bg-indigo-600 text-white' : 'bg-slate-300 text-slate-600'
+                        }`}
+                      >
+                        {isUnlocked ? lvl.level : <Lock size={14} />}
+                      </span>
+                      <h3 className="font-extrabold text-slate-900">{lvl.title}</h3>
+                    </div>
+                    <p className="text-xs sm:text-sm text-slate-500 pl-10">{lvl.desc}</p>
+                  </div>
+
+                  <div className="flex items-center gap-3 ml-auto">
+                    {isUnlocked ? (
+                      <>
+                        <div className="flex items-center gap-0.5">
+                          {[1, 2, 3].map((s) => (
+                            <Star
+                              key={s}
+                              size={18}
+                              className={
+                                s <= bestStars
+                                  ? 'fill-amber-400 text-amber-500'
+                                  : 'text-slate-300'
+                              }
+                            />
+                          ))}
+                        </div>
+                        <button
+                          onClick={() => startMatrixTour(lvl.level)}
+                          className="px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Play size={15} className="fill-white" /> Başlat
+                        </button>
+                      </>
+                    ) : (
+                      <span className="text-xs font-bold text-slate-500 bg-slate-200 px-3 py-1.5 rounded-xl">
+                        Sv. {lvl.level - 1} tamamlanınca açılır
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ==========================================
+  // EKRAN 4: 10 SORULUK MATRİS USTALIK TURU
+  // ==========================================
+  if (screen === 'practice_matrix' && tourQuestions[tourIndex]) {
+    const question = tourQuestions[tourIndex];
+    const isAnswered = tourSelectedId !== null;
+    const isCorrect = tourSelectedId === question.correctOptionId;
 
     return (
       <div className="min-h-screen bg-slate-50 p-4 flex flex-col items-center">
@@ -657,15 +971,15 @@ export default function App() {
             <button
               onClick={() => {
                 voiceService.stop();
-                setScreen('home');
+                setScreen('matrix_levels');
               }}
               className="flex items-center gap-1.5 text-slate-600 hover:text-slate-900 font-bold cursor-pointer"
             >
-              <ArrowLeft size={20} /> Menü
+              <ArrowLeft size={20} /> Seviyeler
             </button>
 
-            <div className="font-bold text-slate-700 text-sm sm:text-base">
-              Alıştırma #{sessionCount} • Sv. {activeProfile.stats?.matrix?.difficulty || 1}
+            <div className="font-extrabold text-slate-800 text-sm sm:text-base">
+              Seviye {tourLevel} • Soru {tourIndex + 1} / {tourQuestions.length}
             </div>
 
             <div className="flex items-center gap-2">
@@ -682,6 +996,14 @@ export default function App() {
             </div>
           </div>
 
+          {/* İlerleme Çubuğu */}
+          <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-indigo-600 transition-all duration-300"
+              style={{ width: `${((tourIndex + 1) / tourQuestions.length) * 100}%` }}
+            />
+          </div>
+
           <div className="flex items-center justify-between gap-3 bg-indigo-50 border border-indigo-100 px-5 py-3.5 rounded-2xl">
             <p className="font-bold text-indigo-950 text-base sm:text-lg">{question.promptText}</p>
             <button
@@ -693,29 +1015,7 @@ export default function App() {
             </button>
           </div>
 
-          <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200 flex justify-center">
-            <div
-              className="grid gap-3"
-              style={{ gridTemplateColumns: `repeat(${gridSize}, minmax(0, 1fr))` }}
-            >
-              {grid.flat().map((cell, idx) => (
-                <div
-                  key={idx}
-                  className={`w-22 h-22 sm:w-28 sm:h-28 rounded-2xl border-2 flex items-center justify-center ${
-                    cell === null
-                      ? 'border-dashed border-indigo-400 bg-indigo-50/70'
-                      : 'border-slate-200 bg-slate-50'
-                  }`}
-                >
-                  {cell ? (
-                    <ShapeSvg {...cell} size={gridSize === 2 ? 78 : 68} />
-                  ) : (
-                    <span className="text-4xl font-black text-indigo-500">?</span>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
+          <QuestionBoard visualData={question.visualData} accent="indigo" />
 
           <div
             className={`grid gap-3 ${
@@ -727,7 +1027,7 @@ export default function App() {
               if (isAnswered) {
                 if (opt.id === question.correctOptionId) {
                   btnStyle = 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-200';
-                } else if (opt.id === selectedId) {
+                } else if (opt.id === tourSelectedId) {
                   btnStyle = 'bg-red-50 border-red-500 ring-2 ring-red-200';
                 } else {
                   btnStyle = 'bg-white border-slate-200 opacity-50';
@@ -738,7 +1038,7 @@ export default function App() {
                 <button
                   key={opt.id}
                   disabled={isAnswered}
-                  onClick={() => handlePracticeAnswer(opt.id)}
+                  onClick={() => handleTourAnswer(opt.id)}
                   className={`relative p-4 rounded-2xl border-2 flex flex-col items-center justify-center gap-2 transition cursor-pointer ${btnStyle}`}
                 >
                   <span className="absolute top-2 left-2.5 text-xs font-extrabold text-slate-400">
@@ -764,17 +1064,19 @@ export default function App() {
                 )}
                 <div>
                   <div className={`font-extrabold text-lg ${isCorrect ? 'text-emerald-900' : 'text-amber-950'}`}>
-                    {isCorrect ? 'Harika! Doğru Cevap (+10 ⭐)' : `Doğru Cevap: ${question.correctOptionId} şıkkı`}
+                    {isCorrect
+                      ? 'Harika! Doğru Cevap (+10 ⭐)'
+                      : `Doğru Cevap: ${question.correctOptionId} şıkkı (Hata Kutusuna Eklendi)`}
                   </div>
                   <p className="text-sm text-slate-700 mt-0.5">{question.explanation}</p>
                 </div>
               </div>
 
               <button
-                onClick={handleNextQuestion}
+                onClick={handleNextTourQuestion}
                 className="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold flex items-center justify-center gap-2 shrink-0 cursor-pointer"
               >
-                Sonraki Soru <ArrowRight size={18} />
+                {tourIndex + 1 < tourQuestions.length ? 'Sonraki Soru' : 'Turu Bitir'} <ArrowRight size={18} />
               </button>
             </div>
           )}
@@ -784,11 +1086,237 @@ export default function App() {
   }
 
   // ==========================================
-  // EKRAN 4: BİLSEM MİNİ DENEME SINAVI
+  // EKRAN 5: 10 SORULUK TUR BİTİŞ ÖZETİ
+  // ==========================================
+  if (screen === 'practice_tour_done' && tourResult) {
+    return (
+      <div className="min-h-screen bg-slate-50 p-4 flex items-center justify-center">
+        <div className="w-full max-w-md bg-white rounded-3xl shadow-sm border border-slate-200 p-7 text-center space-y-5">
+          <div className="flex justify-center gap-2">
+            {[1, 2, 3].map((s) => (
+              <Star
+                key={s}
+                size={44}
+                className={
+                  s <= tourResult.earnedLevelStars
+                    ? 'fill-amber-400 text-amber-500'
+                    : 'text-slate-200'
+                }
+              />
+            ))}
+          </div>
+
+          <div>
+            <h1 className="text-2xl font-extrabold text-slate-900">
+              {tourResult.passed ? `Seviye ${tourLevel} Tamamlandı!` : `Seviye ${tourLevel} Turu Bitti`}
+            </h1>
+            <p className="text-sm text-slate-600 mt-1">
+              {tourResult.unlockedNewLevel
+                ? `🎉 Tebrikler! Seviye ${tourResult.nextLevel} kilidi açıldı (+${tourResult.bonusStars} ⭐ bonus)!`
+                : tourResult.passed
+                ? `Harika performans! (+${tourResult.bonusStars} ⭐ bonus)`
+                : 'Bir sonraki seviye için en az 8 doğru yapmalısın. Yanlışların Hata Kutusuna eklendi!'}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="bg-emerald-50 p-4 rounded-2xl border border-emerald-100">
+              <div className="text-xs font-bold text-emerald-700">Doğru Sayısı</div>
+              <div className="text-2xl font-black text-emerald-700 mt-1">
+                {tourResult.correct} / {tourResult.total}
+              </div>
+            </div>
+            <div className="bg-indigo-50 p-4 rounded-2xl border border-indigo-100">
+              <div className="text-xs font-bold text-indigo-700">Ort. Süre</div>
+              <div className="text-2xl font-black text-indigo-700 mt-1">{tourResult.avgTimeSec} sn</div>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2.5 pt-2">
+            {tourResult.passed && tourResult.nextLevel && (
+              <button
+                onClick={() => startMatrixTour(tourResult.nextLevel)}
+                className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold cursor-pointer"
+              >
+                Seviye {tourResult.nextLevel} Turuna Geç →
+              </button>
+            )}
+            <div className="flex gap-2.5">
+              <button
+                onClick={() => startMatrixTour(tourLevel)}
+                className="flex-1 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer"
+              >
+                Tekrar Dene
+              </button>
+              <button
+                onClick={() => setScreen('matrix_levels')}
+                className="flex-1 py-3 rounded-2xl border-2 border-slate-200 text-slate-700 font-bold hover:bg-slate-50 cursor-pointer"
+              >
+                Seviyeler
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ==========================================
+  // EKRAN 6: HATA KUTUSU TEKRAR EKRANI
+  // ==========================================
+  if (screen === 'review_mistakes' && mistakeQueue[mistakeIdx]) {
+    const q = mistakeQueue[mistakeIdx].question;
+    const isAnswered = mistakeSelectedId !== null;
+    const isCorrect = mistakeSelectedId === q.correctOptionId;
+
+    return (
+      <div className="min-h-screen bg-rose-50/40 p-4 flex flex-col items-center">
+        <div className="w-full max-w-2xl space-y-5">
+          <div className="flex items-center justify-between bg-white px-4 py-3 rounded-2xl shadow-sm border border-rose-200">
+            <button
+              onClick={() => {
+                voiceService.stop();
+                setScreen('home');
+              }}
+              className="flex items-center gap-1.5 text-slate-600 hover:text-slate-900 font-bold cursor-pointer"
+            >
+              <ArrowLeft size={20} /> Menü
+            </button>
+
+            <div className="font-extrabold text-rose-700 text-sm sm:text-base flex items-center gap-1.5">
+              <RotateCcw size={16} /> Hata Tekrarı: {mistakeIdx + 1} / {mistakeQueue.length}
+            </div>
+
+            <div className="flex items-center gap-1 font-bold text-amber-600 bg-amber-50 px-3 py-1 rounded-xl">
+              <Star size={16} className="fill-amber-400 text-amber-500" />
+              {activeProfile.stars}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 bg-rose-50 border border-rose-200 px-5 py-3.5 rounded-2xl">
+            <p className="font-bold text-rose-950 text-base sm:text-lg">{q.promptText}</p>
+            <button
+              onClick={() => voiceService.speak(q.voiceText)}
+              title="Soruyu Sesli Oku"
+              className="p-3 rounded-xl bg-rose-600 text-white hover:bg-rose-700 shrink-0 cursor-pointer"
+            >
+              <Volume2 size={22} />
+            </button>
+          </div>
+
+          <QuestionBoard visualData={q.visualData} accent="rose" />
+
+          <div
+            className={`grid gap-3 ${
+              q.options.length === 5 ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-4'
+            }`}
+          >
+            {q.options.map((opt) => {
+              let btnStyle = 'bg-white border-slate-200 hover:border-rose-400 hover:bg-rose-50/30';
+              if (isAnswered) {
+                if (opt.id === q.correctOptionId) {
+                  btnStyle = 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-200';
+                } else if (opt.id === mistakeSelectedId) {
+                  btnStyle = 'bg-red-50 border-red-500 ring-2 ring-red-200';
+                } else {
+                  btnStyle = 'bg-white border-slate-200 opacity-50';
+                }
+              }
+
+              return (
+                <button
+                  key={opt.id}
+                  disabled={isAnswered}
+                  onClick={() => handleMistakeAnswer(opt.id)}
+                  className={`relative p-4 rounded-2xl border-2 flex flex-col items-center justify-center gap-2 transition cursor-pointer ${btnStyle}`}
+                >
+                  <span className="absolute top-2 left-2.5 text-xs font-extrabold text-slate-400">
+                    {opt.id}
+                  </span>
+                  <ShapeSvg {...opt.visualData} size={64} />
+                </button>
+              );
+            })}
+          </div>
+
+          {isAnswered && (
+            <div
+              className={`p-5 rounded-3xl border-2 flex flex-col sm:flex-row items-center justify-between gap-4 ${
+                isCorrect ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'
+              }`}
+            >
+              <div className="flex items-start gap-3">
+                {isCorrect ? (
+                  <CheckCircle2 size={28} className="text-emerald-600 shrink-0 mt-0.5" />
+                ) : (
+                  <XCircle size={28} className="text-amber-600 shrink-0 mt-0.5" />
+                )}
+                <div>
+                  <div className={`font-extrabold text-lg ${isCorrect ? 'text-emerald-900' : 'text-amber-950'}`}>
+                    {isCorrect
+                      ? 'Süper! Hata Kutusundan Temizlendi (+10 ⭐)'
+                      : `Doğru Cevap: ${q.correctOptionId} şıkkı (Daha sonra tekrar dene)`}
+                  </div>
+                  <p className="text-sm text-slate-700 mt-0.5">{q.explanation}</p>
+                </div>
+              </div>
+
+              <button
+                onClick={handleNextMistake}
+                className="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-bold flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+              >
+                {mistakeIdx + 1 < mistakeQueue.length ? 'Sonraki Hata' : 'Özeti Gör'} <ArrowRight size={18} />
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // ==========================================
+  // EKRAN 7: HATA KUTUSU BİTİŞ ÖZETİ
+  // ==========================================
+  if (screen === 'review_done') {
+    const remaining = activeProfile.mistakes?.length || 0;
+    return (
+      <div className="min-h-screen bg-slate-50 p-4 flex items-center justify-center">
+        <div className="w-full max-w-md bg-white rounded-3xl shadow-sm border border-slate-200 p-8 text-center space-y-5">
+          <div className="text-5xl">{remaining === 0 ? '🎉' : '💪'}</div>
+          <h1 className="text-2xl font-extrabold text-slate-900">
+            {remaining === 0 ? 'Hata Kutusu Tertemiz!' : 'Tekrar Turu Bitti!'}
+          </h1>
+          <p className="text-slate-600">
+            Bu turda <strong>{mistakeFixedCount}</strong> soruyu düzelttin ve{' '}
+            <strong>+{mistakeFixedCount * 10} ⭐</strong> kazandın.
+            {remaining > 0 && ` Kutuda tekrar denemen gereken ${remaining} soru kaldı.`}
+          </p>
+          <div className="flex gap-3 pt-2">
+            <button
+              onClick={() => setScreen('home')}
+              className="flex-1 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer"
+            >
+              Ana Menüye Dön
+            </button>
+            {remaining > 0 && (
+              <button
+                onClick={startMistakeReview}
+                className="flex-1 py-3.5 rounded-2xl border-2 border-rose-200 text-rose-700 font-bold hover:bg-rose-50 cursor-pointer"
+              >
+                Kalanları Çöz
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ==========================================
+  // EKRAN 8: BİLSEM MİNİ DENEME SINAVI
   // ==========================================
   if (screen === 'exam_running' && examQuestions[examIndex]) {
     const currentQ = examQuestions[examIndex];
-    const { gridSize, grid } = currentQ.visualData;
     const isLowTime = examTimeLeft <= 10;
 
     return (
@@ -802,8 +1330,8 @@ export default function App() {
               Çıkış
             </button>
 
-            <div className="font-extrabold text-slate-800">
-              Deneme: {examIndex + 1} / {examQuestions.length}
+            <div className="font-extrabold text-slate-800 text-sm sm:text-base">
+              Deneme: {examIndex + 1} / {examQuestions.length} • Sv. {currentQ.difficulty}
             </div>
 
             <div
@@ -822,29 +1350,7 @@ export default function App() {
             />
           </div>
 
-          <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200 flex justify-center">
-            <div
-              className="grid gap-3"
-              style={{ gridTemplateColumns: `repeat(${gridSize}, minmax(0, 1fr))` }}
-            >
-              {grid.flat().map((cell, idx) => (
-                <div
-                  key={idx}
-                  className={`w-22 h-22 sm:w-28 sm:h-28 rounded-2xl border-2 flex items-center justify-center ${
-                    cell === null
-                      ? 'border-dashed border-indigo-400 bg-indigo-50/70'
-                      : 'border-slate-200 bg-slate-50'
-                  }`}
-                >
-                  {cell ? (
-                    <ShapeSvg {...cell} size={gridSize === 2 ? 78 : 68} />
-                  ) : (
-                    <span className="text-4xl font-black text-indigo-500">?</span>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
+          <QuestionBoard visualData={currentQ.visualData} accent="indigo" />
 
           <div
             className={`grid gap-3 ${
@@ -870,7 +1376,7 @@ export default function App() {
   }
 
   // ==========================================
-  // EKRAN 5: DENEME SONUÇ ÖZETİ
+  // EKRAN 9: DENEME SONUÇ ÖZETİ
   // ==========================================
   if (screen === 'exam_result' && examSummary) {
     return (
@@ -911,7 +1417,8 @@ export default function App() {
               >
                 <div>
                   <div className="font-bold text-slate-900">
-                    Soru {i + 1}: {res.isCorrect ? 'Doğru' : `Yanlış (Doğru: ${res.question.correctOptionId})`}
+                    Soru {i + 1} (Sv. {res.question.difficulty}):{' '}
+                    {res.isCorrect ? 'Doğru' : `Yanlış (Doğru: ${res.question.correctOptionId})`}
                   </div>
                   {!res.isCorrect && (
                     <p className="text-xs text-slate-600 mt-0.5">{res.question.explanation}</p>
