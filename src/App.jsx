@@ -201,7 +201,12 @@ export default function App() {
     setProfiles(storageService.getProfiles());
     setActiveProfile(storageService.getActiveProfile());
   };
-
+useEffect(() => {
+  const unsubscribe = storageService.subscribeCloud(() => {
+    refreshProfiles();
+  });
+  return () => unsubscribe && unsubscribe();
+}, []);
   useEffect(() => {
     return () => voiceService.stop();
   }, [screen]);

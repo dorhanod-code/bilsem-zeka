@@ -1,6 +1,10 @@
+import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { CATEGORIES, GRADE_RULES } from '../config/gradeRules';
+import { db } from './firebase';
 
 const STORAGE_KEY = 'bilsem_zeka_v1_data';
+const CLOUD_COLLECTION = 'bilsem_data';
+const CLOUD_DOC_ID = 'main_store';
 const MAX_MISTAKES = 25;
 
 function getTodayStr() {
@@ -83,7 +87,7 @@ function readStore() {
     if (!raw) return { profiles: [], activeProfileId: null };
     const parsed = JSON.parse(raw);
     return {
-      profiles: (parsed.profiles || []).map(normalizeProfile),
+      profiles: (parsed.profiles || []).map(normalizeProfile).filter(Boolean),
       activeProfileId: parsed.activeProfileId || null,
     };
   } catch {
@@ -91,8 +95,30 @@ function readStore() {
   }
 }
 
-function writeStore(data) {
+function writeLocalOnly(data) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+function pushToCloud(data) {
+  try {
+    const cleanPayload = JSON.parse(
+      JSON.stringify({
+        profiles: data.profiles || [],
+        activeProfileId: data.activeProfileId || null,
+        updatedAt: Date.now(),
+      })
+    );
+    setDoc(doc(db, CLOUD_COLLECTION, CLOUD_DOC_ID), cleanPayload).catch((err) => {
+      console.warn('Bulut kayıt hatası:', err);
+    });
+  } catch (err) {
+    console.warn('Bulut veri hazırlık hatası:', err);
+  }
+}
+
+function writeStore(data) {
+  writeLocalOnly(data);
+  pushToCloud(data);
 }
 
 function pushMistake(profile, question) {
@@ -196,6 +222,56 @@ function bumpDailyActivity(profile, addedQuestions = 1) {
 }
 
 export const storageService = {
+  subscribeCloud(onSync) {
+    try {
+      const ref = doc(db, CLOUD_COLLECTION, CLOUD_DOC_ID);
+      return onSnapshot(
+        ref,
+        (snap) => {
+          if (snap.metadata.hasPendingWrites) return;
+
+          if (snap.exists()) {
+            const cloud = snap.data();
+            const cloudProfiles = Array.isArray(cloud.profiles)
+              ? cloud.profiles.map(normalizeProfile).filter(Boolean)
+              : [];
+
+            const local = readStore();
+            const validLocalActive = cloudProfiles.some((p) => p.id === local.activeProfileId)
+              ? local.activeProfileId
+              : null;
+
+            const nextActiveId =
+              validLocalActive ||
+              (cloudProfiles.some((p) => p.id === cloud.activeProfileId)
+                ? cloud.activeProfileId
+                : cloudProfiles[0]?.id || null);
+
+            writeLocalOnly({
+              profiles: cloudProfiles,
+              activeProfileId: nextActiveId,
+            });
+
+            if (typeof onSync === 'function') {
+              onSync();
+            }
+          } else {
+            const local = readStore();
+            if (local.profiles.length > 0) {
+              pushToCloud(local);
+            }
+          }
+        },
+        (err) => {
+          console.warn('Bulut dinleme hatası:', err);
+        }
+      );
+    } catch (err) {
+      console.warn('Bulut bağlantısı başlatılamadı:', err);
+      return () => {};
+    }
+  },
+
   getProfiles() {
     return readStore().profiles;
   },
