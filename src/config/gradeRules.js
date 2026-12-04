@@ -3,7 +3,7 @@ export const CATEGORIES = {
   matrix: { id: 'matrix', label: 'Matris ve Örüntü', group: 'test', activeInMvp: true },
   analogy: { id: 'analogy', label: 'Benzeşim (Analoji)', group: 'test', activeInMvp: false },
   cipher: { id: 'cipher', label: 'Şifreleme ve Kodlama', group: 'test', activeInMvp: false },
-  part_whole: { id: 'part_whole', label: 'Parça – Bütün', group: 'test', activeInMvp: false },
+  part_whole: { id: 'part_whole', label: 'Parça – Bütün', group: 'test', activeInMvp: true },
   memory: { id: 'memory', label: 'Kısa Süreli Bellek', group: 'test', activeInMvp: false },
   spatial: { id: 'spatial', label: 'Üç Boyutlu Düşünme & Küp', group: 'test', activeInMvp: false },
   shadow_reflection: { id: 'shadow_reflection', label: 'Gölge ve Yansıma', group: 'test', activeInMvp: false },

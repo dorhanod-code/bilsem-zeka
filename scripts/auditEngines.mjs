@@ -502,6 +502,55 @@ function printReport(report) {
   }
 }
 
+async function auditPartWhole(GRADE_RULES) {
+  const url = resolveEnginePath('src/engines/partWholeEngine.js');
+  if (!url) return null;
+
+  const { generatePartWholeTour } = await import(url);
+  const report = createReport('Parça – Bütün (partWholeEngine.js)');
+
+  for (const grade of GRADES) {
+    const sizes = new Set();
+    const crossSet = new Set();
+
+    for (const level of LEVELS) {
+      for (let tourIndex = 0; tourIndex < TOURS_PER_COMBO; tourIndex += 1) {
+        const tour = generatePartWholeTour(grade, level, 10);
+        tour.forEach((question, questionIndex) => {
+          report.tested += 1;
+          report.crossTourTotal += 1;
+          sizes.add(question.visualData.gridSize);
+          const optionsCount = GRADE_RULES[grade].optionsCount;
+          if (question.options.length !== optionsCount) {
+            addError(report, `Sınıf ${grade} Sv.${level} Soru ${questionIndex + 1}: ${optionsCount} yerine ${question.options.length} şık.`);
+          }
+          if (!question.options.some((option) => option.id === question.correctOptionId)) {
+            addError(report, `Sınıf ${grade} Sv.${level} Soru ${questionIndex + 1}: Doğru şık bulunamadı.`);
+          }
+          const optionKeys = new Set(question.options.map((option) => option.slices.join(',')));
+          if (optionKeys.size !== question.options.length) {
+            addError(report, `Sınıf ${grade} Sv.${level} Soru ${questionIndex + 1}: Çakışan görsel şık.`);
+          }
+          const nullCount = question.visualData.grid.flat().filter((cell) => cell === null).length;
+          if (nullCount !== 1) {
+            addError(report, `Sınıf ${grade} Sv.${level} Soru ${questionIndex + 1}: 1 boş parçaya ihtiyaç var.`);
+          }
+          const key = canonicalize(question.visualData.grid);
+          crossSet.add(key);
+        });
+      }
+    }
+
+    report.crossTourUnique += crossSet.size;
+    report.gradeProfiles[grade] = {
+      sizes: [...sizes].join('/'),
+      options: GRADE_RULES[grade].optionsCount,
+    };
+  }
+
+  return report;
+}
+
 async function main() {
   const rulesUrl = resolveEnginePath('src/config/gradeRules.js');
   if (!rulesUrl) {
@@ -518,6 +567,7 @@ async function main() {
     await auditCipher(GRADE_RULES),
     await auditSymmetry(),
     await auditWorkshop(),
+    await auditPartWhole(GRADE_RULES),
   ].filter(Boolean);
 
   results.forEach(printReport);

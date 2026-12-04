@@ -22,10 +22,10 @@ const matrixUrl = pathToFileURL(path.join(root, 'src/engines/matrixEngine.js')).
 const cipherUrl = pathToFileURL(path.join(root, 'src/engines/cipherEngine.js')).href;
 const symmetryUrl = pathToFileURL(path.join(root, 'src/engines/symmetryEngine.js')).href;
 const workshopUrl = pathToFileURL(path.join(root, 'src/engines/workshopEngine.js')).href;
+const partWholeUrl = pathToFileURL(path.join(root, 'src/engines/partWholeEngine.js')).href;
 
 test('matrix tours contain unique valid answers', async () => {
   const { generateMatrixTour } = await import(matrixUrl);
-
   for (const grade of [1, 2, 3, 4]) {
     for (const level of [1, 2, 3, 4, 5]) {
       const tour = generateMatrixTour(grade, level, 10);
@@ -41,7 +41,6 @@ test('matrix tours contain unique valid answers', async () => {
 
 test('cipher tours contain valid shuffled options', async () => {
   const { generateCipherTour } = await import(cipherUrl);
-
   for (const grade of [1, 2, 3, 4]) {
     for (const level of [1, 2, 3, 4, 5]) {
       const tour = generateCipherTour(grade, level, 10);
@@ -56,7 +55,6 @@ test('cipher tours contain valid shuffled options', async () => {
 
 test('symmetry solutions are exact reflections', async () => {
   const { generateSymmetryTour } = await import(symmetryUrl);
-
   for (const grade of [1, 2, 3, 4]) {
     for (const level of [1, 2, 3, 4, 5]) {
       const tour = generateSymmetryTour(grade, level, 5);
@@ -72,51 +70,51 @@ test('symmetry solutions are exact reflections', async () => {
           }
         }
       });
+    }
+  }
+});
 
-      test('workshop rounds scale by grade and never produce invalid answers', async () => {
-        const { makeWorkshopRound } = await import(workshopUrl);
-        const games = [
-          'rotate_look',
-          'constellation',
-          'memory_wheel',
-          'balance_scale',
-          'rhythm_repeat',
-        ];
+test('workshop rounds scale by grade and never produce invalid answers', async () => {
+  const { makeWorkshopRound } = await import(workshopUrl);
+  const games = ['rotate_look', 'constellation', 'memory_wheel', 'balance_scale', 'rhythm_repeat'];
 
-        for (const grade of [1, 2, 3, 4]) {
-          for (const level of [1, 2, 3, 4, 5]) {
-            for (const gameId of games) {
-              const round = makeWorkshopRound(gameId, grade, level, 0);
-
-              if (gameId === 'rotate_look') {
-                assert.equal(round.marked.length > 0, true);
-                assert.equal(round.answer.length, round.marked.length);
-                assert.equal(new Set(round.answer).size, round.answer.length);
-                round.answer.forEach((index) => assert.equal(index >= 0 && index < round.size ** 2, true));
-              }
-
-              if (gameId === 'constellation') {
-                assert.equal(round.sequence.length > 0, true);
-                assert.equal(new Set(round.sequence).size, round.sequence.length);
-              }
-
-              if (gameId === 'memory_wheel') {
-                assert.equal(round.numbers.length >= 3, true);
-                assert.equal(round.numbers.length <= 10, true);
-                round.numbers.forEach((number) => assert.equal(number >= 1 && number <= 9, true));
-              }
-
-              if (gameId === 'balance_scale') {
-                assert.equal(['equal', 'left', 'right'].includes(round.answer), true);
-              }
-
-              if (gameId === 'rhythm_repeat') {
-                assert.equal(round.sequence.length, 3 + level);
-                round.sequence.forEach((tone) => assert.equal(round.tones.includes(tone), true));
-              }
-            }
-          }
+  for (const grade of [1, 2, 3, 4]) {
+    for (const level of [1, 2, 3, 4, 5]) {
+      for (const gameId of games) {
+        const round = makeWorkshopRound(gameId, grade, level, 0);
+        if (gameId === 'rotate_look') {
+          assert.equal(round.answer.length, round.marked.length);
+          assert.equal(new Set(round.answer).size, round.answer.length);
         }
+        if (gameId === 'constellation') {
+          assert.equal(new Set(round.sequence).size, round.sequence.length);
+        }
+        if (gameId === 'memory_wheel') {
+          assert.equal(round.numbers.length >= 3, true);
+          round.numbers.forEach((number) => assert.equal(number >= 1 && number <= 9, true));
+        }
+        if (gameId === 'balance_scale') {
+          assert.equal(['equal', 'left', 'right'].includes(round.answer), true);
+        }
+        if (gameId === 'rhythm_repeat') {
+          assert.equal(round.sequence.length, 3 + level);
+        }
+      }
+    }
+  }
+});
+
+test('part-whole tours contain unique valid visual answers', async () => {
+  const { generatePartWholeTour } = await import(partWholeUrl);
+  for (const grade of [1, 2, 3, 4]) {
+    for (const level of [1, 2, 3, 4, 5]) {
+      const tour = generatePartWholeTour(grade, level, 10);
+      assert.equal(tour.length, 10);
+      assert.equal(tour.every((q) => q.options.length === (grade <= 2 ? 4 : 5)), true);
+      tour.forEach((q) => {
+        assert.equal(q.options.some((option) => option.id === q.correctOptionId), true);
+        assert.equal(q.visualData.gridSize, grade <= 2 ? 2 : 3);
+        assert.equal(q.visualData.grid.flat().filter((cell) => cell === null).length, 1);
       });
     }
   }

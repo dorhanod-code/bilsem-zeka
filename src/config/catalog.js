@@ -32,7 +32,7 @@ export const TEST_MODULES = [
     title: 'Parça – Bütün',
     desc: 'Eksik yapboz parçasını ve şekil birleştirmeyi bul.',
     emoji: '🧱',
-    active: false,
+    active: true,
     colorBg: 'bg-emerald-600',
     border: 'border-slate-200',
   },

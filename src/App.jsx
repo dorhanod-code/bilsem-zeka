@@ -28,6 +28,7 @@ import {
   generateMiniExamQuestions,
 } from './engines/matrixEngine';
 import { generateCipherTour } from './engines/cipherEngine';
+import { generatePartWholeTour } from './engines/partWholeEngine';
 import { ShapeSvg } from './components/ShapeSvg';
 import { ParentModal } from './components/ParentModal';
 import { HomeHub } from './components/HomeHub';
@@ -47,6 +48,9 @@ const LogicGame = lazy(() =>
 );
 const WorkshopGame = lazy(() =>
   import('./components/WorkshopGame').then((module) => ({ default: module.WorkshopGame }))
+);
+const PartWholeGame = lazy(() =>
+  import('./components/PartWholeGame').then((module) => ({ default: module.PartWholeGame }))
 );
 
 const AVATARS = ['🦊', '🦉', '🦁', '🐼', '🚀', '🦄'];
@@ -75,8 +79,9 @@ function buildNextAdventureDaily(profile) {
 
 function buildExamBatch(grade, count) {
   const questions = [];
-  const matrixCount = Math.ceil(count * 0.65);
-  const cipherCount = count - matrixCount;
+  const matrixCount = Math.ceil(count * 0.5);
+  const cipherCount = Math.ceil(count * 0.25);
+  const partWholeCount = count - matrixCount - cipherCount;
 
   for (let chunkStart = 0; chunkStart < matrixCount; chunkStart += 10) {
     const chunk = Math.min(10, matrixCount - chunkStart);
@@ -91,6 +96,15 @@ function buildExamBatch(grade, count) {
     );
     questions.push(...generateCipherTour(grade, level, levelCount));
     cipherGenerated += levelCount;
+  }
+
+  if (partWholeCount > 0) {
+    let generated = 0;
+    for (let level = 1; level <= 5 && generated < partWholeCount; level += 1) {
+      const levelCount = Math.min(Math.ceil(partWholeCount / 5), partWholeCount - generated);
+      questions.push(...generatePartWholeTour(grade, level, levelCount));
+      generated += levelCount;
+    }
   }
 
   return questions.sort((a, b) => (a.difficulty || a.level || 1) - (b.difficulty || b.level || 1));
@@ -820,6 +834,7 @@ export default function App() {
             else if (modId === 'analogy') setScreen('game_analogy');
             else if (modId === 'number_sequence') setScreen('game_number_sequence');
             else if (modId === 'verbal_antonym') setScreen('game_verbal_antonym');
+            else if (modId === 'part_whole') setScreen('game_part_whole');
             else if (modId === 'memory') setScreen('game_memory');
             else if (modId === 'spatial') setScreen('game_spatial');
             else if (modId === 'shadow_reflection') setScreen('game_shadow_reflection');
@@ -939,6 +954,20 @@ if (screen === 'game_symmetry') {
           gameId={gameId}
           onBack={() => {
             setHomeTab('workshop');
+            setScreen('home');
+          }}
+          onProfileUpdated={refreshProfiles}
+        />
+      </Suspense>
+    );
+  }
+  if (screen === 'game_part_whole') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-slate-50 grid place-items-center font-bold">Soru modülü yükleniyor...</div>}>
+        <PartWholeGame
+          profile={activeProfile}
+          onBack={() => {
+            setHomeTab('tests');
             setScreen('home');
           }}
           onProfileUpdated={refreshProfiles}
@@ -1492,6 +1521,8 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
                     </span>
                     {opt.visualData ? (
                       <ShapeSvg {...opt.visualData} size={64} />
+                    ) : opt.kind === 'quad' ? (
+                      <ShapeSvg kind="quad" slices={opt.slices} color={opt.color} size={72} />
                     ) : (
                       <div className="flex items-center justify-center gap-1.5 pt-3 flex-wrap">
                         {(opt.values || []).map((value, index) => (
@@ -1645,6 +1676,27 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
                   >
                     {value}
                   </span>
+                ))}
+              </div>
+            </div>
+          ) : currentQ.category === 'part_whole' ? (
+            <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200 space-y-5">
+              <p className="text-center font-extrabold text-slate-800">{currentQ.promptText}</p>
+              <div
+                className="grid gap-2 max-w-sm mx-auto"
+                style={{ gridTemplateColumns: `repeat(${currentQ.visualData.gridSize}, minmax(0, 1fr))` }}
+              >
+                {currentQ.visualData.grid.flat().map((cell, cellIndex) => (
+                  <div
+                    key={cellIndex}
+                    className="aspect-square rounded-xl border-2 border-slate-200 bg-slate-50 flex items-center justify-center"
+                  >
+                    {cell ? (
+                      <ShapeSvg {...cell} size={currentQ.visualData.gridSize === 2 ? 92 : 74} />
+                    ) : (
+                      <span className="text-3xl font-black text-emerald-500">?</span>
+                    )}
+                  </div>
                 ))}
               </div>
             </div>
