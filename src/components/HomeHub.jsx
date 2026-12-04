@@ -15,6 +15,7 @@ import {
   BookOpen,
   Gamepad2,
   ClipboardList,
+  Map,
 } from 'lucide-react';
 import { GRADE_RULES } from '../config/gradeRules';
 import {
@@ -25,6 +26,7 @@ import {
   computeMasteryProgress,
 } from '../config/catalog';
 import { getRankInfo, getProfileBadges } from '../services/storageService';
+import { AdventureMap } from './AdventureMap';
 
 export function HomeHub({
   activeProfile,
@@ -37,6 +39,9 @@ export function HomeHub({
   onOpenMatrixLevels,
   onStartExam,
   onStartMistakeReview,
+  onStartAdventureNode,
+  onClaimAdventureEgg,
+  onClaimDailyGift,
 }) {
   const rank = getRankInfo(activeProfile.stars);
   const badges = getProfileBadges(activeProfile);
@@ -54,9 +59,10 @@ export function HomeHub({
   const unlockedExamsCount = Math.min(EXAM_SERIES.length, completedExamsCount + 1);
 
   const tabs = [
-    { id: 'tests', label: 'BİLSEM Testleri', icon: BookOpen, count: TEST_MODULES.length },
-    { id: 'workshop', label: 'Eğlenceli Atölye', icon: Gamepad2, count: WORKSHOP_GAMES.length },
-    { id: 'exams', label: 'Denemeler & Uzmanlık', icon: ClipboardList, count: EXAM_SERIES.length },
+    { id: 'adventure', label: 'Macera', icon: Map },
+    { id: 'tests', label: 'Testler', icon: BookOpen },
+    { id: 'workshop', label: 'Atölye', icon: Gamepad2 },
+    { id: 'exams', label: 'Denemeler', icon: ClipboardList },
   ];
 
   return (
@@ -125,51 +131,85 @@ export function HomeHub({
           </div>
         </div>
 
-        {/* Günlük Hedef & Hızlı Durum */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-200 flex flex-col justify-between gap-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                  <Target size={22} />
+        {/* 4 Sekmeli Ana Menü */}
+        <div className="bg-white p-1.5 rounded-3xl shadow-sm border border-slate-200 grid grid-cols-4 gap-1.5">
+          {tabs.map((tab) => {
+            const IconComp = tab.icon;
+            const isActive = homeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => onChangeTab(tab.id)}
+                className={`py-2.5 px-2 sm:px-4 rounded-2xl font-extrabold text-[11px] sm:text-sm flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 transition cursor-pointer ${
+                  isActive
+                    ? tab.id === 'adventure'
+                      ? 'bg-lime-600 text-white shadow-xs'
+                      : 'bg-indigo-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                <IconComp size={18} />
+                <span className="text-center leading-tight">{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* SEKME 1: MACERA YOLU */}
+        {homeTab === 'adventure' && (
+          <AdventureMap
+            profile={activeProfile}
+            onStartNode={onStartAdventureNode}
+            onClaimEgg={onClaimAdventureEgg}
+            onClaimDailyGift={onClaimDailyGift}
+          />
+        )}
+
+        {/* Günlük Hedef & Hata Kutusu (Macera dışındaki sekmelerde) */}
+        {homeTab !== 'adventure' && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-200 flex flex-col justify-between gap-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                    <Target size={22} />
+                  </div>
+                  <div>
+                    <h2 className="font-extrabold text-slate-900">Günlük Hedef</h2>
+                    <p className="text-xs text-slate-500">
+                      Bugün <strong>{dailyCount} / {dailyGoal}</strong> soru çözüldü
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h2 className="font-extrabold text-slate-900">Günlük Hedef</h2>
-                  <p className="text-xs text-slate-500">
-                    Bugün <strong>{dailyCount} / {dailyGoal}</strong> soru çözüldü
-                  </p>
+                <div className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-orange-50 text-orange-600 font-extrabold text-sm">
+                  <Flame size={16} className="fill-orange-400" />
+                  {activeProfile.dayStreak || 0} Gün
                 </div>
               </div>
-              <div className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-orange-50 text-orange-600 font-extrabold text-sm">
-                <Flame size={16} className="fill-orange-400" />
-                {activeProfile.dayStreak || 0} Gün
+
+              <div>
+                <div className="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-emerald-500 rounded-full transition-all duration-500"
+                    style={{ width: `${dailyPct}%` }}
+                  />
+                </div>
+                <div className="flex justify-between text-xs font-semibold text-slate-500 mt-1.5">
+                  <span>
+                    {dailyPct >= 100
+                      ? '🎉 Günlük hedef tamamlandı!'
+                      : `Hedefe ${dailyGoal - dailyCount} soru kaldı`}
+                  </span>
+                  <span>%{dailyPct}</span>
+                </div>
               </div>
             </div>
 
-            <div>
-              <div className="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-emerald-500 rounded-full transition-all duration-500"
-                  style={{ width: `${dailyPct}%` }}
-                />
-              </div>
-              <div className="flex justify-between text-xs font-semibold text-slate-500 mt-1.5">
-                <span>
-                  {dailyPct >= 100
-                    ? '🎉 Günlük hedef tamamlandı!'
-                    : `Hedefe ${dailyGoal - dailyCount} soru kaldı`}
-                </span>
-                <span>%{dailyPct}</span>
-              </div>
-            </div>
-          </div>
-
-          {mistakesCount > 0 ? (
-            <button
-              onClick={onStartMistakeReview}
-              className="bg-rose-50 hover:bg-rose-100/80 border-2 border-rose-200 rounded-3xl p-5 flex flex-col justify-between gap-3 transition text-left cursor-pointer"
-            >
-              <div className="flex items-center justify-between gap-3">
+            {mistakesCount > 0 ? (
+              <button
+                onClick={onStartMistakeReview}
+                className="bg-rose-50 hover:bg-rose-100/80 border-2 border-rose-200 rounded-3xl p-5 flex flex-col justify-between gap-3 transition text-left cursor-pointer"
+              >
                 <div className="flex items-center gap-3">
                   <div className="w-11 h-11 rounded-2xl bg-rose-500 text-white flex items-center justify-center shrink-0">
                     <RotateCcw size={22} />
@@ -183,60 +223,38 @@ export function HomeHub({
                     </p>
                   </div>
                 </div>
-              </div>
-              <div className="w-full py-2.5 rounded-2xl bg-rose-600 text-white font-bold text-sm flex items-center justify-center gap-1.5">
-                Hataları Tekrar Çöz <ArrowRight size={16} />
-              </div>
-            </button>
-          ) : (
-            <div className="bg-gradient-to-br from-indigo-600 to-violet-700 rounded-3xl p-5 shadow-sm text-white flex flex-col justify-between gap-3">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/20 text-xs font-bold mb-1.5">
-                    <CheckCircle2 size={13} /> Hata Kutusu Tertemiz
-                  </span>
-                  <h2 className="text-lg font-extrabold">Sıradaki Denemen Hazır</h2>
-                  <p className="text-indigo-100 text-xs mt-0.5">
-                    {EXAM_SERIES[unlockedExamsCount - 1].title} •{' '}
-                    {EXAM_SERIES[unlockedExamsCount - 1].questionCount} soru
-                  </p>
+                <div className="w-full py-2.5 rounded-2xl bg-rose-600 text-white font-bold text-sm flex items-center justify-center gap-1.5">
+                  Hataları Tekrar Çöz <ArrowRight size={16} />
                 </div>
-                <Trophy size={32} className="text-amber-300 shrink-0" />
+              </button>
+            ) : (
+              <div className="bg-gradient-to-br from-indigo-600 to-violet-700 rounded-3xl p-5 shadow-sm text-white flex flex-col justify-between gap-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/20 text-xs font-bold mb-1.5">
+                      <CheckCircle2 size={13} /> Hata Kutusu Tertemiz
+                    </span>
+                    <h2 className="text-lg font-extrabold">Sıradaki Denemen Hazır</h2>
+                    <p className="text-indigo-100 text-xs mt-0.5">
+                      {EXAM_SERIES[unlockedExamsCount - 1].title} •{' '}
+                      {EXAM_SERIES[unlockedExamsCount - 1].questionCount} soru
+                    </p>
+                  </div>
+                  <Trophy size={32} className="text-amber-300 shrink-0" />
+                </div>
+                <button
+                  onClick={() => onStartExam(EXAM_SERIES[unlockedExamsCount - 1])}
+                  className="w-full py-2.5 rounded-2xl bg-white text-indigo-700 hover:bg-indigo-50 font-extrabold text-sm flex items-center justify-center gap-2 transition cursor-pointer"
+                >
+                  <Play size={16} className="fill-indigo-700" />{' '}
+                  {EXAM_SERIES[unlockedExamsCount - 1].title} Başlat
+                </button>
               </div>
-              <button
-                onClick={() => onStartExam(EXAM_SERIES[unlockedExamsCount - 1])}
-                className="w-full py-2.5 rounded-2xl bg-white text-indigo-700 hover:bg-indigo-50 font-extrabold text-sm flex items-center justify-center gap-2 transition cursor-pointer"
-              >
-                <Play size={16} className="fill-indigo-700" />{' '}
-                {EXAM_SERIES[unlockedExamsCount - 1].title} Başlat
-              </button>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
 
-        {/* 3 Sekmeli Navigasyon */}
-        <div className="bg-white p-1.5 rounded-3xl shadow-sm border border-slate-200 grid grid-cols-3 gap-1.5">
-          {tabs.map((tab) => {
-            const IconComp = tab.icon;
-            const isActive = homeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => onChangeTab(tab.id)}
-                className={`py-3 px-2 sm:px-4 rounded-2xl font-extrabold text-xs sm:text-sm flex flex-col sm:flex-row items-center justify-center gap-1.5 transition cursor-pointer ${
-                  isActive
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                <IconComp size={18} />
-                <span className="text-center leading-tight">{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* SEKME 1: BİLSEM TESTLERİ */}
+        {/* SEKME 2: BİLSEM TESTLERİ */}
         {homeTab === 'tests' && (
           <div className="space-y-3">
             <div className="flex items-center justify-between px-1">
@@ -318,7 +336,7 @@ export function HomeHub({
           </div>
         )}
 
-        {/* SEKME 2: EĞLENCELİ ATÖLYE (İNTERAKTİF OYUNLAR) */}
+        {/* SEKME 3: EĞLENCELİ ATÖLYE */}
         {homeTab === 'workshop' && (
           <div className="space-y-4">
             <div className="flex items-center justify-between px-1">
@@ -361,10 +379,9 @@ export function HomeHub({
           </div>
         )}
 
-        {/* SEKME 3: DENEMELER & 0/10 UZMANLIK ROZETLERİ */}
+        {/* SEKME 4: DENEMELER & UZMANLIK */}
         {homeTab === 'exams' && (
           <div className="space-y-6">
-            {/* 1–10. Kademeli Deneme Serisi */}
             <div className="space-y-3">
               <div className="flex items-center justify-between px-1">
                 <div>
@@ -442,7 +459,6 @@ export function HomeHub({
               </div>
             </div>
 
-            {/* Kategori Bazlı 0/10 Uzmanlık Rozetleri */}
             <div className="space-y-3">
               <div className="flex items-center justify-between px-1">
                 <div>

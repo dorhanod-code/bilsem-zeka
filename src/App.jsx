@@ -33,6 +33,26 @@ const AVATARS = ['🦊', '🦉', '🦁', '🐼', '🚀', '🦄'];
 const TOUR_LENGTH = 10;
 const EXAM_LENGTH = 10;
 
+function getTodayKey() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function buildNextAdventureDaily(profile) {
+  const today = getTodayKey();
+  const prev =
+    profile.adventureDaily?.date === today
+      ? profile.adventureDaily
+      : { date: today, count: 0, giftClaimed: false };
+  return {
+    ...prev,
+    count: (prev.count || 0) + 1,
+  };
+}
+
 function buildExamBatch(grade, count) {
   const questions = [];
   let remaining = count;
@@ -107,7 +127,7 @@ export default function App() {
   const [profiles, setProfiles] = useState(() => storageService.getProfiles());
   const [activeProfile, setActiveProfile] = useState(() => storageService.getActiveProfile());
   const [screen, setScreen] = useState(() => (storageService.getActiveProfile() ? 'home' : 'profiles'));
-  const [homeTab, setHomeTab] = useState('tests');
+  const [homeTab, setHomeTab] = useState('adventure');
 
   // Modallar
   const [showBadges, setShowBadges] = useState(false);
@@ -118,7 +138,8 @@ export default function App() {
   const [newGrade, setNewGrade] = useState(1);
   const [newAvatar, setNewAvatar] = useState('🦊');
 
-  // 10 Soruluk Matris Ustalık Turu durumu
+  // Matris & Macera Turu durumu
+  const [activeAdventureNode, setActiveAdventureNode] = useState(null);
   const [tourLevel, setTourLevel] = useState(1);
   const [tourQuestions, setTourQuestions] = useState([]);
   const [tourIndex, setTourIndex] = useState(0);
@@ -215,9 +236,69 @@ export default function App() {
     refreshProfiles();
   };
 
+  // --- MACERA YOLU GÖREVLERİ VE ÖDÜLLER ---
+  const startAdventureNode = (node) => {
+    if (!activeProfile || !node) return;
+    if (activeProfile.voiceEnabled) soundService.playClick();
+
+    const list = generateMatrixTour(activeProfile.grade, node.level, node.questionCount || 5);
+    setActiveAdventureNode(node);
+    setTourLevel(node.level);
+    setTourQuestions(list);
+    setTourIndex(0);
+    setTourSelectedId(null);
+    setTourCorrect(0);
+    setTourTimeMs(0);
+    setTourResult(null);
+    questionStartRef.current = Date.now();
+    setScreen('practice_matrix');
+
+    if (activeProfile.voiceEnabled && list[0]?.voiceText) {
+      voiceService.speak(list[0].voiceText);
+    }
+  };
+
+  const handleClaimAdventureEgg = (node) => {
+    const latest = storageService.getActiveProfile() || activeProfile;
+    if (!latest) return;
+
+    const currentStep = latest.adventureStep || 1;
+    const nextStep = Math.max(currentStep, node.step + 1);
+    const nextDaily = buildNextAdventureDaily(latest);
+
+    storageService.updateProfileSettings(latest.id, {
+      stars: (latest.stars || 0) + (node.bonusStars || 40),
+      adventureStep: nextStep,
+      adventureDaily: nextDaily,
+    });
+    refreshProfiles();
+    if (latest.voiceEnabled) soundService.playFanfare();
+  };
+
+  const handleClaimDailyGift = () => {
+    const latest = storageService.getActiveProfile() || activeProfile;
+    if (!latest) return;
+
+    const today = getTodayKey();
+    const daily =
+      latest.adventureDaily?.date === today
+        ? latest.adventureDaily
+        : { date: today, count: 0, giftClaimed: false };
+
+    if ((daily.count || 0) < 3 || daily.giftClaimed) return;
+
+    storageService.updateProfileSettings(latest.id, {
+      stars: (latest.stars || 0) + 50,
+      adventureDaily: { ...daily, giftClaimed: true },
+    });
+    refreshProfiles();
+    if (latest.voiceEnabled) soundService.playFanfare();
+  };
+
   // --- MATRİS SEVİYE SEÇİMİ VE 10 SORULUK USTALIK TURU ---
   const openMatrixLevels = () => {
     if (activeProfile?.voiceEnabled) soundService.playClick();
+    setActiveAdventureNode(null);
     setScreen('matrix_levels');
   };
 
@@ -226,6 +307,7 @@ export default function App() {
     if (activeProfile.voiceEnabled) soundService.playClick();
 
     const list = generateMatrixTour(activeProfile.grade, level, TOUR_LENGTH);
+    setActiveAdventureNode(null);
     setTourLevel(level);
     setTourQuestions(list);
     setTourIndex(0);
@@ -283,6 +365,51 @@ export default function App() {
           voiceService.speak(tourQuestions[nextIdx].voiceText);
         }
       }
+    } else if (activeAdventureNode) {
+      const latest = storageService.getActiveProfile() || activeProfile;
+      const total = tourQuestions.length;
+      const passed = tourCorrect >= (activeAdventureNode.minCorrect || 4);
+      const ratio = total > 0 ? tourCorrect / total : 0;
+
+      let earnedLevelStars = 0;
+      if (ratio >= 0.95) earnedLevelStars = 3;
+      else if (ratio >= 0.8) earnedLevelStars = 2;
+      else if (ratio >= 0.5) earnedLevelStars = 1;
+
+      const prevStep = latest.adventureStep || 1;
+      const unlockedNewStep = passed && prevStep <= activeAdventureNode.step;
+      const bonusStars = passed ? activeAdventureNode.bonusStars || 25 : 0;
+
+      if (passed) {
+        const prevStarsMap = latest.adventureStars || {};
+        const bestForStep = Math.max(prevStarsMap[activeAdventureNode.step] || 0, earnedLevelStars);
+
+        storageService.updateProfileSettings(latest.id, {
+          stars: (latest.stars || 0) + bonusStars,
+          adventureStep: Math.max(prevStep, activeAdventureNode.step + 1),
+          adventureStars: {
+            ...prevStarsMap,
+            [activeAdventureNode.step]: bestForStep,
+          },
+          adventureDaily: buildNextAdventureDaily(latest),
+        });
+        refreshProfiles();
+      }
+
+      setTourResult({
+        isAdventure: true,
+        adventureNode: activeAdventureNode,
+        passed,
+        earnedLevelStars,
+        unlockedNewLevel: unlockedNewStep,
+        nextLevel: activeAdventureNode.step + 1,
+        bonusStars,
+        correct: tourCorrect,
+        total,
+        avgTimeSec: Number((tourTimeMs / total / 1000).toFixed(1)),
+      });
+      if (latest?.voiceEnabled) soundService.playFanfare();
+      setScreen('practice_tour_done');
     } else {
       const outcome = storageService.recordTourCompletion(activeProfile.id, {
         category: 'matrix',
@@ -292,6 +419,7 @@ export default function App() {
       });
       setTourResult({
         ...outcome,
+        isAdventure: false,
         correct: tourCorrect,
         total: tourQuestions.length,
         avgTimeSec: Number((tourTimeMs / tourQuestions.length / 1000).toFixed(1)),
@@ -534,7 +662,7 @@ export default function App() {
   }
 
   // ==========================================
-  // EKRAN 2: 3 SEKMELİ ANA MENÜ
+  // EKRAN 2: 4 SEKMELİ ANA MENÜ
   // ==========================================
   if (screen === 'home') {
     const badges = getProfileBadges(activeProfile);
@@ -556,9 +684,11 @@ export default function App() {
           onOpenMatrixLevels={openMatrixLevels}
           onStartExam={(exam) => startMiniExam(exam)}
           onStartMistakeReview={startMistakeReview}
+          onStartAdventureNode={startAdventureNode}
+          onClaimAdventureEgg={handleClaimAdventureEgg}
+          onClaimDailyGift={handleClaimDailyGift}
         />
 
-        {/* Rozetler Penceresi */}
         {showBadges && (
           <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
             <div className="bg-white w-full max-w-lg rounded-3xl shadow-xl border border-slate-200 p-6">
@@ -593,7 +723,6 @@ export default function App() {
           </div>
         )}
 
-        {/* Veli Paneli */}
         {showParent && (
           <ParentModal
             profile={activeProfile}
@@ -707,7 +836,7 @@ export default function App() {
   }
 
   // ==========================================
-  // EKRAN 4: 10 SORULUK MATRİS USTALIK TURU
+  // EKRAN 4: MATRİS & MACERA GÖREV EKRANI
   // ==========================================
   if (screen === 'practice_matrix' && tourQuestions[tourIndex]) {
     const question = tourQuestions[tourIndex];
@@ -721,15 +850,23 @@ export default function App() {
             <button
               onClick={() => {
                 voiceService.stop();
-                setScreen('matrix_levels');
+                if (activeAdventureNode) {
+                  setActiveAdventureNode(null);
+                  setHomeTab('adventure');
+                  setScreen('home');
+                } else {
+                  setScreen('matrix_levels');
+                }
               }}
               className="flex items-center gap-1.5 text-slate-600 hover:text-slate-900 font-bold cursor-pointer"
             >
-              <ArrowLeft size={20} /> Seviyeler
+              <ArrowLeft size={20} /> {activeAdventureNode ? 'Harita' : 'Seviyeler'}
             </button>
 
             <div className="font-extrabold text-slate-800 text-sm sm:text-base">
-              Seviye {tourLevel} • Soru {tourIndex + 1} / {tourQuestions.length}
+              {activeAdventureNode
+                ? `Durak ${activeAdventureNode.step} • Soru ${tourIndex + 1} / ${tourQuestions.length}`
+                : `Seviye ${tourLevel} • Soru ${tourIndex + 1} / ${tourQuestions.length}`}
             </div>
 
             <div className="flex items-center gap-2">
@@ -748,7 +885,9 @@ export default function App() {
 
           <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
             <div
-              className="h-full bg-indigo-600 transition-all duration-300"
+              className={`h-full transition-all duration-300 ${
+                activeAdventureNode ? 'bg-lime-500' : 'bg-indigo-600'
+              }`}
               style={{ width: `${((tourIndex + 1) / tourQuestions.length) * 100}%` }}
             />
           </div>
@@ -835,9 +974,12 @@ export default function App() {
   }
 
   // ==========================================
-  // EKRAN 5: 10 SORULUK TUR BİTİŞ ÖZETİ
+  // EKRAN 5: TUR & MACERA BİTİŞ ÖZETİ
   // ==========================================
   if (screen === 'practice_tour_done' && tourResult) {
+    const isAdv = tourResult.isAdventure;
+    const advNode = tourResult.adventureNode;
+
     return (
       <div className="min-h-screen bg-slate-50 p-4 flex items-center justify-center">
         <div className="w-full max-w-md bg-white rounded-3xl shadow-sm border border-slate-200 p-7 text-center space-y-5">
@@ -857,10 +999,22 @@ export default function App() {
 
           <div>
             <h1 className="text-2xl font-extrabold text-slate-900">
-              {tourResult.passed ? `Seviye ${tourLevel} Tamamlandı!` : `Seviye ${tourLevel} Turu Bitti`}
+              {isAdv
+                ? tourResult.passed
+                  ? `Durak ${advNode.step} Tamamlandı!`
+                  : `Durak ${advNode.step} Görevi Bitti`
+                : tourResult.passed
+                ? `Seviye ${tourLevel} Tamamlandı!`
+                : `Seviye ${tourLevel} Turu Bitti`}
             </h1>
             <p className="text-sm text-slate-600 mt-1">
-              {tourResult.unlockedNewLevel
+              {isAdv
+                ? tourResult.unlockedNewLevel
+                  ? `🚀 Harika! Durak ${advNode.step + 1} kilidi açıldı (+${tourResult.bonusStars} ⭐ bonus)!`
+                  : tourResult.passed
+                  ? `Süper performans! (+${tourResult.bonusStars} ⭐ bonus)`
+                  : `Bu durağı geçmek için en az ${advNode.minCorrect} doğru yapmalısın. Tekrar deneyebilirsin!`
+                : tourResult.unlockedNewLevel
                 ? `🎉 Tebrikler! Seviye ${tourResult.nextLevel} kilidi açıldı (+${tourResult.bonusStars} ⭐ bonus)!`
                 : tourResult.passed
                 ? `Harika performans! (+${tourResult.bonusStars} ⭐ bonus)`
@@ -881,30 +1035,51 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex flex-col gap-2.5 pt-2">
-            {tourResult.passed && tourResult.nextLevel && (
+          {isAdv ? (
+            <div className="flex gap-2.5 pt-2">
               <button
-                onClick={() => startMatrixTour(tourResult.nextLevel)}
-                className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold cursor-pointer"
-              >
-                Seviye {tourResult.nextLevel} Turuna Geç →
-              </button>
-            )}
-            <div className="flex gap-2.5">
-              <button
-                onClick={() => startMatrixTour(tourLevel)}
-                className="flex-1 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer"
+                onClick={() => startAdventureNode(advNode)}
+                className="flex-1 py-3.5 rounded-2xl border-2 border-slate-200 text-slate-700 font-bold hover:bg-slate-50 cursor-pointer"
               >
                 Tekrar Dene
               </button>
               <button
-                onClick={() => setScreen('matrix_levels')}
-                className="flex-1 py-3 rounded-2xl border-2 border-slate-200 text-slate-700 font-bold hover:bg-slate-50 cursor-pointer"
+                onClick={() => {
+                  setActiveAdventureNode(null);
+                  setHomeTab('adventure');
+                  setScreen('home');
+                }}
+                className="flex-1 py-3.5 rounded-2xl bg-lime-600 hover:bg-lime-700 text-white font-extrabold cursor-pointer"
               >
-                Seviyeler
+                Haritaya Dön
               </button>
             </div>
-          </div>
+          ) : (
+            <div className="flex flex-col gap-2.5 pt-2">
+              {tourResult.passed && tourResult.nextLevel && (
+                <button
+                  onClick={() => startMatrixTour(tourResult.nextLevel)}
+                  className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold cursor-pointer"
+                >
+                  Seviye {tourResult.nextLevel} Turuna Geç →
+                </button>
+              )}
+              <div className="flex gap-2.5">
+                <button
+                  onClick={() => startMatrixTour(tourLevel)}
+                  className="flex-1 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer"
+                >
+                  Tekrar Dene
+                </button>
+                <button
+                  onClick={() => setScreen('matrix_levels')}
+                  className="flex-1 py-3 rounded-2xl border-2 border-slate-200 text-slate-700 font-bold hover:bg-slate-50 cursor-pointer"
+                >
+                  Seviyeler
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );
