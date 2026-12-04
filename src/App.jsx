@@ -15,8 +15,10 @@ import {
   Play,
   X,
   RotateCcw,
+  Gift,
 } from 'lucide-react';
 import { GRADE_RULES } from './config/gradeRules';
+import { DAILY_GIFT_AVATAR, getRewardForStep } from './config/rewards';
 import { storageService, getProfileBadges } from './services/storageService';
 import { voiceService } from './services/voiceService';
 import { soundService } from './services/soundService';
@@ -28,6 +30,8 @@ import {
 import { ShapeSvg } from './components/ShapeSvg';
 import { ParentModal } from './components/ParentModal';
 import { HomeHub } from './components/HomeHub';
+import { RewardWalletModal } from './components/RewardWalletModal';
+import { ChestRevealModal } from './components/ChestRevealModal';
 
 const AVATARS = ['🦊', '🦉', '🦁', '🐼', '🚀', '🦄'];
 const TOUR_LENGTH = 10;
@@ -131,7 +135,9 @@ export default function App() {
 
   // Modallar
   const [showBadges, setShowBadges] = useState(false);
+  const [showWallet, setShowWallet] = useState(false);
   const [showParent, setShowParent] = useState(false);
+  const [finalChestReward, setFinalChestReward] = useState(null);
 
   // Yeni profil formu
   const [newName, setNewName] = useState('');
@@ -236,7 +242,35 @@ export default function App() {
     refreshProfiles();
   };
 
-  // --- MACERA YOLU GÖREVLERİ VE ÖDÜLLER ---
+  // --- AVATAR VE KUPON YÖNETİMİ ---
+  const handleEquipAvatar = (emoji) => {
+    const latest = storageService.getActiveProfile() || activeProfile;
+    if (!latest) return;
+    if (latest.voiceEnabled) soundService.playClick();
+    storageService.updateProfileSettings(latest.id, { avatar: emoji });
+    refreshProfiles();
+  };
+
+  const handleRedeemCoupon = (couponId) => {
+    const latest = storageService.getActiveProfile() || activeProfile;
+    if (!latest) return;
+    const updatedCoupons = (latest.earnedCoupons || []).map((c) =>
+      c.id === couponId
+        ? { ...c, redeemed: true, redeemedAt: new Date().toLocaleDateString('tr-TR') }
+        : c
+    );
+    storageService.updateProfileSettings(latest.id, { earnedCoupons: updatedCoupons });
+    refreshProfiles();
+  };
+
+  const handleSaveCustomCoupons = (customCoupons) => {
+    const latest = storageService.getActiveProfile() || activeProfile;
+    if (!latest) return;
+    storageService.updateProfileSettings(latest.id, { customCoupons });
+    refreshProfiles();
+  };
+
+  // --- MACERA YOLU GÖREVLERİ VE SANDIK ÖDÜLLERİ ---
   const startAdventureNode = (node) => {
     if (!activeProfile || !node) return;
     if (activeProfile.voiceEnabled) soundService.playClick();
@@ -258,21 +292,57 @@ export default function App() {
     }
   };
 
-  const handleClaimAdventureEgg = (node) => {
+  const grantStepChestReward = (step, advanceMap = true) => {
     const latest = storageService.getActiveProfile() || activeProfile;
     if (!latest) return;
 
-    const currentStep = latest.adventureStep || 1;
-    const nextStep = Math.max(currentStep, node.step + 1);
-    const nextDaily = buildNextAdventureDaily(latest);
+    const claimedSteps = Array.isArray(latest.adventureClaimedSteps)
+      ? latest.adventureClaimedSteps
+      : [];
+    if (claimedSteps.includes(step)) return;
 
-    storageService.updateProfileSettings(latest.id, {
-      stars: (latest.stars || 0) + (node.bonusStars || 40),
-      adventureStep: nextStep,
-      adventureDaily: nextDaily,
-    });
+    const reward = getRewardForStep(latest, step);
+    const prevAvatars = Array.isArray(latest.unlockedAvatars) ? latest.unlockedAvatars : [];
+    const nextAvatars =
+      reward.avatar && !prevAvatars.includes(reward.avatar.emoji)
+        ? [...prevAvatars, reward.avatar.emoji]
+        : prevAvatars;
+
+    const prevCoupons = Array.isArray(latest.earnedCoupons) ? latest.earnedCoupons : [];
+    const nextCoupons = reward.coupon
+      ? [
+          {
+            id: `cpn_${step}_${Date.now()}`,
+            step,
+            emoji: reward.coupon.emoji,
+            title: reward.coupon.title,
+            desc: reward.coupon.desc,
+            earnedAt: new Date().toLocaleDateString('tr-TR'),
+            redeemed: false,
+          },
+          ...prevCoupons,
+        ]
+      : prevCoupons;
+
+    const updates = {
+      stars: (latest.stars || 0) + (reward.stars || 40),
+      adventureClaimedSteps: [...claimedSteps, step],
+      unlockedAvatars: nextAvatars,
+      earnedCoupons: nextCoupons,
+    };
+
+    if (advanceMap) {
+      updates.adventureStep = Math.max(latest.adventureStep || 1, step + 1);
+      updates.adventureDaily = buildNextAdventureDaily(latest);
+    }
+
+    storageService.updateProfileSettings(latest.id, updates);
     refreshProfiles();
     if (latest.voiceEnabled) soundService.playFanfare();
+  };
+
+  const handleClaimAdventureEgg = (node) => {
+    grantStepChestReward(node.step, true);
   };
 
   const handleClaimDailyGift = () => {
@@ -287,9 +357,16 @@ export default function App() {
 
     if ((daily.count || 0) < 3 || daily.giftClaimed) return;
 
+    const prevAvatars = Array.isArray(latest.unlockedAvatars) ? latest.unlockedAvatars : [];
+    const nextAvatars =
+      DAILY_GIFT_AVATAR && !prevAvatars.includes(DAILY_GIFT_AVATAR.emoji)
+        ? [...prevAvatars, DAILY_GIFT_AVATAR.emoji]
+        : prevAvatars;
+
     storageService.updateProfileSettings(latest.id, {
       stars: (latest.stars || 0) + 50,
       adventureDaily: { ...daily, giftClaimed: true },
+      unlockedAvatars: nextAvatars,
     });
     refreshProfiles();
     if (latest.voiceEnabled) soundService.playFanfare();
@@ -378,7 +455,15 @@ export default function App() {
 
       const prevStep = latest.adventureStep || 1;
       const unlockedNewStep = passed && prevStep <= activeAdventureNode.step;
-      const bonusStars = passed ? activeAdventureNode.bonusStars || 25 : 0;
+      const claimedSteps = Array.isArray(latest.adventureClaimedSteps)
+        ? latest.adventureClaimedSteps
+        : [];
+      const hasPendingFinalChest =
+        Boolean(activeAdventureNode.isFinal) && passed && !claimedSteps.includes(16);
+
+      // Final sandığı açılırken 100 yıldız verileceği için burada çift eklenmez
+      const bonusStars =
+        passed && !hasPendingFinalChest ? activeAdventureNode.bonusStars || 25 : 0;
 
       if (passed) {
         const prevStarsMap = latest.adventureStars || {};
@@ -404,6 +489,7 @@ export default function App() {
         unlockedNewLevel: unlockedNewStep,
         nextLevel: activeAdventureNode.step + 1,
         bonusStars,
+        hasPendingFinalChest,
         correct: tourCorrect,
         total,
         avgTimeSec: Number((tourTimeMs / total / 1000).toFixed(1)),
@@ -679,6 +765,7 @@ export default function App() {
           }}
           onToggleVoice={handleToggleVoice}
           onOpenBadges={() => setShowBadges(true)}
+          onOpenWallet={() => setShowWallet(true)}
           onOpenParent={() => setShowParent(true)}
           onSwitchProfile={() => setScreen('profiles')}
           onOpenMatrixLevels={openMatrixLevels}
@@ -687,7 +774,18 @@ export default function App() {
           onStartAdventureNode={startAdventureNode}
           onClaimAdventureEgg={handleClaimAdventureEgg}
           onClaimDailyGift={handleClaimDailyGift}
+          onEquipAvatar={handleEquipAvatar}
         />
+
+        {showWallet && (
+          <RewardWalletModal
+            profile={activeProfile}
+            onClose={() => setShowWallet(false)}
+            onEquipAvatar={handleEquipAvatar}
+            onRedeemCoupon={handleRedeemCoupon}
+            onSaveCustomCoupons={handleSaveCustomCoupons}
+          />
+        )}
 
         {showBadges && (
           <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
@@ -979,6 +1077,9 @@ export default function App() {
   if (screen === 'practice_tour_done' && tourResult) {
     const isAdv = tourResult.isAdventure;
     const advNode = tourResult.adventureNode;
+    const canOpenFinalChest =
+      tourResult.hasPendingFinalChest &&
+      !(activeProfile.adventureClaimedSteps || []).includes(16);
 
     return (
       <div className="min-h-screen bg-slate-50 p-4 flex items-center justify-center">
@@ -1009,7 +1110,9 @@ export default function App() {
             </h1>
             <p className="text-sm text-slate-600 mt-1">
               {isAdv
-                ? tourResult.unlockedNewLevel
+                ? canOpenFinalChest
+                  ? '🏆 Büyük Finali başardın! Aşağıdaki sandığı açıp gizli avatarını ve Altın Ödül Kuponunu al!'
+                  : tourResult.unlockedNewLevel
                   ? `🚀 Harika! Durak ${advNode.step + 1} kilidi açıldı (+${tourResult.bonusStars} ⭐ bonus)!`
                   : tourResult.passed
                   ? `Süper performans! (+${tourResult.bonusStars} ⭐ bonus)`
@@ -1034,6 +1137,15 @@ export default function App() {
               <div className="text-2xl font-black text-indigo-700 mt-1">{tourResult.avgTimeSec} sn</div>
             </div>
           </div>
+
+          {canOpenFinalChest && (
+            <button
+              onClick={() => setFinalChestReward(getRewardForStep(activeProfile, 16))}
+              className="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-black text-base shadow-md flex items-center justify-center gap-2 animate-bounce cursor-pointer"
+            >
+              <Gift size={20} /> Büyük Final Sandığını Aç! ✨
+            </button>
+          )}
 
           {isAdv ? (
             <div className="flex gap-2.5 pt-2">
@@ -1081,6 +1193,17 @@ export default function App() {
             </div>
           )}
         </div>
+
+        {finalChestReward && (
+          <ChestRevealModal
+            reward={finalChestReward}
+            currentAvatar={activeProfile.avatar}
+            alreadyOpened={false}
+            onReveal={() => grantStepChestReward(16, false)}
+            onEquipAvatar={handleEquipAvatar}
+            onClose={() => setFinalChestReward(null)}
+          />
+        )}
       </div>
     );
   }

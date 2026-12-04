@@ -16,6 +16,7 @@ import {
   Gamepad2,
   ClipboardList,
   Map,
+  Gift,
 } from 'lucide-react';
 import { GRADE_RULES } from '../config/gradeRules';
 import {
@@ -34,6 +35,7 @@ export function HomeHub({
   onChangeTab,
   onToggleVoice,
   onOpenBadges,
+  onOpenWallet,
   onOpenParent,
   onSwitchProfile,
   onOpenMatrixLevels,
@@ -42,6 +44,7 @@ export function HomeHub({
   onStartAdventureNode,
   onClaimAdventureEgg,
   onClaimDailyGift,
+  onEquipAvatar,
 }) {
   const rank = getRankInfo(activeProfile.stars);
   const badges = getProfileBadges(activeProfile);
@@ -50,6 +53,7 @@ export function HomeHub({
   const dailyGoal = activeProfile.dailyGoal || 10;
   const dailyPct = Math.min(100, Math.round((dailyCount / dailyGoal) * 100));
   const mistakesCount = activeProfile.mistakes?.length || 0;
+  const activeCouponsCount = (activeProfile.earnedCoupons || []).filter((c) => !c.redeemed).length;
 
   const totalSolvedAll = Object.values(activeProfile.stats || {}).reduce(
     (sum, s) => sum + (s?.solved || 0),
@@ -71,9 +75,13 @@ export function HomeHub({
         {/* Üst Profil Çubuğu */}
         <div className="bg-white rounded-3xl p-4 sm:p-5 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <div className="w-14 h-14 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-3xl">
+            <button
+              onClick={onOpenWallet}
+              title="Avatarını ve Hediyelerini Gör"
+              className="w-14 h-14 rounded-2xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-100 flex items-center justify-center text-3xl transition cursor-pointer"
+            >
               {activeProfile.avatar}
-            </div>
+            </button>
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-xl font-extrabold text-slate-900">{activeProfile.name}</h1>
@@ -95,6 +103,18 @@ export function HomeHub({
               <Star size={17} className="fill-amber-400 text-amber-500" />
               {activeProfile.stars}
             </div>
+
+            <button
+              onClick={onOpenWallet}
+              className="relative flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-orange-50 hover:bg-orange-100 text-orange-700 font-extrabold text-sm cursor-pointer"
+            >
+              <Gift size={17} /> Hediyeler
+              {activeCouponsCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-orange-500 text-white text-[11px] font-black">
+                  {activeCouponsCount}
+                </span>
+              )}
+            </button>
 
             <button
               onClick={onToggleVoice}
@@ -162,10 +182,11 @@ export function HomeHub({
             onStartNode={onStartAdventureNode}
             onClaimEgg={onClaimAdventureEgg}
             onClaimDailyGift={onClaimDailyGift}
+            onEquipAvatar={onEquipAvatar}
           />
         )}
 
-        {/* Günlük Hedef & Hata Kutusu (Macera dışındaki sekmelerde) */}
+        {/* Günlük Hedef & Hata Kutusu */}
         {homeTab !== 'adventure' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-200 flex flex-col justify-between gap-4">

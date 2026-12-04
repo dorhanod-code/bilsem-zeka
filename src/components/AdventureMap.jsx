@@ -1,23 +1,25 @@
 import { useState } from 'react';
 import { Lock, Check, Star, Play, Gift, Sparkles, Trophy, X } from 'lucide-react';
+import { DAILY_GIFT_AVATAR, getRewardForStep } from '../config/rewards';
+import { ChestRevealModal } from './ChestRevealModal';
 
 export const ADVENTURE_NODES = [
   { step: 1, x: 190, y: 175, type: 'mission', zone: 'Roket Vadisi', title: 'İlk Keşif', level: 1, questionCount: 5, minCorrect: 4, bonusStars: 20 },
   { step: 2, x: 142, y: 285, type: 'mission', zone: 'Roket Vadisi', title: 'Renk İzleri', level: 1, questionCount: 5, minCorrect: 4, bonusStars: 20 },
   { step: 3, x: 118, y: 395, type: 'mission', zone: 'Roket Vadisi', title: 'Şekil Avcısı', level: 1, questionCount: 5, minCorrect: 4, bonusStars: 25 },
   { step: 4, x: 170, y: 505, type: 'mission', zone: 'Roket Vadisi', title: 'Vadi Çıkışı', level: 2, questionCount: 5, minCorrect: 4, bonusStars: 25 },
-  { step: 5, x: 242, y: 615, type: 'egg', zone: 'Yel Değirmeni Tepesi', title: 'Sürpriz Yumurta', bonusStars: 40 },
+  { step: 5, x: 242, y: 615, type: 'egg', zone: 'Yel Değirmeni Tepesi', title: 'Sürpriz Yumurta', bonusStars: 40, tag: '🐉 Avatar' },
   { step: 6, x: 262, y: 725, type: 'mission', zone: 'Yel Değirmeni Tepesi', title: 'Rüzgar Kuralı', level: 2, questionCount: 5, minCorrect: 4, bonusStars: 25 },
   { step: 7, x: 212, y: 835, type: 'mission', zone: 'Yel Değirmeni Tepesi', title: 'Değirmen Çarkı', level: 2, questionCount: 5, minCorrect: 4, bonusStars: 30 },
   { step: 8, x: 140, y: 945, type: 'mission', zone: 'Ayçiçeği Bahçesi', title: 'Çiçek Örüntüsü', level: 3, questionCount: 5, minCorrect: 4, bonusStars: 30 },
   { step: 9, x: 120, y: 1055, type: 'mission', zone: 'Ayçiçeği Bahçesi', title: 'Bahçe Geçidi', level: 3, questionCount: 5, minCorrect: 4, bonusStars: 30 },
-  { step: 10, x: 186, y: 1165, type: 'chest', zone: 'Ayçiçeği Bahçesi', title: 'Hazine Sandığı', bonusStars: 50 },
+  { step: 10, x: 186, y: 1165, type: 'chest', zone: 'Ayçiçeği Bahçesi', title: 'Hazine Sandığı', bonusStars: 50, tag: '🎟️ Kupon + 🤖' },
   { step: 11, x: 252, y: 1275, type: 'mission', zone: 'Çam Ormanı', title: 'Orman Mantığı', level: 3, questionCount: 5, minCorrect: 4, bonusStars: 35 },
   { step: 12, x: 256, y: 1385, type: 'mission', zone: 'Çam Ormanı', title: 'Gizli Rota', level: 4, questionCount: 5, minCorrect: 4, bonusStars: 35 },
   { step: 13, x: 196, y: 1495, type: 'mission', zone: 'Çam Ormanı', title: 'Döndürme Testi', level: 4, questionCount: 5, minCorrect: 4, bonusStars: 40 },
-  { step: 14, x: 130, y: 1605, type: 'egg', zone: 'Yıldız Zirvesi', title: 'Altın Yumurta', bonusStars: 60 },
+  { step: 14, x: 130, y: 1605, type: 'egg', zone: 'Yıldız Zirvesi', title: 'Altın Yumurta', bonusStars: 60, tag: '🦖 Avatar' },
   { step: 15, x: 160, y: 1715, type: 'mission', zone: 'Yıldız Zirvesi', title: 'Usta Sınavı', level: 5, questionCount: 5, minCorrect: 4, bonusStars: 45 },
-  { step: 16, x: 190, y: 1830, type: 'mission', zone: 'Yıldız Zirvesi', title: 'Büyük Final', level: 5, questionCount: 5, minCorrect: 4, bonusStars: 100, isFinal: true },
+  { step: 16, x: 190, y: 1830, type: 'mission', zone: 'Yıldız Zirvesi', title: 'Büyük Final', level: 5, questionCount: 5, minCorrect: 4, bonusStars: 100, isFinal: true, tag: '🎟️ Büyük Ödül' },
 ];
 
 const MAP_WIDTH = 380;
@@ -46,15 +48,12 @@ function buildSmoothPath(nodes) {
 function RocketCraterSvg() {
   return (
     <svg viewBox="0 0 180 120" className="w-44 h-30 drop-shadow-md">
-      {/* Toprak krater */}
       <ellipse cx="100" cy="84" rx="56" ry="22" fill="#d97706" />
       <ellipse cx="100" cy="82" rx="48" ry="16" fill="#92400e" />
       <ellipse cx="100" cy="84" rx="38" ry="11" fill="#78350f" />
-      {/* Duman bulutları */}
       <circle cx="48" cy="34" r="14" fill="#f8fafc" opacity="0.92" />
       <circle cx="62" cy="44" r="12" fill="#f1f5f9" opacity="0.95" />
       <circle cx="36" cy="24" r="9" fill="#ffffff" opacity="0.85" />
-      {/* Roket gövdesi */}
       <g transform="translate(96, 62) rotate(36)">
         <path d="M -26 14 L -38 26 L -14 22 Z" fill="#ef4444" />
         <path d="M 26 14 L 38 26 L 14 22 Z" fill="#ef4444" />
@@ -72,13 +71,10 @@ function WindmillSvg() {
   return (
     <svg viewBox="0 0 130 150" className="w-32 h-36 drop-shadow-md">
       <ellipse cx="65" cy="136" rx="44" ry="10" fill="#4d7c0f" opacity="0.35" />
-      {/* Kule */}
       <path d="M 42 134 L 50 56 L 80 56 L 88 134 Z" fill="#fef3c7" stroke="#d97706" strokeWidth="2" />
       <path d="M 46 56 Q 65 28 84 56 Z" fill="#ef4444" />
-      {/* Kapı ve pencere */}
       <path d="M 56 134 L 56 112 Q 65 104 74 112 L 74 134 Z" fill="#92400e" />
       <circle cx="65" cy="84" r="7" fill="#38bdf8" stroke="#b45309" strokeWidth="2" />
-      {/* Kanatlar */}
       <g transform="translate(65, 56) rotate(24)">
         <rect x="-4" y="-44" width="8" height="88" rx="3" fill="#b45309" />
         <rect x="-44" y="-4" width="88" height="8" rx="3" fill="#b45309" />
@@ -127,7 +123,6 @@ function PineTreeSvg() {
 function FenceSunflowersSvg() {
   return (
     <svg viewBox="0 0 130 85" className="w-32 h-22 drop-shadow-sm">
-      {/* Ayçiçekleri */}
       {[24, 52, 80, 106].map((cx) => (
         <g key={cx}>
           <rect x={cx - 2} y="30" width="4" height="36" fill="#15803d" />
@@ -135,7 +130,6 @@ function FenceSunflowersSvg() {
           <circle cx={cx} cy="24" r="6" fill="#78350f" />
         </g>
       ))}
-      {/* Ahşap çit */}
       <rect x="8" y="48" width="114" height="7" rx="3" fill="#b45309" />
       <rect x="8" y="64" width="114" height="7" rx="3" fill="#b45309" />
       {[16, 40, 64, 88, 112].map((x) => (
@@ -156,13 +150,17 @@ export function AdventureMap({
   onStartNode,
   onClaimEgg,
   onClaimDailyGift,
+  onEquipAvatar,
 }) {
   const [selectedNode, setSelectedNode] = useState(null);
-  const [rewardToast, setRewardToast] = useState(null);
+  const [activeReveal, setActiveReveal] = useState(null);
 
   const currentStep = profile.adventureStep || 1;
   const completedSteps = Math.min(ADVENTURE_NODES.length, Math.max(0, currentStep - 1));
   const stepStars = profile.adventureStars || {};
+  const claimedSteps = Array.isArray(profile.adventureClaimedSteps)
+    ? profile.adventureClaimedSteps
+    : [];
 
   const today = getTodayKey();
   const dailyState =
@@ -179,20 +177,13 @@ export function AdventureMap({
     if (!isUnlocked) return;
 
     if (node.type === 'egg' || node.type === 'chest') {
-      const alreadyClaimed = node.step < currentStep;
-      if (alreadyClaimed) {
-        setRewardToast({
-          emoji: node.type === 'egg' ? '🐣' : '💎',
-          title: `${node.title} Açıldı!`,
-          desc: 'Bu sürpriz ödülü daha önce topladın. Sıradaki duraktan devam edebilirsin!',
-        });
-        return;
-      }
-      onClaimEgg(node);
-      setRewardToast({
-        emoji: node.type === 'egg' ? '🐣' : '🎁',
-        title: `${node.title} Açıldı!`,
-        desc: `Tebrikler! +${node.bonusStars} ⭐ kazandın ve Durak ${node.step + 1} kilidi açıldı!`,
+      const reward = getRewardForStep(profile, node.step);
+      const alreadyOpened = claimedSteps.includes(node.step);
+      setActiveReveal({
+        kind: 'node',
+        node,
+        reward,
+        alreadyOpened,
       });
       return;
     }
@@ -202,11 +193,17 @@ export function AdventureMap({
 
   const handleDailyGiftClick = () => {
     if (!canClaimDailyGift) return;
-    onClaimDailyGift();
-    setRewardToast({
-      emoji: '🎁',
-      title: 'Günlük Hediye Açıldı!',
-      desc: 'Bugün 3 macera etkinliğini bitirdin ve +50 ⭐ bonus yıldız kazandın!',
+    const hasDailyAvatar = (profile.unlockedAvatars || []).includes(DAILY_GIFT_AVATAR.emoji);
+    setActiveReveal({
+      kind: 'daily',
+      alreadyOpened: false,
+      reward: {
+        boxType: 'gift',
+        boxTitle: 'Günlük Hediye Kutusu',
+        stars: 50,
+        avatar: hasDailyAvatar ? null : DAILY_GIFT_AVATAR,
+        coupon: null,
+      },
     });
   };
 
@@ -244,7 +241,7 @@ export function AdventureMap({
                 ? '🎉 Bugünkü sürpriz hediyeni aldın!'
                 : canClaimDailyGift
                 ? '🎁 Hedef tamamlandı! Sağdaki hediye kutusuna dokun!'
-                : `${3 - dailyDone} etkinlik daha bitir, +50 ⭐ hediyeni aç.`}
+                : `${3 - dailyDone} etkinlik daha bitir, sürpriz hediyeni aç.`}
             </p>
           </div>
         </div>
@@ -263,7 +260,7 @@ export function AdventureMap({
         >
           <Gift size={24} />
           <span className="text-[10px] font-black mt-0.5">
-            {dailyState.giftClaimed ? 'Alındı' : '+50 ⭐'}
+            {dailyState.giftClaimed ? 'Alındı' : 'Hediye'}
           </span>
         </button>
       </div>
@@ -278,13 +275,13 @@ export function AdventureMap({
           <span className="px-3 py-1 rounded-full bg-lime-100 text-lime-800">
             Durak: {completedSteps} / {ADVENTURE_NODES.length}
           </span>
-          <span className="px-3 py-1 rounded-full bg-indigo-100 text-indigo-700">
-            Aktif: {Math.min(currentStep, ADVENTURE_NODES.length)}. Durak
+          <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-800">
+            🎁 4 Sürpriz Sandık
           </span>
         </div>
       </div>
 
-      {/* Kıvrımlı Macera Haritası Alanı */}
+      {/* Kıvrımlı Macera Haritası */}
       <div className="relative rounded-3xl overflow-hidden shadow-inner border-4 border-lime-300 bg-gradient-to-b from-lime-400 via-[#84d936] to-emerald-500">
         <div
           className="relative w-full max-w-[380px] mx-auto select-none"
@@ -304,7 +301,7 @@ export function AdventureMap({
             ✨ 4. Bölge: Yıldız Zirvesi
           </div>
 
-          {/* Harita Dekorları */}
+          {/* Dekorlar */}
           <div className="absolute left-1/2 top-[48px] -translate-x-1/2 pointer-events-none">
             <RocketCraterSvg />
           </div>
@@ -343,7 +340,6 @@ export function AdventureMap({
             preserveAspectRatio="none"
             className="absolute inset-0 w-full h-full pointer-events-none"
           >
-            {/* Yol gölgesi */}
             <path
               d={pathData}
               fill="none"
@@ -353,7 +349,6 @@ export function AdventureMap({
               opacity="0.35"
               transform="translate(0, 5)"
             />
-            {/* Ana toprak / krem yol */}
             <path
               d={pathData}
               fill="none"
@@ -361,7 +356,6 @@ export function AdventureMap({
               strokeWidth="28"
               strokeLinecap="round"
             />
-            {/* Yol içi kesikli çizgi */}
             <path
               d={pathData}
               fill="none"
@@ -378,6 +372,7 @@ export function AdventureMap({
             const isCurrent = node.step === currentStep;
             const isLocked = node.step > currentStep;
             const isReward = node.type === 'egg' || node.type === 'chest';
+            const isUnclaimedReward = isReward && !isLocked && !claimedSteps.includes(node.step);
             const earnedStars = stepStars[node.step] || 0;
 
             return (
@@ -389,10 +384,9 @@ export function AdventureMap({
                   top: `${node.y}px`,
                 }}
               >
-                {/* Aktif durak üst etiketi */}
-                {isCurrent && (
+                {(isCurrent || isUnclaimedReward) && (
                   <div className="mb-1.5 px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-black shadow-md animate-bounce whitespace-nowrap">
-                    {isReward ? 'Aç!' : 'Başla!'}
+                    {isReward ? 'Sandığı Aç!' : 'Başla!'}
                   </div>
                 )}
 
@@ -402,8 +396,8 @@ export function AdventureMap({
                   className={`relative flex items-center justify-center transition-transform ${
                     isReward ? 'w-16 h-18 rounded-[45%]' : 'w-16 h-16 rounded-full'
                   } ${
-                    isCurrent
-                      ? 'bg-white border-4 border-indigo-600 text-indigo-700 shadow-lg scale-110 cursor-pointer ring-8 ring-indigo-500/25'
+                    isCurrent || isUnclaimedReward
+                      ? 'bg-white border-4 border-amber-500 text-indigo-700 shadow-lg scale-110 cursor-pointer ring-8 ring-amber-400/35'
                       : isCompleted
                       ? 'bg-emerald-500 border-4 border-white text-white shadow-md hover:scale-105 cursor-pointer'
                       : 'bg-slate-200/95 border-4 border-slate-300 text-slate-500 shadow-sm cursor-not-allowed'
@@ -412,7 +406,13 @@ export function AdventureMap({
                   {isReward ? (
                     <div className="flex flex-col items-center">
                       <span className={`text-2xl ${isLocked ? 'grayscale opacity-70' : ''}`}>
-                        {node.type === 'egg' ? (isCompleted ? '🐣' : '🥚') : '🎁'}
+                        {node.type === 'egg'
+                          ? claimedSteps.includes(node.step)
+                            ? '🐣'
+                            : '🥚'
+                          : claimedSteps.includes(node.step)
+                          ? '🏆'
+                          : '🎁'}
                       </span>
                       {isLocked && <Lock size={12} className="text-slate-600 -mt-1" />}
                     </div>
@@ -430,7 +430,12 @@ export function AdventureMap({
                   )}
                 </button>
 
-                {/* Tamamlanan görev yıldızları */}
+                {node.tag && (
+                  <div className="mt-1 px-2 py-0.5 rounded-full bg-amber-900/80 text-amber-100 text-[10px] font-extrabold whitespace-nowrap shadow-xs">
+                    {node.tag}
+                  </div>
+                )}
+
                 {!isReward && isCompleted && (
                   <div className="mt-1 flex items-center gap-0.5 bg-white/90 px-2 py-0.5 rounded-full shadow-xs">
                     {[1, 2, 3].map((s) => (
@@ -486,7 +491,9 @@ export function AdventureMap({
               </div>
               <div className="flex justify-between">
                 <span>Tamamlama Ödülü:</span>
-                <strong className="text-amber-600">+{selectedNode.bonusStars} ⭐</strong>
+                <strong className="text-amber-600">
+                  {selectedNode.isFinal ? '🎁 Büyük Final Sandığı!' : `+${selectedNode.bonusStars} ⭐`}
+                </strong>
               </div>
             </div>
 
@@ -504,21 +511,22 @@ export function AdventureMap({
         </div>
       )}
 
-      {/* Sürpriz Yumurta / Günlük Hediye Kutlama Penceresi */}
-      {rewardToast && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-sm rounded-3xl shadow-xl border border-slate-200 p-7 text-center space-y-4">
-            <div className="text-6xl">{rewardToast.emoji}</div>
-            <h3 className="text-2xl font-extrabold text-slate-900">{rewardToast.title}</h3>
-            <p className="text-sm text-slate-600">{rewardToast.desc}</p>
-            <button
-              onClick={() => setRewardToast(null)}
-              className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold cursor-pointer"
-            >
-              Harika!
-            </button>
-          </div>
-        </div>
+      {/* Animasyonlu Sandık / Yumurta Açılış Penceresi */}
+      {activeReveal && (
+        <ChestRevealModal
+          reward={activeReveal.reward}
+          currentAvatar={profile.avatar}
+          alreadyOpened={activeReveal.alreadyOpened}
+          onReveal={() => {
+            if (activeReveal.kind === 'node') {
+              onClaimEgg(activeReveal.node);
+            } else if (activeReveal.kind === 'daily') {
+              onClaimDailyGift();
+            }
+          }}
+          onEquipAvatar={onEquipAvatar}
+          onClose={() => setActiveReveal(null)}
+        />
       )}
     </div>
   );
