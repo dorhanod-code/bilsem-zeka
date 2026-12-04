@@ -2,6 +2,7 @@ import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { signInAnonymously } from 'firebase/auth';
 import { CATEGORIES, GRADE_RULES } from '../config/gradeRules';
 import { auth, db } from './firebase';
+import { updateAdaptiveProgress } from './adaptiveLearning';
 
 const STORAGE_KEY = 'bilsem_zeka_v1_data';
 const CLOUD_COLLECTION = 'bilsem_data';
@@ -57,6 +58,8 @@ function createInitialStats() {
       correct: 0,
       totalTimeMs: 0,
       difficulty: 1,
+      adaptiveDifficulty: 1,
+      adaptiveStreak: 0,
       unlockedLevel: 1,
       levelStars: {},
       streak: 0,
@@ -77,6 +80,11 @@ function normalizeProfile(profile) {
       ...baseStats[catId],
       ...existing,
       difficulty: diff,
+      adaptiveDifficulty: Math.min(
+        5,
+        Math.max(1, Number(existing.adaptiveDifficulty) || diff)
+      ),
+      adaptiveStreak: Number(existing.adaptiveStreak) || 0,
       unlockedLevel: existing.unlockedLevel || diff || 1,
       levelStars: existing.levelStars || {},
     };
@@ -431,6 +439,7 @@ export const storageService = {
       pushMistake(profile, question);
     }
 
+    Object.assign(catStat, updateAdaptiveProgress(catStat, isCorrect));
     writeStore(store);
     return catStat;
   },
@@ -502,6 +511,7 @@ export const storageService = {
         catStat.solved += 1;
         catStat.totalTimeMs += item.responseTimeMs;
         if (item.isCorrect) catStat.correct += 1;
+        Object.assign(catStat, updateAdaptiveProgress(catStat, item.isCorrect));
       }
       totalTimeMs += item.responseTimeMs;
       if (item.isCorrect) {

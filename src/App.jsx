@@ -22,6 +22,7 @@ import { DAILY_GIFT_AVATAR, getRewardForStep } from './config/rewards';
 import { storageService, getProfileBadges } from './services/storageService';
 import { voiceService } from './services/voiceService';
 import { soundService } from './services/soundService';
+import { getAdaptiveDifficulty } from './services/adaptiveLearning';
 import {
   MATRIX_LEVEL_INFO,
   generateMatrixTour,
@@ -95,35 +96,48 @@ function buildAdventureBatch(profile, node) {
   plan.push(...Array(Math.max(0, count - plan.length)).fill('matrix'));
 
   const uniquePlan = plan.slice(0, count);
-  const groups = {
-    matrix: [],
-    cipher: [],
-    part_whole: [],
+  const questions = [];
+  uniquePlan.forEach((category) => {
+    questions.push(generateAdventureQuestion(profile, category, questions));
+  });
+  return questions;
+}
+
+function getAdventureDifficulty(profile, category) {
+  return getAdaptiveDifficulty(profile, category);
+}
+
+function getQuestionSignature(question) {
+  return JSON.stringify([
+    question.category,
+    question.promptText,
+    question.visualData,
+    question.legend,
+    question.target,
+  ]);
+}
+
+function generateAdventureQuestion(profile, category, existingQuestions = []) {
+  const difficulty = getAdventureDifficulty(profile, category);
+  const generate = () => {
+    if (category === 'cipher') return generateCipherTour(profile.grade, difficulty, 1)[0];
+    if (category === 'part_whole') {
+      return generatePartWholeTour(profile.grade, difficulty, 1)[0];
+    }
+    return generateMatrixTour(profile.grade, difficulty, 1)[0];
   };
 
-  uniquePlan.forEach((category, index) => {
-    if (category === 'cipher') {
-      groups.cipher.push(...generateCipherTour(profile.grade, node.level, 1).map((q) => ({
-        ...q,
-        adventureIndex: index,
-      })));
-    } else if (category === 'part_whole') {
-      groups.part_whole.push(...generatePartWholeTour(profile.grade, node.level, 1).map((q) => ({
-        ...q,
-        adventureIndex: index,
-      })));
-    } else {
-      groups.matrix.push(...generateMatrixTour(profile.grade, node.level, 1).map((q) => ({
-        ...q,
-        adventureIndex: index,
-      })));
-    }
-  });
+  const signatures = new Set(existingQuestions.map(getQuestionSignature));
+  let question = generate();
+  for (let attempt = 0; attempt < 6 && signatures.has(getQuestionSignature(question)); attempt += 1) {
+    question = generate();
+  }
 
-  return uniquePlan
-    .map((category) => groups[category].shift())
-    .filter(Boolean)
-    .map((question, index) => ({ ...question, adventureIndex: index }));
+  return {
+    ...question,
+    id: `${question.id}_adaptive_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    adaptive: true,
+  };
 }
 
 function buildExamBatch(grade, count) {
@@ -582,14 +596,27 @@ export default function App() {
   const handleNextTourQuestion = () => {
     if (tourIndex + 1 < tourQuestions.length) {
       const nextIdx = tourIndex + 1;
+      let nextQuestion = tourQuestions[nextIdx];
+      if (activeAdventureNode) {
+        const latestProfile = storageService.getActiveProfile() || activeProfile;
+        const existingQuestions = tourQuestions.filter((_, index) => index !== nextIdx);
+        nextQuestion = generateAdventureQuestion(
+          latestProfile,
+          nextQuestion.category || 'matrix',
+          existingQuestions
+        );
+        setTourQuestions((questions) =>
+          questions.map((question, index) => (index === nextIdx ? nextQuestion : question))
+        );
+      }
       setTourIndex(nextIdx);
       setTourSelectedId(null);
       questionStartRef.current = Date.now();
 
       if (activeProfile?.voiceEnabled) {
         soundService.playClick();
-        if (tourQuestions[nextIdx]?.voiceText) {
-          voiceService.speak(tourQuestions[nextIdx].voiceText);
+        if (nextQuestion?.voiceText) {
+          voiceService.speak(nextQuestion.voiceText);
         }
       }
     } else if (activeAdventureNode) {
@@ -1325,7 +1352,14 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
           </div>
 
           <div className="flex items-center justify-between gap-3 bg-indigo-50 border border-indigo-100 px-5 py-3.5 rounded-2xl">
-            <p className="font-bold text-indigo-950 text-base sm:text-lg">{question.promptText}</p>
+            <div>
+              {activeAdventureNode && (
+                <span className="inline-flex mb-1 px-2 py-0.5 rounded-full bg-white/80 text-indigo-700 text-xs font-extrabold">
+                  Sana göre • Seviye {question.difficulty || question.level || 1}
+                </span>
+              )}
+              <p className="font-bold text-indigo-950 text-base sm:text-lg">{question.promptText}</p>
+            </div>
             <button
               onClick={() => voiceService.speak(question.voiceText)}
               title="Soruyu Sesli Oku"
