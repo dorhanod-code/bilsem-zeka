@@ -390,6 +390,76 @@ async function auditSymmetry() {
   return report;
 }
 
+async function auditWorkshop() {
+  const url = resolveEnginePath('src/engines/workshopEngine.js');
+  if (!url) return null;
+
+  const { makeWorkshopRound } = await import(url);
+  const report = createReport('Eğlenceli Atölye (workshopEngine.js)');
+  const games = [
+    'rotate_look',
+    'constellation',
+    'memory_wheel',
+    'balance_scale',
+    'rhythm_repeat',
+  ];
+  const uniqueRounds = new Set();
+
+  for (const grade of GRADES) {
+    const counts = [];
+    for (const level of LEVELS) {
+      for (const gameId of games) {
+        for (let roundIndex = 0; roundIndex < 3; roundIndex += 1) {
+          try {
+            const round = makeWorkshopRound(gameId, grade, level, roundIndex);
+            report.tested += 1;
+            report.crossTourTotal += 1;
+            uniqueRounds.add(`${grade}|${level}|${gameId}|${canonicalize(round)}`);
+
+            if (gameId === 'rotate_look') {
+              if (!round.marked.length || round.answer.length !== round.marked.length) {
+                addError(report, `Sınıf ${grade} ${gameId}: Kaynak ve çözüm kare sayısı uyumsuz.`);
+              }
+              if (new Set(round.answer).size !== round.answer.length) {
+                addError(report, `Sınıf ${grade} ${gameId}: Çözümde tekrar eden hedef kare var.`);
+              }
+            }
+            if (gameId === 'constellation') {
+              if (new Set(round.sequence).size !== round.sequence.length) {
+                addError(report, `Sınıf ${grade} ${gameId}: Takımyıldızında tekrar eden yıldız var.`);
+              }
+            }
+            if (gameId === 'memory_wheel') {
+              counts.push(round.numbers.length);
+              if (round.numbers.some((n) => n < 1 || n > 9)) {
+                addError(report, `Sınıf ${grade} ${gameId}: Sayı aralığı geçersiz.`);
+              }
+            }
+            if (gameId === 'balance_scale') {
+              if (!['equal', 'left', 'right'].includes(round.answer)) {
+                addError(report, `Sınıf ${grade} ${gameId}: Geçersiz terazi cevabı.`);
+              }
+            }
+            if (gameId === 'rhythm_repeat') {
+              if (round.sequence.length !== 3 + level) {
+                addError(report, `Sınıf ${grade} ${gameId}: Ritim uzunluğu seviye ile uyumsuz.`);
+              }
+            }
+          } catch (err) {
+            addError(report, `Sınıf ${grade} ${gameId}: Üretim hatası: ${err.message}`);
+          }
+        }
+      }
+    }
+    report.gradeProfiles[grade] = {
+      memoryLength: counts.length ? `${Math.min(...counts)}/${Math.max(...counts)}` : '-',
+    };
+  }
+
+  report.crossTourUnique = uniqueRounds.size;
+  return report;
+}
+
 // ======================================================
 // RAPOR YAZDIRMA
 // ======================================================
@@ -447,6 +517,7 @@ async function main() {
     await auditMatrix(GRADE_RULES),
     await auditCipher(GRADE_RULES),
     await auditSymmetry(),
+    await auditWorkshop(),
   ].filter(Boolean);
 
   results.forEach(printReport);

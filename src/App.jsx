@@ -45,6 +45,9 @@ const CipherGame = lazy(() =>
 const LogicGame = lazy(() =>
   import('./components/LogicGame').then((module) => ({ default: module.LogicGame }))
 );
+const WorkshopGame = lazy(() =>
+  import('./components/WorkshopGame').then((module) => ({ default: module.WorkshopGame }))
+);
 
 const AVATARS = ['🦊', '🦉', '🦁', '🐼', '🚀', '🦄'];
 const TOUR_LENGTH = 10;
@@ -565,8 +568,16 @@ export default function App() {
 
     setMistakeSelectedId(optId);
     const q = currentItem.question;
+    const reviewCategories = [
+      'symmetry',
+      'rotate_look',
+      'constellation',
+      'memory_wheel',
+      'balance_scale',
+      'rhythm_repeat',
+    ];
     const isCorrect =
-      q.category === 'symmetry'
+      reviewCategories.includes(q.category)
         ? optId === 'reviewed'
         : optId === q.correctOptionId;
 
@@ -815,6 +826,13 @@ export default function App() {
           }}
           onOpenWorkshopGame={(gameId) => {
             if (gameId === 'symmetry') setScreen('game_symmetry');
+            else if (
+              gameId === 'rotate_look' ||
+              gameId === 'constellation' ||
+              gameId === 'memory_wheel' ||
+              gameId === 'balance_scale' ||
+              gameId === 'rhythm_repeat'
+            ) setScreen(`game_${gameId}`);
           }}
           onStartExam={(exam) => startMiniExam(exam)}
           onStartMistakeReview={startMistakeReview}
@@ -903,6 +921,28 @@ if (screen === 'game_symmetry') {
         onProfileUpdated={refreshProfiles}
         onToggleVoice={handleToggleVoice}
       />
+      </Suspense>
+    );
+  }
+  if (
+    screen === 'game_rotate_look' ||
+    screen === 'game_constellation' ||
+    screen === 'game_memory_wheel' ||
+    screen === 'game_balance_scale' ||
+    screen === 'game_rhythm_repeat'
+  ) {
+    const gameId = screen.replace('game_', '');
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-slate-50 grid place-items-center font-bold">Atölye oyunu yükleniyor...</div>}>
+        <WorkshopGame
+          profile={activeProfile}
+          gameId={gameId}
+          onBack={() => {
+            setHomeTab('workshop');
+            setScreen('home');
+          }}
+          onProfileUpdated={refreshProfiles}
+        />
       </Suspense>
     );
   }
@@ -1326,10 +1366,17 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
   if (screen === 'review_mistakes' && mistakeQueue[mistakeIdx]) {
     const q = mistakeQueue[mistakeIdx].question;
     const isAnswered = mistakeSelectedId !== null;
-    const isCorrect =
-      q.category === 'symmetry'
-        ? mistakeSelectedId === 'reviewed'
-        : mistakeSelectedId === q.correctOptionId;
+    const reviewCategories = [
+      'symmetry',
+      'rotate_look',
+      'constellation',
+      'memory_wheel',
+      'balance_scale',
+      'rhythm_repeat',
+    ];
+    const isCorrect = reviewCategories.includes(q.category)
+      ? mistakeSelectedId === 'reviewed'
+      : mistakeSelectedId === q.correctOptionId;
 
     return (
       <div className="min-h-screen bg-rose-50/40 p-4 flex flex-col items-center">
@@ -1366,20 +1413,39 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
             </button>
           </div>
 
-          {q.category === 'symmetry' ? (
+          {[
+            'symmetry',
+            'rotate_look',
+            'constellation',
+            'memory_wheel',
+            'balance_scale',
+            'rhythm_repeat',
+          ].includes(q.category) ? (
             <div className="bg-white border border-slate-200 rounded-3xl p-5 space-y-4">
               <p className="text-sm text-slate-600 text-center">
-                Ayna eksenini ve kaynak deseni incele, sonra doğru yansıma kuralını uygulamaya hazır olduğunu işaretle.
+                Görevdeki ipucunu ve açıklamayı incele, tekrar etmeye hazır olduğunu işaretle.
               </p>
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3 text-center">
-                  <div className="text-xs font-bold text-slate-500 mb-1">Kaynak</div>
-                  <div className="text-2xl">{q.source?.flat().filter(Boolean).length || 0} boyalı kare</div>
+                  <div className="text-xs font-bold text-slate-500 mb-1">Alan</div>
+                  <div className="text-base font-black text-slate-800">
+                    {q.category === 'symmetry'
+                      ? 'Simetri Aynası'
+                      : q.category === 'rotate_look'
+                      ? 'Dön Bak'
+                      : q.category === 'constellation'
+                      ? 'Takımyıldız'
+                      : q.category === 'memory_wheel'
+                      ? 'Hafıza Çarkı'
+                      : q.category === 'balance_scale'
+                      ? 'Terazi'
+                      : 'Ritim Tekrarı'}
+                  </div>
                 </div>
                 <div className="rounded-2xl bg-indigo-50 border border-indigo-200 p-3 text-center">
-                  <div className="text-xs font-bold text-indigo-600 mb-1">Ayna Ekseni</div>
+                  <div className="text-xs font-bold text-indigo-600 mb-1">Seviye</div>
                   <div className="text-base font-black text-indigo-900">
-                    {q.axis === 'vertical' ? 'Dikey' : q.axis === 'horizontal' ? 'Yatay' : 'Çapraz'}
+                    Seviye {q.level || 1}
                   </div>
                 </div>
               </div>

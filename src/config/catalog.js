@@ -97,7 +97,7 @@ export const WORKSHOP_GAMES = [
     title: 'DÖN BAK',
     desc: 'İşaretli kareleri aklında tut, tablo döndükten sonra doğru yerlerine dokun.',
     emoji: '🔄',
-    active: false,
+    active: true,
     accent: 'from-rose-400 to-red-500',
   },
   {
@@ -105,7 +105,7 @@ export const WORKSHOP_GAMES = [
     title: 'AKLIMDAKİ TAKIMYILDIZI',
     desc: 'Parlayan yıldız desenini aklında tut, sonra aynısını dokunarak kur.',
     emoji: '✨',
-    active: false,
+    active: true,
     accent: 'from-indigo-500 to-violet-600',
   },
   {
@@ -113,7 +113,7 @@ export const WORKSHOP_GAMES = [
     title: 'HAFIZA ÇARKI',
     desc: 'Ekranda görünen sayıları sırasıyla veya tersten hatırlayıp yaz.',
     emoji: '🎡',
-    active: false,
+    active: true,
     accent: 'from-cyan-500 to-blue-600',
   },
   {
@@ -121,7 +121,7 @@ export const WORKSHOP_GAMES = [
     title: 'TERAZİYİ DENGELE',
     desc: 'Ağırlıkları karşılaştırıp mantıksal dengeyi kur.',
     emoji: '⚖️',
-    active: false,
+    active: true,
     accent: 'from-emerald-500 to-teal-600',
   },
   {
@@ -129,7 +129,7 @@ export const WORKSHOP_GAMES = [
     title: 'RİTİM TEKRARI',
     desc: 'Duyduğun ses ve nota ritmini aynı sırayla tekrar ederek müzik kulağını güçlendir.',
     emoji: '🎵',
-    active: false,
+    active: true,
     accent: 'from-fuchsia-500 to-pink-600',
   },
 ];
