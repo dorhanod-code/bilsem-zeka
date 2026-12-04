@@ -49,7 +49,7 @@ Windows'ta paylaşım arşivi oluşturmak için `npm run export:zip` komutunu ku
 
 ## Tablet Simülasyonu
 
-Denemeler bölümünde 40 veya 49 soruluk tablet simülasyonu bulunur. Soru başına süre sınıfa göre 60/55/50/45 saniyedir; süre bitince sonraki soruya geçilir ve sınav sırasında doğru/yanlış bildirimi gösterilmez. Matris, şifreleme, görsel bellek, parça–bütün, küp/kâğıt katlama, gölge-yansıma ve benzeşim alanları kolaydan zora dağıtılır. 1. sınıf benzeşim soruları okuma gerektirmeyen görsel analojidir. Sonuçta gösterilen sınıf bazlı doğru sayısı referansları resmî MEB barajı değil, bilgilendirme amaçlı yaklaşık değerlerdir.
+Denemeler bölümünde 40 veya 49 soruluk tablet simülasyonu bulunur. Soru başına süre sınıfa göre 60/55/50/45 saniyedir; süre bitince sonraki soruya geçilir ve sınav sırasında doğru/yanlış bildirimi gösterilmez. Matris, şifreleme, görsel bellek, parça–bütün, küp/kâğıt katlama, gölge-yansıma ve benzeşim alanları kolaydan zora dağıtılır. Görsel benzeşim; dolgu, dönüş, adet, renk ve iç/dış şekil değişimlerini, ileri seviyelerde birleşik kuralları kullanır. Görsel bellek; şekil-konum, renk-sıra ve değişen kare hatırlama türlerini içerir. Parça–Bütün; dilim birleştirme, eksik desen ve polimino parçalarını; uzamsal modül ise üstten görünüş ve sembollü küp açınımını kapsar. Sayı dizilerine azalan, değişen artışlı, dönüşümlü, çarpma ve üçgensel/kare örüntüler eklenmiştir. Sonuçta gösterilen sınıf bazlı doğru sayısı referansları resmî MEB barajı değil, bilgilendirme amaçlı yaklaşık değerlerdir.
 
 Profil oluşturma ve ana ekranda 1–3. sınıflar “BİLSEM Sınav Düzeyi”, 4. sınıf ise “İleri Zeka & Bireysel Gelişim” olarak etiketlenir; 4. sınıf etiketi sınava girilebilirlik anlamına gelmez.
 

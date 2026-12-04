@@ -1,4 +1,6 @@
 const COLORS = ['#2563eb', '#dc2626', '#16a34a', '#ea580c', '#9333ea'];
+const SHAPES = ['circle', 'square', 'triangle', 'diamond', 'star', 'arrow'];
+const OPTION_IDS = ['A', 'B', 'C', 'D', 'E'];
 
 function shuffle(items) {
   const copy = [...items];
@@ -79,6 +81,152 @@ function makeDistinctDistractors(answerSlices, row, col, size, optionCount) {
   return result;
 }
 
+function makeMissingPieceQuestion(grade, level, index, optionCount) {
+  const gridSize = grade <= 2 ? 2 : 3;
+  const colorOffset = (Math.floor(Math.random() * COLORS.length) + Math.floor(index / 3) + level) % COLORS.length;
+  const shapeOffset = (Math.floor(Math.random() * SHAPES.length) + Math.floor(index / 3) + grade) % SHAPES.length;
+  const cellAt = (row, column) => ({
+    shape: SHAPES[(column + shapeOffset) % SHAPES.length],
+    color: COLORS[(row + colorOffset) % COLORS.length],
+    fill: 'solid',
+  });
+  const grid = Array.from({ length: gridSize }, (_, row) =>
+    Array.from({ length: gridSize }, (_, column) =>
+      row === gridSize - 1 && column === gridSize - 1 ? null : cellAt(row, column)
+    )
+  );
+  const answer = cellAt(gridSize - 1, gridSize - 1);
+  const candidates = [
+    answer,
+    { ...answer, color: COLORS[(COLORS.indexOf(answer.color) + 1) % COLORS.length] },
+    { ...answer, shape: SHAPES[(SHAPES.indexOf(answer.shape) + 1) % SHAPES.length] },
+    { ...answer, color: COLORS[(COLORS.indexOf(answer.color) + 2) % COLORS.length] },
+    { ...answer, shape: SHAPES[(SHAPES.indexOf(answer.shape) + 2) % SHAPES.length] },
+  ];
+  const unique = [...new Map(candidates.map((item) => [JSON.stringify(item), item])).values()];
+  const choices = shuffle([
+    { visualData: answer, correct: true },
+    ...unique.filter((item) => JSON.stringify(item) !== JSON.stringify(answer))
+      .slice(0, optionCount - 1)
+      .map((visualData) => ({ visualData, correct: false })),
+  ]);
+  let correctOptionId = 'A';
+  const options = choices.map((choice, choiceIndex) => {
+    const id = OPTION_IDS[choiceIndex];
+    if (choice.correct) correctOptionId = id;
+    return { id, visualData: choice.visualData };
+  });
+  return {
+    id: `pw_missing_${grade}_${level}_${index}_${Date.now()}`,
+    category: 'part_whole',
+    grade,
+    difficulty: level,
+    level,
+    promptText: 'Her satırda renk, her sütunda şekil aynı kalıyor. Eksik taşı bul.',
+    voiceText: 'Satırların renklerine ve sütunların şekillerine bak. Eksik taşı seç.',
+    visualData: { layout: 'part_whole', mode: 'missing_piece', gridSize, grid },
+    options,
+    correctOptionId,
+    questionData: { mode: 'missing_piece', answer },
+    explanation: 'Eksik taşın rengi satırdaki, şekli ise sütundaki diğer taşlarla aynı olmalıdır.',
+  };
+}
+
+function transformCells(cells, mode) {
+  const maxRow = Math.max(...cells.map(([row]) => row));
+  const maxColumn = Math.max(...cells.map(([, column]) => column));
+  const transformed = cells.map(([row, column]) => {
+    if (mode === 1) return [column, maxRow - row];
+    if (mode === 2) return [maxRow - row, maxColumn - column];
+    if (mode === 3) return [maxRow - row, column];
+    return [row, maxColumn - column];
+  });
+  const minRow = Math.min(...transformed.map(([row]) => row));
+  const minColumn = Math.min(...transformed.map(([, column]) => column));
+  return transformed.map(([row, column]) => [row - minRow, column - minColumn])
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
+
+function shapeKey(cells) {
+  return cells.map(([row, column]) => `${row},${column}`).join('|');
+}
+
+function makePolyominoQuestion(grade, level, index, optionCount) {
+  const pieceColorOffset = Math.floor(Math.random() * COLORS.length);
+  const orientation = (Math.floor(Math.random() * 4) + Math.floor(index / 3)) % 4;
+  const pieces = [
+    [[0, 0], [1, 0], [2, 0]],
+    [[0, 0], [1, 0], [1, 1]],
+  ];
+  const positionedPieces = [
+    pieces[0].map(([row, column]) => [row, column]),
+    pieces[1].map(([row, column]) => [row, column + 1]),
+  ];
+  if ((level + Math.floor(index / 3)) % 2 === 0) {
+    pieces.push([[0, 0]]);
+    positionedPieces.push([[2, 2]]);
+  }
+  const baseCells = positionedPieces.flat();
+  const answerCells = transformCells(baseCells, orientation);
+  const candidates = [
+    transformCells(answerCells, 1),
+    transformCells(answerCells, 2),
+    transformCells(answerCells, 3),
+    transformCells(answerCells, 0),
+    answerCells.slice(1),
+  ];
+  const answerKey = shapeKey(answerCells);
+  const wrong = [];
+  const seen = new Set([answerKey]);
+  candidates.forEach((cells) => {
+    const key = shapeKey(cells);
+    if (!seen.has(key)) {
+      seen.add(key);
+      wrong.push(cells);
+    }
+  });
+  const choices = shuffle([
+    { cells: answerCells, correct: true },
+    ...shuffle(wrong).slice(0, optionCount - 1).map((cells) => ({ cells, correct: false })),
+  ]);
+  let correctOptionId = 'A';
+  const options = choices.map((choice, choiceIndex) => {
+    const id = OPTION_IDS[choiceIndex];
+    if (choice.correct) correctOptionId = id;
+    return {
+      id,
+      visualData: {
+        kind: 'polyomino',
+        gridSize: 3,
+        silhouette: true,
+        cells: choice.cells.map(([row, column]) => ({ row, column, color: '#111827' })),
+      },
+    };
+  });
+  return {
+    id: `pw_polyomino_${grade}_${level}_${index}_${Date.now()}`,
+    category: 'part_whole',
+    grade,
+    difficulty: level,
+    level,
+    promptText: 'Verilen parçaları birleştir. Oluşan bütünü seç.',
+    voiceText: 'Parçaları bir araya getirince oluşan şekli bul.',
+    visualData: {
+      layout: 'polyomino',
+      gridSize: 3,
+      pieces: pieces.map((cells, pieceIndex) => ({
+        gridSize: 3,
+        color: COLORS[(pieceIndex + pieceColorOffset + level + index) % COLORS.length],
+        cells: cells.map(([row, column]) => ({ row, column })),
+      })),
+    },
+    options,
+    correctOptionId,
+    questionData: { mode: 'polyomino', answerCells },
+    explanation: 'Parçaların karelerini üst üste bindirmeden birleştir; oluşan bütünün dış sınırını seç.',
+  };
+}
+
 export function generatePartWholeTour(grade = 1, level = 1, count = 10) {
   const size = grade <= 2 ? 2 : 3;
   const optionCount = grade <= 2 ? 4 : 5;
@@ -87,6 +235,15 @@ export function generatePartWholeTour(grade = 1, level = 1, count = 10) {
   let duplicateAttempts = 0;
 
   for (let i = 0; i < count; i += 1) {
+    const mode = (i + level - 1) % 3;
+    if (mode === 1) {
+      questions.push(makeMissingPieceQuestion(grade, level, i, optionCount));
+      continue;
+    }
+    if (mode === 2) {
+      questions.push(makePolyominoQuestion(grade, level, i, optionCount));
+      continue;
+    }
     let grid;
     let answerSlices;
     let sourceColor = COLORS[(i + level) % COLORS.length];
@@ -190,7 +347,7 @@ export function generatePartWholeTour(grade = 1, level = 1, count = 10) {
       },
       options,
       correctOptionId,
-      questionData: { operation, answerSlices },
+      questionData: { mode: 'slices', operation, answerSlices },
       explanation: operation === 'xor'
         ? `İlk iki parçadaki ortak dilimler iptal olur; farklı kalan ${answerSlices.length} dilimi seç.`
         : size === 2

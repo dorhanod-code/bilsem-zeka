@@ -3,7 +3,8 @@ import { EyeOff, Timer, ArrowRight, CheckCircle2, Home, RotateCcw } from 'lucide
 import { ShapeSvg } from './ShapeSvg';
 import { CipherSymbolStrip } from './CipherSymbol';
 import { CipherQuestionBoard } from './CipherQuestionBoard';
-import { PartWholeRuleExample } from './PartWholeRuleExample';
+import { PartWholeAnswerVisual, PartWholeQuestionVisual } from './PartWholeQuestionVisual';
+import { VisualQuestionBoard } from './VisualQuestionBoard';
 import { voiceService } from '../services/voiceService';
 import {
   generateTabletSimulationQuestions,
@@ -13,6 +14,9 @@ import {
 } from '../engines/tabletSimulationEngine';
 
 function VisualBoard({ visualData, compact = false, blankMark = true }) {
+  if (visualData?.layout === 'memory_change') {
+    return <VisualQuestionBoard visualData={visualData} size={compact ? 140 : 220} compact={compact} blankMark={blankMark} />;
+  }
   if (visualData?.layout === 'sequence') {
     return (
       <div className={`flex items-center justify-center flex-wrap ${compact ? 'gap-1' : 'gap-2'}`}>
@@ -29,27 +33,10 @@ function VisualBoard({ visualData, compact = false, blankMark = true }) {
   }
 
   if (visualData?.layout === 'part_whole') {
-    const { gridSize = 2, grid = [], ruleExample } = visualData;
-    return (
-      <div className="space-y-3">
-        <PartWholeRuleExample example={ruleExample} />
-        <div
-          className="grid gap-2 mx-auto max-w-sm"
-          style={{ gridTemplateColumns: `repeat(${gridSize}, minmax(0, 1fr))` }}
-        >
-          {grid.flat().map((cell, index) => (
-            <div
-              key={index}
-              className="aspect-square rounded-xl border-2 border-slate-200 bg-slate-50 flex items-center justify-center"
-            >
-              {cell
-                ? <ShapeSvg {...cell} size={gridSize === 2 ? 80 : 62} />
-                : <span aria-hidden="true" className="text-3xl font-black text-indigo-500">?</span>}
-            </div>
-          ))}
-        </div>
-      </div>
-    );
+    return <PartWholeQuestionVisual visualData={visualData} size={220} />;
+  }
+  if (visualData?.layout === 'polyomino') {
+    return <PartWholeQuestionVisual visualData={visualData} size={220} />;
   }
 
   if (visualData?.kind) {
@@ -93,6 +80,9 @@ function VisualBoard({ visualData, compact = false, blankMark = true }) {
 }
 
 function AnswerContent({ question, option }) {
+  if (question.category === 'part_whole') {
+    return <PartWholeAnswerVisual option={option} size={54} />;
+  }
   if (question.category === 'memory') {
     return <VisualBoard visualData={option.visualData} compact blankMark={false} />;
   }
@@ -246,9 +236,9 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
       cipher: 'Sembollerin sayı karşılığını bul.',
       memory: 'Desene dikkat et. Birazdan eşleşeni seçeceksin.',
       part_whole: 'Parçaları incele ve eksik şekli bul.',
-      spatial: 'Küp yığınını veya katlanmış kâğıdı dikkatle incele.',
+      spatial: 'Küp yığınını, görünüşü veya küp açınımını dikkatle incele.',
       shadow_reflection: 'Oku aynada yansıt ve doğru yönü seç.',
-      analogy: 'Önce şeklin küçükten büyüğe değişimine bak. Aynı değişikliği uygula.',
+      analogy: currentQuestion.voiceText || 'Şekiller arasındaki dönüşümü bul.',
     };
     voiceService.speak(instructions[currentQuestion.category] || 'Soruyu dikkatle incele.');
     return () => voiceService.stop();

@@ -519,7 +519,7 @@ async function auditPartWhole(GRADE_RULES) {
         tour.forEach((question, questionIndex) => {
           report.tested += 1;
           report.crossTourTotal += 1;
-          sizes.add(question.visualData.gridSize);
+          sizes.add(question.visualData.gridSize || question.visualData.layout);
           const optionsCount = GRADE_RULES[grade].optionsCount;
           if (question.options.length !== optionsCount) {
             addError(report, `Sınıf ${grade} Sv.${level} Soru ${questionIndex + 1}: ${optionsCount} yerine ${question.options.length} şık.`);
@@ -527,25 +527,37 @@ async function auditPartWhole(GRADE_RULES) {
           if (!question.options.some((option) => option.id === question.correctOptionId)) {
             addError(report, `Sınıf ${grade} Sv.${level} Soru ${questionIndex + 1}: Doğru şık bulunamadı.`);
           }
-          const optionKeys = new Set(question.options.map((option) => option.slices.join(',')));
+          const optionKeys = new Set(question.options.map((option) =>
+            canonicalize(option.visualData || option.slices)
+          ));
           if (optionKeys.size !== question.options.length) {
             addError(report, `Sınıf ${grade} Sv.${level} Soru ${questionIndex + 1}: Çakışan görsel şık.`);
           }
-          const nullCount = question.visualData.grid.flat().filter((cell) => cell === null).length;
-          if (nullCount !== 1) {
-            addError(report, `Sınıf ${grade} Sv.${level} Soru ${questionIndex + 1}: 1 boş parçaya ihtiyaç var.`);
-          }
-          const pair = question.visualData.gridSize === 2
-            ? [question.visualData.grid[0][1].slices, question.visualData.grid[1][0].slices]
-            : [question.visualData.grid[2][0].slices, question.visualData.grid[2][1].slices];
-          const expectedSlices = question.questionData.operation === 'xor'
-            ? [...pair[0].filter((slice) => !pair[1].includes(slice)), ...pair[1].filter((slice) => !pair[0].includes(slice))].sort((a, b) => a - b)
-            : [...new Set([...pair[0], ...pair[1]])].sort((a, b) => a - b);
           const correctOption = question.options.find((option) => option.id === question.correctOptionId);
-          if (canonicalize(correctOption?.slices) !== canonicalize(expectedSlices)) {
-            addError(report, `Sınıf ${grade} Sv.${level} Soru ${questionIndex + 1}: ${question.questionData.operation} işleminin doğru şıkkı tutarsız.`);
+          if (question.questionData.mode === 'slices') {
+            const nullCount = question.visualData.grid.flat().filter((cell) => cell === null).length;
+            if (nullCount !== 1) {
+              addError(report, `Sınıf ${grade} Sv.${level} Soru ${questionIndex + 1}: 1 boş parçaya ihtiyaç var.`);
+            }
+            const pair = question.visualData.gridSize === 2
+              ? [question.visualData.grid[0][1].slices, question.visualData.grid[1][0].slices]
+              : [question.visualData.grid[2][0].slices, question.visualData.grid[2][1].slices];
+            const expectedSlices = question.questionData.operation === 'xor'
+              ? [...pair[0].filter((slice) => !pair[1].includes(slice)), ...pair[1].filter((slice) => !pair[0].includes(slice))].sort((a, b) => a - b)
+              : [...new Set([...pair[0], ...pair[1]])].sort((a, b) => a - b);
+            if (canonicalize(correctOption?.slices) !== canonicalize(expectedSlices)) {
+              addError(report, `Sınıf ${grade} Sv.${level} Soru ${questionIndex + 1}: ${question.questionData.operation} işleminin doğru şıkkı tutarsız.`);
+            }
+          } else if (question.questionData.mode === 'missing_piece') {
+            if (question.visualData.grid.flat().filter((cell) => cell === null).length !== 1 ||
+              canonicalize(correctOption?.visualData) !== canonicalize(question.questionData.answer)) {
+              addError(report, `Sınıf ${grade} Sv.${level} Soru ${questionIndex + 1}: Eksik parça veya doğru seçenek tutarsız.`);
+            }
+          } else if (canonicalize(correctOption?.visualData?.cells?.map(({ row, column }) => [row, column])) !==
+            canonicalize(question.questionData.answerCells)) {
+            addError(report, `Sınıf ${grade} Sv.${level} Soru ${questionIndex + 1}: Polimino birleşimi doğru seçenekle uyuşmuyor.`);
           }
-          const key = canonicalize(question.visualData.grid);
+          const key = canonicalize(question.visualData);
           crossSet.add(key);
         });
       }
@@ -590,7 +602,9 @@ async function auditLogic(GRADE_RULES) {
             if (question.options.length !== GRADE_RULES[grade].optionsCount) {
               addError(report, `${loc}: Beklenen şık sayısı ${GRADE_RULES[grade].optionsCount}, bulunan ${question.options.length}.`);
             }
-            if (new Set(question.options.map((option) => option.value)).size !== question.options.length) {
+            if (new Set(question.options.map((option) =>
+              canonicalize(option.visualData || option.value)
+            )).size !== question.options.length) {
               addError(report, `${loc}: Yinelenen seçenek bulundu.`);
             }
             if (question.options.filter((option) => option.id === question.correctOptionId).length !== 1) {
@@ -599,17 +613,14 @@ async function auditLogic(GRADE_RULES) {
             if (!question.promptText?.trim() || !question.explanation?.trim()) {
               addError(report, `${loc}: Soru metni veya açıklama boş.`);
             }
-            if (
-              category === 'memory' &&
-              question.promptText.includes(question.questionData.sequence.join(' → '))
-            ) {
-              addError(report, `${loc}: Bellek dizisi soru metninde cevaplama öncesi gösteriliyor.`);
-            }
-            if (
-              category === 'memory' &&
-              question.options.filter((option) => question.questionData.sequence.includes(option.value)).length !== 1
-            ) {
-              addError(report, `${loc}: Bellek şıklarında dizide bulunan birden fazla öğe var.`);
+            if (category === 'memory') {
+              const correct = question.options.find((option) => option.id === question.correctOptionId);
+              const isMatching = question.questionData.mode === 'shape_position'
+                ? canonicalize(correct?.visualData?.grid) === canonicalize(question.visualData.grid)
+                : question.questionData.mode === 'color_order'
+                  ? canonicalize(correct?.visualData?.sequence) === canonicalize(question.visualData.sequence)
+                  : correct?.visualData?.cell === question.questionData.changedIndex;
+              if (!isMatching) addError(report, `${loc}: Görsel bellek cevabı gösterilen desenle uyuşmuyor.`);
             }
             if (category === 'spatial') {
               const correctOption = question.options.find((option) => option.id === question.correctOptionId);
@@ -640,11 +651,33 @@ async function auditLogic(GRADE_RULES) {
                 if (question.options.some((option) => option.visualData?.holes?.length !== 4)) {
                   addError(report, `${loc}: Kâğıt katlama seçeneklerinin delik sayısı tutarsız.`);
                 }
+              } else if (question.questionData.mode === 'cube_top_view') {
+                if (canonicalize(correctOption?.visualData?.cells) !== canonicalize(question.questionData.occupiedCells)) {
+                  addError(report, `${loc}: Üstten görünüş doğru cevabı küp yerleşimiyle uyuşmuyor.`);
+                }
+              } else if (question.questionData.mode === 'cube_net') {
+                if (correctOption?.visualData?.right?.id !== question.questionData.rightFace) {
+                  addError(report, `${loc}: Küp açınımının sağ yüzü yanlış.`);
+                }
+              }
+            }
+            if (category === 'analogy') {
+              const correct = question.options.find((option) => option.id === question.correctOptionId);
+              if (canonicalize(correct?.visualData) !== canonicalize(question.questionData.answer)) {
+                addError(report, `${loc}: Görsel benzeşim doğru cevabı dönüşüm kuralıyla uyuşmuyor.`);
+              }
+            }
+            if (category === 'shadow_reflection') {
+              const correct = question.options.find((option) => option.id === question.correctOptionId);
+              const cells = correct?.visualData?.cells?.map(({ row, column }) => [row, column]);
+              const expected = question.questionData.answerCells.map(({ row, column }) => [row, column]);
+              if (canonicalize(cells) !== canonicalize(expected)) {
+                addError(report, `${loc}: Gölge/yansıma cevabı şekille uyuşmuyor.`);
               }
             }
 
             signatures.add(
-              `${category}|${question.promptText}|${canonicalize(question.options.map((option) => option.value))}`
+              `${category}|${question.promptText}|${canonicalize(question.options.map((option) => option.visualData || option.value))}`
             );
           } catch (error) {
             addError(report, `${loc}: Üretim hatası: ${error.message}`);
@@ -717,27 +750,30 @@ async function auditTabletSimulation(GRADE_RULES) {
         ) {
           addError(report, `${loc}: Görsel bellek süresi sınıf ayarıyla uyuşmuyor.`);
         }
-        if (question.category === 'part_whole' && question.visualData?.layout !== 'part_whole') {
+        if (
+          question.category === 'part_whole' &&
+          !['part_whole', 'polyomino'].includes(question.visualData?.layout)
+        ) {
           addError(report, `${loc}: Parça–Bütün görsel tahtası eksik.`);
         }
         if (
           question.category === 'spatial' &&
-          !['cube_stack', 'paper_fold'].includes(question.visualData?.kind)
+          question.questionData?.mode !== 'opposite_faces' &&
+          !['cube_stack', 'paper_fold', 'cube_net'].includes(question.visualData?.kind)
         ) {
           addError(report, `${loc}: Uzamsal soru için küp/kâğıt görseli eksik.`);
         }
         if (
           question.category === 'shadow_reflection' &&
-          question.visualData?.kind !== 'reflection'
+          question.visualData?.kind !== 'polyomino'
         ) {
-          addError(report, `${loc}: Yansıma oku görseli eksik.`);
+          addError(report, `${loc}: Bileşik gölge/yansıma görseli eksik.`);
         }
         if (
           question.category === 'analogy' &&
-          grade === 1 &&
           question.questionData?.mode !== 'visual_analogy'
         ) {
-          addError(report, `${loc}: 1. sınıf için görsel benzeşim sorusu üretilmedi.`);
+          addError(report, `${loc}: Görsel benzeşim sorusu üretilmedi.`);
         }
         signatures.add(canonicalize({
           category: question.category,

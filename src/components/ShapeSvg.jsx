@@ -136,8 +136,131 @@ export function ShapeSvg({
   heights = [],
   holes = [],
   cut = null,
+  gridSize = 3,
+  cells = [],
+  silhouette = false,
+  cell = -1,
+  faces = [],
+  top = null,
+  front = null,
+  right = null,
 }) {
   const mainColor = resolveColor(color);
+
+  if (kind === 'polyomino') {
+    const tileSize = 66 / gridSize;
+    const offset = (100 - tileSize * gridSize) / 2;
+    return (
+      <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="Renkli parça şekli" className="select-none">
+        {cells.map((item, index) => {
+          const x = offset + item.column * tileSize;
+          const y = offset + item.row * tileSize;
+          const tileColor = resolveColor(item.color || color);
+          return (
+            <g key={`${item.row}-${item.column}-${index}`}>
+              <rect
+                x={x}
+                y={y}
+                width={tileSize}
+                height={tileSize}
+                fill={tileColor}
+                stroke={silhouette ? tileColor : '#ffffff'}
+                strokeWidth={silhouette ? 0.4 : 2}
+              />
+              {!silhouette && item.symbol && (
+                <g transform={`translate(${x + tileSize * 0.22}, ${y + tileSize * 0.22}) scale(${tileSize * 0.0056})`}>
+                  {renderBaseShape(item.symbol, {
+                    fillColor: '#ffffff',
+                    strokeColor: '#ffffff',
+                    strokeWidth: 3,
+                    dotted: false,
+                  })}
+                </g>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+    );
+  }
+
+  if (kind === 'top_view' || kind === 'grid_marker') {
+    const occupied = new Set((cells || []).map(([row, column]) => `${row},${column}`));
+    const selected = Math.max(-1, Number(cell));
+    const tileSize = 72 / gridSize;
+    const offset = (100 - tileSize * gridSize) / 2;
+    return (
+      <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label={kind === 'top_view' ? 'Üstten görünüş' : 'Değişen kare seçeneği'} className="select-none">
+        {Array.from({ length: gridSize * gridSize }, (_, index) => {
+          const row = Math.floor(index / gridSize);
+          const column = index % gridSize;
+          const x = offset + column * tileSize;
+          const y = offset + row * tileSize;
+          const isOccupied = occupied.has(`${row},${column}`);
+          return (
+            <g key={index}>
+              <rect x={x} y={y} width={tileSize} height={tileSize} fill="#f8fafc" stroke="#94a3b8" strokeWidth="2" />
+              {kind === 'top_view' && isOccupied && (
+                <rect x={x + 2} y={y + 2} width={tileSize - 4} height={tileSize - 4} rx="3" fill="#6366f1" stroke="#312e81" strokeWidth="2" />
+              )}
+              {kind === 'grid_marker' && index === selected && (
+                <circle cx={x + tileSize / 2} cy={y + tileSize / 2} r={tileSize * 0.22} fill="#f59e0b" stroke="#92400e" strokeWidth="2" />
+              )}
+            </g>
+          );
+        })}
+      </svg>
+    );
+  }
+
+  if (kind === 'cube_net') {
+    return (
+      <svg width={size} height={size * 1.15} viewBox="0 0 120 150" role="img" aria-label="Renkli küp açınımı" className="select-none">
+        {(faces || []).map((face) => (
+          <g key={face.id}>
+            <rect
+              x={15 + face.column * 30}
+              y={15 + face.row * 30}
+              width="28"
+              height="28"
+              rx="3"
+              fill={resolveColor(face.color)}
+              stroke="#1e293b"
+              strokeWidth="2"
+            />
+            <text
+              x={29 + face.column * 30}
+              y={35 + face.row * 30}
+              textAnchor="middle"
+              fontSize="16"
+              fontWeight="bold"
+              fill="white"
+            >
+              {face.symbol}
+            </text>
+          </g>
+        ))}
+      </svg>
+    );
+  }
+
+  if (kind === 'cube_faces') {
+    const paintFace = (face, points, centerX, centerY) => (
+      <g key={`${face?.id}-${centerX}-${centerY}`}>
+        <polygon points={points} fill={resolveColor(face?.color)} stroke="#1e293b" strokeWidth="2.5" strokeLinejoin="round" />
+        <text x={centerX} y={centerY} textAnchor="middle" dominantBaseline="middle" fontSize="17" fontWeight="bold" fill="white">
+          {face?.symbol}
+        </text>
+      </g>
+    );
+    return (
+      <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="Üç yüzü görünen küp" className="select-none">
+        {paintFace(top, '50,8 90,28 50,48 10,28', 50, 29)}
+        {paintFace(front, '10,28 50,48 50,92 10,72', 30, 61)}
+        {paintFace(right, '90,28 50,48 50,92 90,72', 70, 61)}
+      </svg>
+    );
+  }
 
   if (kind === 'cube_stack') {
     const positions = stacks

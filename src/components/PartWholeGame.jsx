@@ -1,19 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, Lock, Play, Star, Volume2, XCircle } from 'lucide-react';
 import { generatePartWholeTour } from '../engines/partWholeEngine';
-import { ShapeSvg } from './ShapeSvg';
-import { PartWholeRuleExample } from './PartWholeRuleExample';
+import { PartWholeAnswerVisual, PartWholeQuestionVisual } from './PartWholeQuestionVisual';
 import { storageService } from '../services/storageService';
 import { soundService } from '../services/soundService';
 import { voiceService } from '../services/voiceService';
 import { FlagQuestionButton } from './FlagQuestionButton';
 
 const LEVEL_INFO = [
-  { level: 1, title: 'Temel Parça Birleşimi', desc: 'İki parçayı birleştir.' },
-  { level: 2, title: 'Renk ve Bölge Birleşimi', desc: 'Dilimleri karşılaştır.' },
-  { level: 3, title: 'Satır Kuralları', desc: 'Satırdaki parçaları tamamla.' },
-  { level: 4, title: 'Çoklu Birleşim', desc: 'Birden fazla kuralı izle.' },
-  { level: 5, title: 'Parça-Bütün Ustalığı', desc: 'Eksik bütünü en hızlı bul.' },
+  { level: 1, title: 'Temel Parça Birleşimi', desc: 'Dilimleri birleştir ve eksik taşı bul.' },
+  { level: 2, title: 'Desen ve Parça Tamamlama', desc: 'Eksik deseni ve birleştirilen bütünü incele.' },
+  { level: 3, title: 'Satır Kuralları', desc: 'Satırlardaki şekil ve renk ilişkilerini tamamla.' },
+  { level: 4, title: 'Çoklu Birleşim', desc: 'Dilim, desen ve polimino parçalarını çöz.' },
+  { level: 5, title: 'Parça-Bütün Ustalığı', desc: 'Farklı parça-bütün kurallarını uygula.' },
 ];
 
 export function PartWholeGame({ profile, onBack, onProfileUpdated }) {
@@ -173,8 +172,6 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated }) {
   }
 
   if (!current) return null;
-  const grid = current.visualData.grid;
-  const size = current.visualData.gridSize;
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 flex flex-col items-center">
@@ -199,24 +196,7 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated }) {
 
         <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-4">
           <p className="font-extrabold text-slate-900 text-center">{current.promptText}</p>
-          <PartWholeRuleExample example={current.visualData.ruleExample} />
-          <div
-            className="grid gap-2 max-w-sm mx-auto"
-            style={{ gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))` }}
-          >
-            {grid.flat().map((cell, cellIndex) => (
-              <div
-                key={cellIndex}
-                className="aspect-square rounded-xl border-2 border-slate-200 bg-slate-50 flex items-center justify-center"
-              >
-                {cell ? (
-                  <ShapeSvg {...cell} size={size === 2 ? 92 : 74} />
-                ) : (
-                  <span className="text-3xl font-black text-emerald-500">?</span>
-                )}
-              </div>
-            ))}
-          </div>
+          <PartWholeQuestionVisual visualData={current.visualData} size={320} />
         </div>
 
         <div className={`grid gap-3 ${current.options.length === 5 ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-4'}`}>
@@ -234,7 +214,7 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated }) {
               }`}
             >
               <span className="absolute top-2 left-2 text-xs font-black text-slate-400">{option.id}</span>
-              <ShapeSvg kind="quad" slices={option.slices} color={option.color} size={72} />
+              <PartWholeAnswerVisual option={option} size={72} />
             </button>
           ))}
         </div>

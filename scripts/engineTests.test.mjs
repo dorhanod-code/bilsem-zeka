@@ -185,24 +185,36 @@ test('part-whole tours contain unique valid visual answers', async () => {
       const tour = generatePartWholeTour(grade, level, 10);
       assert.equal(tour.length, 10);
       assert.equal(tour.every((q) => q.options.length === (grade <= 2 ? 4 : 5)), true);
+      assert.deepEqual(new Set(tour.map((q) => q.questionData.mode)), new Set(['slices', 'missing_piece', 'polyomino']));
       tour.forEach((q) => {
         assert.equal(q.options.some((option) => option.id === q.correctOptionId), true);
-        assert.equal(q.visualData.gridSize, grade <= 2 ? 2 : 3);
-        assert.equal(q.visualData.grid.flat().filter((cell) => cell === null).length, 1);
-        const [first, second] = q.visualData.gridSize === 2
-          ? [q.visualData.grid[0][1].slices, q.visualData.grid[1][0].slices]
-          : [q.visualData.grid[2][0].slices, q.visualData.grid[2][1].slices];
-        const expected = q.questionData.operation === 'xor'
-          ? [...first.filter((slice) => !second.includes(slice)), ...second.filter((slice) => !first.includes(slice))]
-            .sort((a, b) => a - b)
-          : [...new Set([...first, ...second])].sort((a, b) => a - b);
         const correct = q.options.find((option) => option.id === q.correctOptionId);
-        assert.deepEqual(correct.slices, expected);
-        if (grade === 1) assert.equal(q.questionData.operation, 'union');
-        if (grade === 2 && q.questionData.operation === 'xor') {
-          assert.deepEqual(q.visualData.ruleExample.first, [0, 1]);
-          assert.deepEqual(q.visualData.ruleExample.second, [1, 2]);
-          assert.deepEqual(q.visualData.ruleExample.result, [0, 2]);
+        if (q.questionData.mode === 'slices') {
+          assert.equal(q.visualData.gridSize, grade <= 2 ? 2 : 3);
+          assert.equal(q.visualData.grid.flat().filter((cell) => cell === null).length, 1);
+          const [first, second] = q.visualData.gridSize === 2
+            ? [q.visualData.grid[0][1].slices, q.visualData.grid[1][0].slices]
+            : [q.visualData.grid[2][0].slices, q.visualData.grid[2][1].slices];
+          const expected = q.questionData.operation === 'xor'
+            ? [...first.filter((slice) => !second.includes(slice)), ...second.filter((slice) => !first.includes(slice))]
+              .sort((a, b) => a - b)
+            : [...new Set([...first, ...second])].sort((a, b) => a - b);
+          assert.deepEqual(correct.slices, expected);
+          if (grade === 1) assert.equal(q.questionData.operation, 'union');
+          if (grade === 2 && q.questionData.operation === 'xor') {
+            assert.deepEqual(q.visualData.ruleExample.first, [0, 1]);
+            assert.deepEqual(q.visualData.ruleExample.second, [1, 2]);
+            assert.deepEqual(q.visualData.ruleExample.result, [0, 2]);
+          }
+        } else if (q.questionData.mode === 'missing_piece') {
+          assert.equal(q.visualData.grid.flat().filter((cell) => cell === null).length, 1);
+          assert.deepEqual(correct.visualData, q.questionData.answer);
+        } else {
+          assert.equal(q.visualData.pieces.length >= 2 && q.visualData.pieces.length <= 3, true);
+          assert.deepEqual(
+            correct.visualData.cells.map(({ row, column }) => [row, column]),
+            q.questionData.answerCells
+          );
         }
       });
     }
@@ -215,7 +227,7 @@ test('part-whole generation bounds retries when random generation repeats', asyn
   Math.random = () => 0;
   try {
     assert.throws(
-      () => generatePartWholeTour(2, 1, 11),
+      () => generatePartWholeTour(2, 1, 31),
       /benzersiz soru üretilemedi/
     );
   } finally {
@@ -239,7 +251,7 @@ test('logic questions have one unique correct option at every grade and difficul
       categories.forEach((category, index) => {
         const question = makeLogicQuestion(category, grade, index + difficulty, difficulty);
         assert.equal(question.options.length, grade <= 2 ? 4 : 5);
-        assert.equal(new Set(question.options.map((option) => option.value)).size, question.options.length);
+        assert.equal(new Set(question.options.map((option) => JSON.stringify(option.visualData || option.value))).size, question.options.length);
         assert.equal(question.options.filter((option) => option.id === question.correctOptionId).length, 1);
         assert.equal(question.promptText.length > 0, true);
         assert.equal(question.explanation.length > 0, true);
@@ -249,34 +261,84 @@ test('logic questions have one unique correct option at every grade and difficul
   }
 });
 
-test('logic tours vary word content by grade and difficulty and avoid repeated reflections', async () => {
+test('logic tours use visual analogies and both composite shadow modes', async () => {
   const { generateLogicTour, makeLogicQuestion } = await import(logicUrl);
-  assert.notEqual(
-    makeLogicQuestion('analogy', 1, 0, 1).promptText,
-    makeLogicQuestion('analogy', 4, 0, 5).promptText
-  );
+  assert.notEqual(makeLogicQuestion('analogy', 1, 0, 1).questionData.transformation,
+    makeLogicQuestion('analogy', 4, 0, 5).questionData.transformation);
   assert.notEqual(
     makeLogicQuestion('verbal_antonym', 1, 0, 1).promptText,
     makeLogicQuestion('verbal_antonym', 4, 0, 5).promptText
   );
 
-  const reflections = generateLogicTour('shadow_reflection', 1, 10, 1, () => 0.37);
-  assert.equal(new Set(reflections.map((question) => question.promptText)).size, 10);
+  const shadowQuestions = generateLogicTour('shadow_reflection', 1, 10, 1, () => 0.37);
+  assert.deepEqual(new Set(shadowQuestions.map((question) => question.questionData.mode)), new Set(['shadow', 'reflection']));
+  shadowQuestions.forEach((question) => {
+    const correct = question.options.find((option) => option.id === question.correctOptionId);
+    assert.deepEqual(
+      correct.visualData.cells.map(({ row, column }) => [row, column]),
+      question.questionData.answerCells.map(({ row, column }) => [row, column])
+    );
+    assert.equal(new Set(question.options.map((option) => JSON.stringify(option.visualData.cells))).size, question.options.length);
+  });
 });
 
-test('logic memory prompts do not reveal the sequence before the recall phase', async () => {
+test('visual analogy supports the requested transformations and combined rules', async () => {
+  const { makeLogicQuestion } = await import(logicUrl);
+  const cases = [
+    [1, 0, 'fill_flip'],
+    [2, 0, 'rotate_90'],
+    [3, 0, 'count_up'],
+    [4, 0, 'color_next'],
+    [4, 1, 'inner_outer_swap'],
+    [5, 0, 'fill_flip_and_rotate_90'],
+    [5, 1, 'count_up_and_color_next'],
+  ];
+  cases.forEach(([level, index, expectedRule]) => {
+    const question = makeLogicQuestion('analogy', 3, index, level);
+    const correct = question.options.find((option) => option.id === question.correctOptionId);
+    assert.equal(question.questionData.transformation, expectedRule);
+    assert.deepEqual(correct.visualData, question.questionData.answer);
+  });
+});
+
+test('number sequences include descending, varying-step, alternating, multiplication, and figurate rules', async () => {
+  const { makeLogicQuestion } = await import(logicUrl);
+  const gradeTwoModes = new Set();
+  const advancedModes = new Set();
+  for (let index = 0; index < 7; index += 1) {
+    const basic = makeLogicQuestion('number_sequence', 2, index, 3);
+    const advanced = makeLogicQuestion('number_sequence', 4, index, 3);
+    gradeTwoModes.add(basic.questionData.mode);
+    advancedModes.add(advanced.questionData.mode);
+    assert.equal(
+      advanced.options.find((option) => option.id === advanced.correctOptionId).value,
+      advanced.questionData.answer
+    );
+  }
+  assert.deepEqual(gradeTwoModes, new Set(['increasing', 'decreasing', 'increasing_steps', 'alternating']));
+  assert.deepEqual(advancedModes, new Set([
+    'increasing', 'decreasing', 'increasing_steps', 'alternating',
+    'multiplication', 'square_numbers', 'triangular_numbers',
+  ]));
+});
+
+test('visual memory modes have one matching answer and hide recall data from prompts', async () => {
   const { makeLogicQuestion } = await import(logicUrl);
   for (const grade of [1, 2, 3, 4]) {
     for (let difficulty = 1; difficulty <= 5; difficulty += 1) {
-      const question = makeLogicQuestion('memory', grade, 4, difficulty);
-      const sequence = question.questionData.sequence;
-      assert.equal(sequence.length, (grade <= 2 ? 3 : 4) + (difficulty >= 4 ? 1 : 0));
-      assert.equal(question.promptText.includes(sequence.join(' → ')), false);
-      assert.equal(question.options.filter((option) => sequence.includes(option.value)).length, 1);
-      assert.equal(
-        question.options.find((option) => option.id === question.correctOptionId).value,
-        sequence[4 % sequence.length]
-      );
+      for (let index = 0; index < 3; index += 1) {
+        const question = makeLogicQuestion('memory', grade, index, difficulty);
+        const correct = question.options.find((option) => option.id === question.correctOptionId);
+        assert.equal(question.questionData.previewDurationSec >= 4, true);
+        assert.equal(new Set(question.options.map((option) => JSON.stringify(option.visualData))).size, question.options.length);
+        if (question.questionData.mode === 'shape_position') {
+          assert.deepEqual(correct.visualData.grid, question.visualData.grid);
+        } else if (question.questionData.mode === 'color_order') {
+          assert.deepEqual(correct.visualData.sequence, question.visualData.sequence);
+        } else {
+          assert.equal(correct.visualData.cell, question.questionData.changedIndex);
+        }
+      }
     }
   }
 });
@@ -334,6 +396,18 @@ test('spatial logic includes valid cube-count, side-view, and paper-fold questio
     assert.equal(new Set(fold.options.map((option) => option.value)).size, optionCount);
     assert.equal(fold.options.length, optionCount);
     fold.options.forEach((option) => assert.equal(option.visualData.holes.length, 4));
+
+    const topView = makeLogicQuestion('spatial', grade, 4, 3, random);
+    assert.equal(topView.questionData.mode, 'cube_top_view');
+    assert.deepEqual(
+      topView.options.find((option) => option.id === topView.correctOptionId).visualData.cells,
+      topView.questionData.occupiedCells
+    );
+
+    const cubeNet = makeLogicQuestion('spatial', grade, 5, 3, random);
+    assert.equal(cubeNet.questionData.mode, 'cube_net');
+    assert.equal(cubeNet.options.find((option) => option.id === cubeNet.correctOptionId).visualData.right.id, 'D');
+    assert.equal(cubeNet.options.length, optionCount);
   }
 
   const projectionVariants = new Set();
@@ -473,39 +547,29 @@ test('tablet simulations cover all areas, progress in difficulty, and use grade-
           const optionCount = grade <= 2 ? 4 : 5;
           assert.equal(question.questionData.previewDurationSec, VISUAL_MEMORY_SECONDS_BY_GRADE[grade]);
           assert.equal(question.options.length, optionCount);
-          assert.equal(new Set(question.options.map((option) => JSON.stringify(option.visualData.grid))).size, optionCount);
+          assert.equal(new Set(question.options.map((option) => JSON.stringify(option.visualData))).size, optionCount);
           assert.equal(question.options.filter((option) => option.id === question.correctOptionId).length, 1);
         }
         if (question.category === 'part_whole') {
-          assert.equal(question.visualData.layout, 'part_whole');
-          assert.equal(question.visualData.grid.flat().filter((cell) => cell === null).length, 1);
-          assert.equal(
-            question.options.find((option) => option.id === question.correctOptionId).kind,
-            'quad'
-          );
+          assert.ok(['slices', 'missing_piece', 'polyomino'].includes(question.questionData.mode));
+          assert.equal(question.options.some((option) => option.id === question.correctOptionId), true);
+          if (question.questionData.mode === 'slices') assert.equal(question.visualData.layout, 'part_whole');
         }
         if (question.category === 'spatial') {
-          assert.ok(['cube_stack_count', 'cube_right_view', 'paper_folding'].includes(question.questionData.mode));
-          assert.ok(question.visualData?.kind);
+          assert.ok(['opposite_faces', 'cube_stack_count', 'cube_right_view', 'paper_folding', 'cube_top_view', 'cube_net'].includes(question.questionData.mode));
+          if (question.questionData.mode !== 'opposite_faces') assert.ok(question.visualData?.kind);
         }
         if (question.category === 'shadow_reflection') {
-          assert.equal(question.visualData.kind, 'reflection');
-          assert.ok(question.visualData.source);
-          assert.ok(['dikey', 'yatay'].includes(question.visualData.axis));
+          assert.equal(question.visualData.kind, 'polyomino');
+          assert.ok(['shadow', 'reflection'].includes(question.questionData.mode));
         }
-        if (question.category === 'analogy' && grade === 1) {
+        if (question.category === 'analogy') {
           assert.equal(question.questionData.mode, 'visual_analogy');
           const [source, result, secondSource, missing] = question.visualData.sequence;
-          assert.equal(source.scale, 'sm');
-          assert.equal(result.scale, question.simulationLevel <= 2 ? 'md' : 'lg');
-          assert.equal(source.shape, result.shape);
-          assert.equal(source.color, result.color);
-          assert.equal(secondSource.scale, 'sm');
+          assert.ok(source.shape && result.shape && secondSource.shape);
           assert.equal(missing, null);
-          const correct = question.options.find((option) => option.id === question.correctOptionId);
-          assert.equal(correct.visualData.shape, secondSource.shape);
-          assert.equal(correct.visualData.color, secondSource.color);
-          assert.equal(correct.visualData.scale, result.scale);
+          assert.deepEqual(question.options.find((option) => option.id === question.correctOptionId).visualData,
+            question.questionData.answer);
         }
       });
     }

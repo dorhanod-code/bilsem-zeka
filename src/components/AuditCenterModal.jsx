@@ -28,7 +28,8 @@ import { verifyParentPin } from '../services/parentPinService';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { CipherQuestionBoard } from './CipherQuestionBoard';
-import { PartWholeRuleExample } from './PartWholeRuleExample';
+import { PartWholeAnswerVisual, PartWholeQuestionVisual } from './PartWholeQuestionVisual';
+import { VisualAnswer, VisualQuestionBoard } from './VisualQuestionBoard';
 
 const MODULE_META = [
   { id: 'matrix', label: 'Matris ve Örüntü', emoji: '🧩' },
@@ -288,20 +289,9 @@ function SymmetryPreview({ puzzle, showAnswer }) {
 }
 
 function PartWholePreview({ question, showAnswer }) {
-  const { gridSize, grid } = question.visualData;
   return (
     <div className="space-y-3">
-      <PartWholeRuleExample example={question.visualData.ruleExample} />
-      <div
-        className="grid gap-2 max-w-xs mx-auto"
-        style={{ gridTemplateColumns: `repeat(${gridSize}, minmax(0, 1fr))` }}
-      >
-        {grid.flat().map((cell, index) => (
-          <div key={index} className="aspect-square rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center">
-            {cell ? <ShapeSvg {...cell} size={gridSize === 2 ? 72 : 54} /> : <span className="text-2xl font-black text-indigo-500">?</span>}
-          </div>
-        ))}
-      </div>
+      <PartWholeQuestionVisual visualData={question.visualData} size={240} />
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {question.options.map((option) => (
           <div
@@ -312,7 +302,7 @@ function PartWholePreview({ question, showAnswer }) {
                 : 'bg-white border-slate-200'
             }`}
           >
-            <ShapeSvg kind="quad" slices={option.slices} color={option.color} size={54} />
+            <PartWholeAnswerVisual option={option} size={54} />
           </div>
         ))}
       </div>
@@ -323,14 +313,9 @@ function PartWholePreview({ question, showAnswer }) {
 function LogicPreview({ question, showAnswer }) {
   return (
     <div className="space-y-2">
-      {question.category === 'memory' && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-center font-bold text-rose-900">
-          Gösterilecek dizi: {question.questionData.sequence.join(' → ')}
-        </div>
-      )}
-      {question.visualData?.kind && (
+      {question.visualData && (
         <div className="rounded-xl border border-slate-200 bg-white p-2 flex justify-center">
-          <ShapeSvg {...question.visualData} size={150} />
+          <VisualQuestionBoard visualData={question.visualData} size={150} blankMark={false} />
         </div>
       )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -345,7 +330,7 @@ function LogicPreview({ question, showAnswer }) {
           >
             <span className="mr-2 text-xs text-slate-400">{option.id}</span>
             {option.visualData
-              ? <ShapeSvg {...option.visualData} size={80} />
+              ? <VisualAnswer option={option} size={80} />
               : option.value}
           </div>
         ))}

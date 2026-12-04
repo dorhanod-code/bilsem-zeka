@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, Volume2 } from 'lucide-react';
-import { GRADE_RULES } from '../config/gradeRules';
 import { generateLogicTour } from '../engines/logicEngine';
-import { ShapeSvg } from './ShapeSvg';
+import { VisualAnswer, VisualQuestionBoard } from './VisualQuestionBoard';
 import { FlagQuestionButton } from './FlagQuestionButton';
 import { storageService } from '../services/storageService';
 import { soundService } from '../services/soundService';
@@ -59,7 +58,7 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
   useEffect(() => {
     if (category !== 'memory' || !current) return undefined;
 
-    const durationMs = (GRADE_RULES[profile.grade]?.memory?.showDurationSec || 4) * 1000;
+    const durationMs = (current.questionData?.previewDurationSec || 5) * 1000;
     const timer = window.setTimeout(() => setHiddenMemoryIndex(index), durationMs);
     return () => window.clearTimeout(timer);
   }, [category, current, index, profile.grade]);
@@ -216,14 +215,14 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
           {category === 'memory' && (
             <div className="mb-3 rounded-xl bg-rose-50 border border-rose-200 p-3 font-bold text-rose-900">
               {showMemorySequence
-                ? current.questionData.sequence.join(' → ')
-                : 'Dizi gizlendi. Hatırladığın öğeyi seç.'}
+                ? 'Deseni dikkatlice incele.'
+                : 'Desen gizlendi. Değişen yeri veya sırayı hatırla.'}
             </div>
           )}
           <p className="text-xl font-extrabold text-slate-900">{current.promptText}</p>
-          {current.visualData?.kind && (
+          {current.visualData && (category !== 'memory' || showMemorySequence) && (
             <div className="mt-4 flex justify-center">
-              <ShapeSvg {...current.visualData} size={220} />
+              <VisualQuestionBoard visualData={current.visualData} size={220} />
             </div>
           )}
         </div>
@@ -243,9 +242,7 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
               }`}
             >
               <span className="mr-2 text-xs text-slate-400">{option.id}</span>
-              {option.visualData
-                ? <ShapeSvg {...option.visualData} size={96} />
-                : option.value}
+              <VisualAnswer option={option} size={96} />
             </button>
           ))}
         </div>

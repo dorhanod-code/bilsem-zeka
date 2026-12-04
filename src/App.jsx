@@ -36,7 +36,8 @@ import { makeLogicQuestion } from './engines/logicEngine';
 import { ShapeSvg } from './components/ShapeSvg';
 import { CipherSymbolStrip, CipherText, cipherTextForSpeech } from './components/CipherSymbol';
 import { CipherQuestionBoard } from './components/CipherQuestionBoard';
-import { PartWholeRuleExample } from './components/PartWholeRuleExample';
+import { PartWholeQuestionVisual } from './components/PartWholeQuestionVisual';
+import { VisualAnswer, VisualQuestionBoard } from './components/VisualQuestionBoard';
 import { ParentModal } from './components/ParentModal';
 import { HomeHub } from './components/HomeHub';
 import { RewardWalletModal } from './components/RewardWalletModal';
@@ -1470,14 +1471,12 @@ if (screen === 'game_symmetry') {
 
           {question.category === 'memory' && !memoryHidden ? (
             <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-rose-200 text-center">
-              <p className="mb-4 text-sm font-bold text-rose-800">Diziyi 5 saniye incele ve aklında tut.</p>
-              <div className="flex flex-wrap justify-center gap-2">
-                {(question.questionData.sequence || []).map((item, index) => (
-                  <span key={`${item}-${index}`} className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 font-bold text-rose-900">
-                    {item}
-                  </span>
-                ))}
-              </div>
+              <p className="mb-4 text-sm font-bold text-rose-800">Görseli dikkatle incele ve aklında tut.</p>
+              <VisualQuestionBoard visualData={question.visualData} size={260} />
+            </div>
+          ) : question.category === 'memory' ? (
+            <div className="bg-white p-5 rounded-3xl shadow-sm border border-rose-200 min-h-28 flex items-center justify-center">
+              <p className="font-bold text-rose-800">Görsel gizlendi. Hatırladığın doğru seçeneği bul.</p>
             </div>
           ) : question.category === 'cipher' ? (
             <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200">
@@ -1485,17 +1484,7 @@ if (screen === 'game_symmetry') {
             </div>
           ) : question.category === 'part_whole' ? (
             <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200">
-              <PartWholeRuleExample example={question.visualData.ruleExample} />
-              <div
-                className="grid gap-2 max-w-sm mx-auto"
-                style={{ gridTemplateColumns: `repeat(${question.visualData.gridSize}, minmax(0, 1fr))` }}
-              >
-                {question.visualData.grid.flat().map((cell, cellIndex) => (
-                  <div key={cellIndex} className="aspect-square rounded-xl border-2 border-slate-200 bg-slate-50 flex items-center justify-center">
-                    {cell ? <ShapeSvg {...cell} size={question.visualData.gridSize === 2 ? 92 : 74} /> : <span className="text-3xl font-black text-lime-600">?</span>}
-                  </div>
-                ))}
-              </div>
+              <PartWholeQuestionVisual visualData={question.visualData} size={320} />
             </div>
           ) : question.visualData?.kind ? (
             <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200 flex justify-center">
@@ -1533,7 +1522,7 @@ if (screen === 'game_symmetry') {
                     {opt.id}
                   </span>
                   {opt.visualData ? (
-                    <ShapeSvg {...opt.visualData} size={64} />
+                    <VisualAnswer option={opt} size={72} />
                   ) : opt.type === 'symbols' ? (
                     <CipherSymbolStrip symbols={opt.values || []} size="sm" />
                   ) : opt.kind === 'quad' ? (
@@ -1833,18 +1822,8 @@ if (screen === 'game_symmetry') {
             </div>
           ) : q.category === 'memory' && !memoryHidden ? (
             <div className="bg-white border border-rose-200 rounded-3xl p-5 text-center">
-              <p className="mb-3 text-sm font-bold text-rose-800">Diziyi 5 saniye incele ve aklında tut.</p>
-              {q.visualData?.layout ? (
-                <QuestionBoard visualData={q.visualData} accent="rose" blankMark={false} />
-              ) : (
-                <div className="flex flex-wrap justify-center gap-2">
-                  {(q.questionData?.sequence || []).map((item, index) => (
-                    <span key={`${item}-${index}`} className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 font-bold text-rose-900">
-                      {item}
-                    </span>
-                  ))}
-                </div>
-              )}
+              <p className="mb-3 text-sm font-bold text-rose-800">Görseli dikkatle incele ve aklında tut.</p>
+              <VisualQuestionBoard visualData={q.visualData} size={260} blankMark={false} />
             </div>
           ) : q.category === 'memory' ? (
             <div className="bg-white border border-rose-200 rounded-3xl p-5 min-h-24 flex items-center justify-center">
@@ -1856,8 +1835,7 @@ if (screen === 'game_symmetry') {
             </div>
           ) : q.category === 'part_whole' ? (
             <div className="bg-white border border-slate-200 rounded-3xl p-4 space-y-3">
-              <PartWholeRuleExample example={q.visualData.ruleExample} />
-              <QuestionBoard visualData={q.visualData} accent="rose" blankMark />
+              <PartWholeQuestionVisual visualData={q.visualData} size={300} />
             </div>
           ) : q.visualData?.kind ? (
             <div className="bg-white border border-slate-200 rounded-3xl p-4 flex justify-center">
@@ -1899,17 +1877,8 @@ if (screen === 'game_symmetry') {
                     <span className="absolute top-2 left-2.5 text-xs font-extrabold text-slate-400">
                       {opt.id}
                     </span>
-                    {opt.visualData?.kind ? (
-                      <ShapeSvg {...opt.visualData} size={100} />
-                    ) : opt.visualData?.layout ? (
-                      <QuestionBoard
-                        visualData={opt.visualData}
-                        accent="rose"
-                        compact
-                        blankMark={q.category !== 'memory'}
-                      />
-                    ) : opt.visualData ? (
-                      <ShapeSvg {...opt.visualData} size={64} />
+                    {opt.visualData ? (
+                      <VisualAnswer option={opt} size={100} compact />
                     ) : opt.type === 'symbols' ? (
                       <CipherSymbolStrip symbols={opt.values || []} size="sm" />
                     ) : opt.kind === 'quad' ? (
@@ -2052,24 +2021,7 @@ if (screen === 'game_symmetry') {
           ) : currentQ.category === 'part_whole' ? (
             <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200 space-y-5">
               <p className="text-center font-extrabold text-slate-800">{currentQ.promptText}</p>
-              <PartWholeRuleExample example={currentQ.visualData.ruleExample} />
-              <div
-                className="grid gap-2 max-w-sm mx-auto"
-                style={{ gridTemplateColumns: `repeat(${currentQ.visualData.gridSize}, minmax(0, 1fr))` }}
-              >
-                {currentQ.visualData.grid.flat().map((cell, cellIndex) => (
-                  <div
-                    key={cellIndex}
-                    className="aspect-square rounded-xl border-2 border-slate-200 bg-slate-50 flex items-center justify-center"
-                  >
-                    {cell ? (
-                      <ShapeSvg {...cell} size={currentQ.visualData.gridSize === 2 ? 92 : 74} />
-                    ) : (
-                      <span className="text-3xl font-black text-emerald-500">?</span>
-                    )}
-                  </div>
-                ))}
-              </div>
+              <PartWholeQuestionVisual visualData={currentQ.visualData} size={320} />
             </div>
           ) : (
             <QuestionBoard visualData={currentQ.visualData} accent="indigo" />
@@ -2090,7 +2042,7 @@ if (screen === 'game_symmetry') {
                   {opt.id}
                 </span>
                 {opt.visualData ? (
-                  <ShapeSvg {...opt.visualData} size={64} />
+                  <VisualAnswer option={opt} size={72} />
                 ) : opt.type === 'symbols' ? (
                   <CipherSymbolStrip symbols={opt.values || []} size="sm" />
                 ) : opt.kind === 'quad' ? (
