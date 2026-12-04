@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "denetle": "node scripts/auditEngines.mjs",
     "lint": "oxlint",
     "preview": "vite preview"
   },

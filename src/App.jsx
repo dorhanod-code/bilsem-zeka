@@ -34,6 +34,8 @@ import { RewardWalletModal } from './components/RewardWalletModal';
 import { ChestRevealModal } from './components/ChestRevealModal';
 import { SymmetryGame } from './components/SymmetryGame';
 import { CipherGame } from './components/CipherGame';
+import { AuditCenterModal } from './components/AuditCenterModal';
+import { FlagQuestionButton } from './components/FlagQuestionButton';
 
 const AVATARS = ['🦊', '🦉', '🦁', '🐼', '🚀', '🦄'];
 const TOUR_LENGTH = 10;
@@ -139,6 +141,7 @@ export default function App() {
   const [showBadges, setShowBadges] = useState(false);
   const [showWallet, setShowWallet] = useState(false);
   const [showParent, setShowParent] = useState(false);
+  const [showAudit, setShowAudit] = useState(false);
   const [finalChestReward, setFinalChestReward] = useState(null);
 
   // Yeni profil formu
@@ -769,6 +772,7 @@ export default function App() {
           onOpenBadges={() => setShowBadges(true)}
           onOpenWallet={() => setShowWallet(true)}
           onOpenParent={() => setShowParent(true)}
+          onOpenAudit={() => setShowAudit(true)}
           onSwitchProfile={() => setScreen('profiles')}
           onOpenMatrixLevels={openMatrixLevels}
           onOpenTestModule={(modId) => {
@@ -829,7 +833,13 @@ export default function App() {
             </div>
           </div>
         )}
-
+{showAudit && (
+       <AuditCenterModal
+         profile={activeProfile}
+         onClose={() => setShowAudit(false)}
+         onProfileUpdated={refreshProfiles}
+       />
+     )}
         {showParent && (
           <ParentModal
             profile={activeProfile}
@@ -1001,6 +1011,14 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
             </div>
 
             <div className="flex items-center gap-2">
+               <FlagQuestionButton
+                profile={activeProfile}
+                category="matrix"
+                grade={activeProfile.grade}
+                level={tourLevel}
+                question={question}
+                onSaved={refreshProfiles}
+              />
               <button
                 onClick={handleToggleVoice}
                 className="p-2 rounded-xl bg-slate-100 text-slate-600 cursor-pointer"

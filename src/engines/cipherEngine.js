@@ -78,18 +78,14 @@ function buildDigitOptions(correctDigits, poolDigits, optionsCount) {
     }
   };
 
-  // 1) Ters yön tuzağı
   tryAdd([...correctDigits].reverse());
 
-  // 2) Komşu iki rakamı yer değiştirme
   for (let i = 0; i < correctDigits.length - 1; i += 1) {
     tryAdd(swapIndices(correctDigits, i, i + 1));
   }
 
-  // 3) İlk ve son rakam yer değiştirme
   tryAdd(swapIndices(correctDigits, 0, correctDigits.length - 1));
 
-  // 4) Tek haneyi havuzdaki başka bir rakamla değiştirme
   const allExtras = shuffle([...new Set([...poolDigits, 1, 2, 3, 4, 5, 6, 7, 8, 9])]);
   for (let pos = 0; pos < correctDigits.length; pos += 1) {
     for (const d of allExtras) {
@@ -166,16 +162,14 @@ function buildSymbolOptions(correctSymbols, poolSymbols, optionsCount) {
 
 // SEVİYE 1: Şifre Sözlüğü (Sembol -> Sayı ve Sayı -> Sembol)
 function makeLevel1Question(grade, theme, roundIdx, optionsCount) {
-  const seqLen = grade >= 3 ? 4 : 3;
-  const legendSize = grade >= 3 ? 5 : 4;
+  const seqLen = grade === 4 ? 5 : grade === 3 ? 4 : 3;
+  const legendSize = grade === 4 ? 6 : grade >= 2 ? 5 : 4;
   const symbols = shuffle(theme.items).slice(0, legendSize);
   const digits = pickDigits(legendSize);
 
   const mapSymToNum = {};
-  const mapNumToSym = {};
   symbols.forEach((s, i) => {
     mapSymToNum[s] = digits[i];
-    mapNumToSym[digits[i]] = s;
   });
 
   const targetSymbols = shuffle(symbols).slice(0, seqLen);
@@ -219,8 +213,8 @@ function makeLevel1Question(grade, theme, roundIdx, optionsCount) {
 
 // SEVİYE 2: Örnek Satırlardan Kural Çıkar
 function makeLevel2Question(grade, theme, roundIdx, optionsCount) {
-  const seqLen = grade >= 3 ? 4 : 3;
-  const poolSize = grade >= 3 ? 5 : 4;
+  const seqLen = grade === 4 ? 5 : grade >= 2 ? 4 : 3;
+  const poolSize = grade === 4 ? 6 : grade >= 2 ? 5 : 4;
   const symbols = shuffle(theme.items).slice(0, poolSize);
   const digits = pickDigits(poolSize);
 
@@ -229,7 +223,6 @@ function makeLevel2Question(grade, theme, roundIdx, optionsCount) {
     mapSymToNum[s] = digits[i];
   });
 
-  // 3 ipucu satırı tüm havuz sembollerini kapsayacak biçimde kurulur
   const row1Syms = symbols.slice(0, seqLen);
   const row2Syms = [...symbols.slice(1, seqLen), symbols[poolSize - 1]];
   const row3Syms = [symbols[poolSize - 1], symbols[0], ...symbols.slice(2, seqLen)];
@@ -283,30 +276,36 @@ function makeLevel2Question(grade, theme, roundIdx, optionsCount) {
 
 // Matematiksel olarak %100 tek çözümlü karışık satır üretici (Seviye 3 ve 5)
 function buildUniqueShuffledMatrix(grade, theme, mirrorCols = false) {
-  const isUpper = grade >= 3;
-  const poolSize = isUpper ? 5 : 4;
+  const poolSize = grade === 4 ? 6 : grade === 3 ? 5 : 4;
   const symbols = shuffle(theme.items).slice(0, poolSize);
   const digits = pickDigits(poolSize);
-  const [A, B, C, D, E] = symbols;
+  const [A, B, C, D, E, F] = symbols;
   const mapSymToNum = {};
   symbols.forEach((s, i) => {
     mapSymToNum[s] = digits[i];
   });
 
-  // İlk sütunda sadece A tekrar eder (2 kez), 2. sütunda A yalnızca 4. satırdadır -> tüm harfler kesin bulunur!
-  let rows = isUpper
-    ? [
-        [A, B, C, E],
-        [A, C, D, B],
-        [B, D, C, E],
-        [D, A, B, C],
-      ]
-    : [
-        [A, B, C],
-        [A, C, D],
-        [B, D, C],
-        [D, A, B],
-      ];
+  let rows =
+    grade === 4
+      ? [
+          [A, B, C, E, F],
+          [A, C, D, B, F],
+          [B, D, C, E, A],
+          [D, A, B, C, E],
+        ]
+      : grade === 3
+      ? [
+          [A, B, C, E],
+          [A, C, D, B],
+          [B, D, C, E],
+          [D, A, B, C],
+        ]
+      : [
+          [A, B, C],
+          [A, C, D],
+          [B, D, C],
+          [D, A, B],
+        ];
 
   if (mirrorCols) {
     rows = rows.map((r) => [...r].reverse());
@@ -319,7 +318,6 @@ function buildUniqueShuffledMatrix(grade, theme, mirrorCols = false) {
     }))
   );
 
-  // Kod listesini satırlarla aynı hizada olmayacak biçimde karıştır
   let shuffledCodes = shuffle(rowObjects.map((r) => r.digits));
   if (shuffledCodes.every((c, i) => c.join('') === rowObjects[i].digits.join(''))) {
     shuffledCodes = [...shuffledCodes.slice(1), shuffledCodes[0]];
@@ -344,18 +342,25 @@ function makeLevel3Question(grade, theme, roundIdx, optionsCount) {
   const targetIdx = roundIdx % pack.rowObjects.length;
   const targetRow = pack.rowObjects[targetIdx];
 
-  // 4 satırın kodları doğrudan şıklarda yer alır; 5 şıklı sınıflarda 1 yakın çeldirici eklenir
+  const existingKeys = new Set(pack.rowObjects.map((r) => r.digits.join('-')));
   const rawWrongs = pack.rowObjects
     .filter((_, i) => i !== targetIdx)
     .map((r) => r.digits);
 
   if (optionsCount > 4) {
-    const extra = swapIndices(targetRow.digits, 0, targetRow.digits.length - 1);
-    const existingKeys = new Set(pack.rowObjects.map((r) => r.digits.join('-')));
-    if (!existingKeys.has(extra.join('-'))) {
+    const candidates = [
+      swapIndices(targetRow.digits, 0, targetRow.digits.length - 1),
+      swapIndices(targetRow.digits, 0, 1),
+      [...targetRow.digits].reverse(),
+    ];
+    const extra = candidates.find((c) => !existingKeys.has(c.join('-')));
+    if (extra) {
       rawWrongs.push(extra);
     } else {
-      rawWrongs.push([...targetRow.digits].reverse());
+      const fallback = [...targetRow.digits];
+      const otherDigit = [1, 2, 3, 4, 5, 6, 7, 8, 9].find((d) => d !== fallback[0]);
+      fallback[0] = otherDigit;
+      rawWrongs.push(fallback);
     }
   }
 
@@ -386,10 +391,10 @@ function makeLevel3Question(grade, theme, roundIdx, optionsCount) {
   };
 }
 
-// SEVİYE 4: Ters Kodlama ve Şifre Makinesi (+1 / +2 / -1)
+// SEVİYE 4: Ters Kodlama ve Şifre Makinesi (+1 / +2 / -1 / -2)
 function makeLevel4Question(grade, theme, roundIdx, optionsCount) {
-  const seqLen = grade >= 3 ? 4 : 3;
-  const poolSize = grade >= 3 ? 5 : 4;
+  const seqLen = grade === 4 ? 5 : grade >= 2 ? 4 : 3;
+  const poolSize = grade === 4 ? 6 : grade >= 2 ? 5 : 4;
   const symbols = shuffle(theme.items).slice(0, poolSize);
 
   // Alt tür A: Tersten yazılan şifre
@@ -406,7 +411,6 @@ function makeLevel4Question(grade, theme, roundIdx, optionsCount) {
 
     const clueRows = shuffle([row1, row2, row3]).map((syms) => ({
       symbols: syms,
-      // Kural: Kod sağdan sola (tersten) yazılır
       digits: syms.map((s) => mapSymToNum[s]).reverse(),
     }));
 
@@ -435,7 +439,7 @@ function makeLevel4Question(grade, theme, roundIdx, optionsCount) {
     };
   }
 
-  // Alt tür B: Şifre Makinesi (+1, +2 veya 3-4. sınıfta -1)
+  // Alt tür B: Şifre Makinesi (+1, +2 veya 3-4. sınıfta -1, -2)
   const allowedShifts = grade >= 3 ? [1, 2, -1, -2] : [1, 2];
   const shift = allowedShifts[roundIdx % allowedShifts.length];
   const minD = shift < 0 ? 1 - shift : 1;

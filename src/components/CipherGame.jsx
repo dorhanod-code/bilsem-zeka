@@ -16,6 +16,7 @@ import { CIPHER_LEVEL_INFO, generateCipherTour } from '../engines/cipherEngine';
 import { storageService } from '../services/storageService';
 import { soundService } from '../services/soundService';
 import { voiceService } from '../services/voiceService';
+import { FlagQuestionButton } from './FlagQuestionButton';
 
 const TOUR_COUNT = 10;
 
@@ -290,6 +291,14 @@ export function CipherGame({
             </div>
 
             <div className="flex items-center gap-2">
+              <FlagQuestionButton
+           profile={profile}
+           category="cipher"
+           grade={profile.grade}
+           level={level}
+           question={currentQ}
+           onSaved={onProfileUpdated}
+         />
               <button
                 onClick={onToggleVoice}
                 className="p-2 rounded-xl bg-slate-100 text-slate-600 cursor-pointer"

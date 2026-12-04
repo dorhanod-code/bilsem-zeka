@@ -47,6 +47,11 @@ function pick(arr) {
   return arr[randInt(arr.length)];
 }
 
+function pickOther(arr, excludeList) {
+  const filtered = arr.filter((item) => !excludeList.includes(item));
+  return filtered.length > 0 ? pick(filtered) : pick(arr);
+}
+
 function shuffle(arr) {
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i--) {
@@ -147,6 +152,17 @@ function buildOptions(answerRaw, optionsCount, hints = {}) {
     });
   }
 
+  // Kesin güvenlik ağı: dar havuzda eksik şık kalırsa genel havuzdan tamamla
+  if (distractors.length < optionsCount - 1) {
+    for (const s of shuffle(SHAPES)) {
+      for (const c of shuffle(COLORS)) {
+        tryAdd({ ...answer, shape: s, color: c });
+        if (distractors.length >= optionsCount - 1) break;
+      }
+      if (distractors.length >= optionsCount - 1) break;
+    }
+  }
+
   const all = shuffle([answer, ...distractors]);
   const letters = ['A', 'B', 'C', 'D', 'E'];
   const answerKey = cellKey(answer);
@@ -166,7 +182,8 @@ function finalizeGridQuestion({ grid, grade, difficulty, allowRandomBlank, expla
   let blankR = size - 1;
   let blankC = size - 1;
 
-  if (allowRandomBlank && size === 3) {
+  // 4. sınıfta Seviye 2'den itibaren tablonun farklı konumlarında boşluk çıkar
+  if (size === 3 && (allowRandomBlank || (grade === 4 && difficulty >= 2))) {
     const spots = [
       [2, 2],
       [2, 1],
@@ -249,7 +266,10 @@ function genLevel1(grade) {
         difficulty: 1,
         allowRandomBlank: false,
         explanation: 'Her satırda şekil aynı kalır, sağ sütuna geçince renk değişir.',
-        hints: { shapes: [s0, s1, pick(SHAPES)], colors: [c0, c1, pick(COLORS)] },
+        hints: {
+          shapes: [s0, s1, pickOther(SHAPES, [s0, s1])],
+          colors: [c0, c1, pickOther(COLORS, [c0, c1])],
+        },
       });
     }
     if (mode === 'fill') {
@@ -277,7 +297,10 @@ function genLevel1(grade) {
       grade,
       difficulty: 1,
       explanation: 'İki şekil birer atlayarak (birinci, ikinci, birinci, ikinci) sırayla tekrar ediyor.',
-      hints: { shapes: [s0, s1, pick(SHAPES)], colors: [c0, c1, pick(COLORS)] },
+      hints: {
+        shapes: [s0, s1, pickOther(SHAPES, [s0, s1])],
+        colors: [c0, c1, pickOther(COLORS, [c0, c1])],
+      },
     });
   }
 
@@ -295,7 +318,7 @@ function genLevel1(grade) {
       difficulty: 1,
       allowRandomBlank: false,
       explanation: 'Her satırda ve sütunda 3 farklı şeklin her biri tam 1 kez yer alır.',
-      hints: { shapes: shapes3, colors: [col, pick(COLORS)] },
+      hints: { shapes: shapes3, colors: [col, pickOther(COLORS, [col])] },
     });
   }
   if (mode === 'latin_color') {
@@ -310,7 +333,7 @@ function genLevel1(grade) {
       difficulty: 1,
       allowRandomBlank: false,
       explanation: 'Şekiller aynıdır; her satırda ve sütunda 3 farklı renk 1 kez kullanılır.',
-      hints: { shapes: [sh, pick(SHAPES)], colors: colors3 },
+      hints: { shapes: [sh, pickOther(SHAPES, [sh])], colors: colors3 },
     });
   }
 
@@ -389,7 +412,7 @@ function genLevel2(grade) {
       grade,
       difficulty: 2,
       explanation: 'Şekil her adımda saat yönünde 90° (çeyrek tur) dönüyor.',
-      hints: { shapes: [sh], colors: [col, pick(COLORS)], useRotation: true },
+      hints: { shapes: [sh], colors: [col, pickOther(COLORS, [col])], useRotation: true },
     });
   }
 
@@ -458,7 +481,7 @@ function genLevel2(grade) {
     grade,
     difficulty: 2,
     explanation: 'Şekil soldan sağa her kutuda saat yönünde 90° dönüyor.',
-    hints: { shapes: [sh], colors: [col, pick(COLORS)], useRotation: true },
+    hints: { shapes: [sh], colors: [col, pickOther(COLORS, [col])], useRotation: true },
   });
 }
 
@@ -602,7 +625,7 @@ function genLevel4(grade) {
         hints: {
           shapes: [o0, o1],
           colors: [oc],
-          innerShapes: [i0, i1, pick(INNER_SHAPES)],
+          innerShapes: [i0, i1, pickOther(INNER_SHAPES, [i0, i1])],
           innerColors: [ic],
           useInner: true,
         },
@@ -853,7 +876,7 @@ export function generateMatrixQuestion(grade = 1, difficulty = 1) {
   }
 }
 
-// 10 soruluk ustalık turu: %70 hedef seviye + %30 önceki seviyelerden sarmal tekrar
+// 10 soruluk ustalık turu: %70 hedef seviye + %30 önceki seviyelerden sarmal tekrar (tekrarsız)
 export function generateMatrixTour(grade = 1, targetLevel = 1, length = 10) {
   const lvl = Math.min(5, Math.max(1, Number(targetLevel) || 1));
   const reviewCount = lvl === 1 ? 0 : Math.round(length * 0.3);
@@ -866,14 +889,38 @@ export function generateMatrixTour(grade = 1, targetLevel = 1, length = 10) {
     levels.push(prevLvl);
   }
 
-  return shuffle(levels).map((qLvl) => generateMatrixQuestion(grade, qLvl));
+  const usedSignatures = new Set();
+  return shuffle(levels).map((qLvl) => {
+    let chosen = generateMatrixQuestion(grade, qLvl);
+    for (let attempt = 0; attempt < 25; attempt += 1) {
+      const sig = JSON.stringify(chosen.visualData);
+      if (!usedSignatures.has(sig)) {
+        usedSignatures.add(sig);
+        return chosen;
+      }
+      chosen = generateMatrixQuestion(grade, qLvl);
+    }
+    usedSignatures.add(JSON.stringify(chosen.visualData));
+    return chosen;
+  });
 }
 
-// BİLSEM Mini Deneme merdiveni: Isınma (1-2) -> Gövde (3) -> Ayırt Edici (4-5)
+// BİLSEM Mini Deneme merdiveni: Isınma (1-2) -> Gövde (3) -> Ayırt Edici (4-5) (tekrarsız)
 export function generateMiniExamQuestions(grade = 1, length = 10) {
   const ladder = [1, 2, 3, 3, 3, 3, 4, 4, 5, 5];
+  const usedSignatures = new Set();
   return Array.from({ length }, (_, idx) => {
     const qLvl = ladder[idx] || 5;
-    return generateMatrixQuestion(grade, qLvl);
+    let chosen = generateMatrixQuestion(grade, qLvl);
+    for (let attempt = 0; attempt < 25; attempt += 1) {
+      const sig = JSON.stringify(chosen.visualData);
+      if (!usedSignatures.has(sig)) {
+        usedSignatures.add(sig);
+        return chosen;
+      }
+      chosen = generateMatrixQuestion(grade, qLvl);
+    }
+    usedSignatures.add(JSON.stringify(chosen.visualData));
+    return chosen;
   });
 }

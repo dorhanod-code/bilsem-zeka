@@ -7,7 +7,7 @@ import {
   Lock,
   Flame,
   Award,
-  Shield,
+  ShieldCheck,
   Play,
   Target,
   Trophy,
@@ -15,6 +15,7 @@ import {
   BookOpen,
   Gamepad2,
   ClipboardList,
+  Flag,
   Map,
   Gift,
 } from 'lucide-react';
@@ -37,6 +38,7 @@ export function HomeHub({
   onOpenBadges,
   onOpenWallet,
   onOpenParent,
+  onOpenAudit,
   onSwitchProfile,
   onOpenMatrixLevels,
   onOpenTestModule,
@@ -56,6 +58,7 @@ export function HomeHub({
   const dailyPct = Math.min(100, Math.round((dailyCount / dailyGoal) * 100));
   const mistakesCount = activeProfile.mistakes?.length || 0;
   const activeCouponsCount = (activeProfile.earnedCoupons || []).filter((c) => !c.redeemed).length;
+  const flaggedCount = activeProfile.flaggedQuestions?.length || 0;
 
   const totalSolvedAll = Object.values(activeProfile.stats || {}).reduce(
     (sum, s) => sum + (s?.solved || 0),
@@ -138,10 +141,22 @@ export function HomeHub({
             </button>
 
             <button
+              onClick={onOpenAudit}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-sm cursor-pointer"
+            >
+              <Flag size={16} /> Denetim
+              {flaggedCount > 0 && (
+                <span className="px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-black">
+                  {flaggedCount}
+                </span>
+              )}
+            </button>
+
+            <button
               onClick={onOpenParent}
               className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm cursor-pointer"
             >
-              <Shield size={16} /> Veli Paneli
+              <ShieldCheck size={16} /> Veli Paneli
             </button>
 
             <button
@@ -303,7 +318,9 @@ export function HomeHub({
                   return (
                     <button
                       key={mod.id}
-                      onClick={() => (onOpenTestModule ? onOpenTestModule(mod.id) : onOpenMatrixLevels())}
+                      onClick={() =>
+                        onOpenTestModule ? onOpenTestModule(mod.id) : onOpenMatrixLevels()
+                      }
                       className={`bg-white p-5 rounded-3xl border-2 ${mod.border} hover:shadow-md transition text-left cursor-pointer group flex flex-col justify-between`}
                     >
                       <div>
@@ -359,6 +376,7 @@ export function HomeHub({
             </div>
           </div>
         )}
+
         {/* SEKME 3: EĞLENCELİ ATÖLYE */}
         {homeTab === 'workshop' && (
           <div className="space-y-4">
@@ -435,6 +453,7 @@ export function HomeHub({
             </div>
           </div>
         )}
+
         {/* SEKME 4: DENEMELER & UZMANLIK */}
         {homeTab === 'exams' && (
           <div className="space-y-6">

@@ -70,11 +70,11 @@ export const SYMMETRY_COLORS = {
 };
 
 const COLOR_ROTATIONS = [
-  ['sky', 'amber', 'rose'],
-  ['emerald', 'violet', 'amber'],
-  ['rose', 'sky', 'emerald'],
-  ['violet', 'amber', 'sky'],
-  ['amber', 'emerald', 'rose'],
+  ['sky', 'amber', 'rose', 'emerald'],
+  ['emerald', 'violet', 'amber', 'sky'],
+  ['rose', 'sky', 'emerald', 'violet'],
+  ['violet', 'amber', 'sky', 'rose'],
+  ['amber', 'emerald', 'rose', 'violet'],
 ];
 
 function randInt(min, max) {
@@ -144,35 +144,42 @@ function getLevelConfig(grade, level, roundIdx) {
   }
 
   if (level === 4) {
-    const axis = roundIdx % 2 === 0 ? 'vertical' : 'horizontal';
-    const rows = axis === 'horizontal' ? (isUpper ? 4 : 3) : 4;
-    const cols = isUpper ? 4 : 4;
-    const colorCount = isUpper ? 3 : 2;
-    return {
-      axis,
-      rows,
-      cols,
-      colorIds: paletteIds.slice(0, colorCount),
-      minCells: isUpper ? 6 : 5,
-      maxCells: isUpper ? 8 : 7,
-      prompt:
-        axis === 'vertical'
-          ? 'Kopuk karelere ve renklere dikkat ederek dikey yansımayı tamamla.'
-          : 'Kopuk karelere ve renklere dikkat ederek yatay yansımayı tamamla.',
-    };
-  }
-
-  // Seviye 5: 45° Köşegen (Çapraz) Ayna
-  const size = isUpper ? 5 : 4;
-  const colorCount = isGrade1 ? 1 : 2;
+  const axis = roundIdx % 2 === 0 ? 'vertical' : 'horizontal';
+  const rows =
+    axis === 'horizontal'
+      ? isUpper
+        ? 4
+        : 3
+      : grade === 4
+      ? 5
+      : 4;
+  const cols = grade === 4 ? 5 : 4;
+  const colorCount = grade === 4 ? 4 : isUpper ? 3 : 2;
   return {
-    axis: 'diagonal',
-    rows: size,
-    cols: size,
+    axis,
+    rows,
+    cols,
     colorIds: paletteIds.slice(0, colorCount),
-    minCells: size === 4 ? 3 : 5,
-    maxCells: size === 4 ? 5 : 7,
-    prompt: 'Çapraz ayna çizgisinin diğer tarafına simetrik deseni boya.',
+    minCells: grade === 4 ? 7 : isUpper ? 6 : 5,
+    maxCells: grade === 4 ? 9 : isUpper ? 8 : 7,
+    prompt:
+      axis === 'vertical'
+        ? 'Kopuk karelere ve renklere dikkat ederek dikey yansımayı tamamla.'
+        : 'Kopuk karelere ve renklere dikkat ederek yatay yansımayı tamamla.',
+  };
+}
+
+// Seviye 5: 45° Köşegen (Çapraz) Ayna
+const size = isUpper ? 5 : 4;
+const colorCount = grade === 4 ? 3 : isGrade1 ? 1 : 2;
+return {
+  axis: 'diagonal',
+  rows: size,
+  cols: size,
+  colorIds: paletteIds.slice(0, colorCount),
+  minCells: grade === 4 ? 6 : size === 4 ? 3 : 5,
+  maxCells: grade === 4 ? 8 : size === 4 ? 5 : 7,
+  prompt: 'Çapraz ayna çizgisinin diğer tarafına simetrik deseni boya.',
   };
 }
 

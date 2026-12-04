@@ -23,6 +23,7 @@ import {
 import { storageService } from '../services/storageService';
 import { soundService } from '../services/soundService';
 import { voiceService } from '../services/voiceService';
+import { FlagQuestionButton } from './FlagQuestionButton';
 
 const TOUR_COUNT = 5;
 
@@ -356,6 +357,14 @@ export function SymmetryGame({
             </div>
 
             <div className="flex items-center gap-2">
+              <FlagQuestionButton
+           profile={profile}
+           category="symmetry"
+           grade={profile.grade}
+           level={level}
+           question={currentPuzzle}
+           onSaved={onProfileUpdated}
+         />
               <button
                 onClick={onToggleVoice}
                 className="p-2 rounded-xl bg-slate-100 text-slate-600 cursor-pointer"
