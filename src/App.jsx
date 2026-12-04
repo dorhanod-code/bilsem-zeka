@@ -33,6 +33,7 @@ import { HomeHub } from './components/HomeHub';
 import { RewardWalletModal } from './components/RewardWalletModal';
 import { ChestRevealModal } from './components/ChestRevealModal';
 import { SymmetryGame } from './components/SymmetryGame';
+import { CipherGame } from './components/CipherGame';
 
 const AVATARS = ['🦊', '🦉', '🦁', '🐼', '🚀', '🦄'];
 const TOUR_LENGTH = 10;
@@ -112,7 +113,7 @@ function QuestionBoard({ visualData, accent = 'indigo' }) {
         {grid.flat().map((cell, idx) => (
           <div
             key={idx}
-            className={`w-22 h-22 sm:w-28 sm:h-28 rounded-2xl border-2 flex items-center justify-center ${
+            className={`w-20 h-20 sm:w-24 sm:h-24 rounded-2xl border-2 flex items-center justify-center ${
               cell === null ? blankBorder : 'border-slate-200 bg-slate-50'
             }`}
           >
@@ -770,6 +771,10 @@ export default function App() {
           onOpenParent={() => setShowParent(true)}
           onSwitchProfile={() => setScreen('profiles')}
           onOpenMatrixLevels={openMatrixLevels}
+          onOpenTestModule={(modId) => {
+            if (modId === 'matrix') openMatrixLevels();
+            else if (modId === 'cipher') setScreen('game_cipher');
+          }}
           onOpenWorkshopGame={(gameId) => {
             if (gameId === 'symmetry') setScreen('game_symmetry');
           }}
@@ -855,6 +860,19 @@ if (screen === 'game_symmetry') {
       />
     );
   }
+  if (screen === 'game_cipher') {
+    return (
+      <CipherGame
+        profile={activeProfile}
+        onBack={() => {
+          setHomeTab('tests');
+          setScreen('home');
+        }}
+        onProfileUpdated={refreshProfiles}
+        onToggleVoice={handleToggleVoice}
+      />
+    );
+  }
   // ==========================================
   // EKRAN 3: MATRİS SEVİYE SEÇİM EKRANI
   // ==========================================
@@ -891,8 +909,7 @@ if (screen === 'game_symmetry') {
               return (
                 <div
                   key={lvl.level}
-                  className={`p-5 rounded-3xl border-2 flex flex-wrap items-center justify-between gap-4 transition ${
-                    isUnlocked
+className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 flex flex-col sm:flex-row items-center justify-between gap-3 ${                    isUnlocked
                       ? 'bg-white border-indigo-200 hover:border-indigo-400 shadow-xs'
                       : 'bg-slate-100/70 border-dashed border-slate-200 opacity-70'
                   }`}
@@ -1054,7 +1071,7 @@ if (screen === 'game_symmetry') {
 
           {isAnswered && (
             <div
-              className={`p-5 rounded-3xl border-2 flex flex-col sm:flex-row items-center justify-between gap-4 ${
+              className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 flex flex-col sm:flex-row items-center justify-between gap-3 ${
                 isCorrect ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'
               }`}
             >
@@ -1304,7 +1321,7 @@ if (screen === 'game_symmetry') {
 
           {isAnswered && (
             <div
-              className={`p-5 rounded-3xl border-2 flex flex-col sm:flex-row items-center justify-between gap-4 ${
+             className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 flex flex-col sm:flex-row items-center justify-between gap-3 ${
                 isCorrect ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'
               }`}
             >

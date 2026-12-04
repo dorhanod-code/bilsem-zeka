@@ -39,6 +39,7 @@ export function HomeHub({
   onOpenParent,
   onSwitchProfile,
   onOpenMatrixLevels,
+  onOpenTestModule,
   onOpenWorkshopGame,
   onStartExam,
   onStartMistakeReview,
@@ -301,7 +302,7 @@ export function HomeHub({
                   return (
                     <button
                       key={mod.id}
-                      onClick={onOpenMatrixLevels}
+                      onClick={() => (onOpenTestModule ? onOpenTestModule(mod.id) : onOpenMatrixLevels())}
                       className={`bg-white p-5 rounded-3xl border-2 ${mod.border} hover:shadow-md transition text-left cursor-pointer group flex flex-col justify-between`}
                     >
                       <div>

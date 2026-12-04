@@ -23,7 +23,7 @@ export const TEST_MODULES = [
     title: 'Şifreleme ve Kodlama',
     desc: 'Sembol-sayı eşleme ve gizli şifreleri çözme.',
     emoji: '🔐',
-    active: false,
+    active: true,
     colorBg: 'bg-amber-500',
     border: 'border-slate-200',
   },
