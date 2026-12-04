@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Sparkles, Star, Ticket, Check, X } from 'lucide-react';
+import { soundService } from '../services/soundService';
 
 const CONFETTI_PIECES = [
   { left: '8%', color: '#f59e0b', delay: '0ms' },
@@ -21,6 +22,7 @@ export function ChestRevealModal({
   onReveal,
   onEquipAvatar,
   onClose,
+  soundEnabled = true,
 }) {
   const [phase, setPhase] = useState(alreadyOpened ? 'opened' : 'closed');
   const [equipped, setEquipped] = useState(
@@ -43,8 +45,10 @@ export function ChestRevealModal({
   const handleOpenClick = () => {
     if (phase !== 'closed') return;
     setPhase('shaking');
+    if (soundEnabled) soundService.playUnlock();
     setTimeout(() => {
       setPhase('opened');
+      if (soundEnabled) soundService.playChest();
       if (typeof onReveal === 'function') {
         onReveal();
       }

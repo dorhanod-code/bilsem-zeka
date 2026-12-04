@@ -779,6 +779,7 @@ export function AdventureMap({
           }}
           onEquipAvatar={onEquipAvatar}
           onClose={() => setActiveReveal(null)}
+          soundEnabled={profile.voiceEnabled !== false}
         />
       )}
     </div>

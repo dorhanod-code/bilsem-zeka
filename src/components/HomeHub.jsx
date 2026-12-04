@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import {
   Volume2,
   VolumeX,
@@ -29,6 +30,7 @@ import {
 } from '../config/catalog';
 import { getRankInfo, getProfileBadges } from '../services/storageService';
 import { AdventureMap } from './AdventureMap';
+import { AnimatedAvatar } from './AnimatedAvatar';
 
 export function HomeHub({
   activeProfile,
@@ -50,6 +52,8 @@ export function HomeHub({
   onClaimDailyGift,
   onEquipAvatar,
 }) {
+  const [avatarMotion, setAvatarMotion] = useState('welcome');
+  const previousStarsRef = useRef(activeProfile.stars);
   const rank = getRankInfo(activeProfile.stars);
   const badges = getProfileBadges(activeProfile);
   const unlockedCount = badges.filter((b) => b.unlocked).length;
@@ -83,6 +87,16 @@ export function HomeHub({
   const completedExamsCount = completedExamNumbers.size;
   const unlockedExamsCount = Math.min(EXAM_SERIES.length, highestConsecutiveExam + 1);
 
+  useEffect(() => {
+    if (activeProfile.stars > previousStarsRef.current) {
+      setAvatarMotion('success');
+      const timer = window.setTimeout(() => setAvatarMotion('idle'), 900);
+      previousStarsRef.current = activeProfile.stars;
+      return () => window.clearTimeout(timer);
+    }
+    previousStarsRef.current = activeProfile.stars;
+  }, [activeProfile.stars]);
+
   const tabs = [
     { id: 'adventure', label: 'Macera', icon: Map },
     { id: 'tests', label: 'Testler', icon: BookOpen },
@@ -101,7 +115,12 @@ export function HomeHub({
               title="Avatarını ve Hediyelerini Gör"
               className="w-14 h-14 rounded-2xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-100 flex items-center justify-center text-3xl transition cursor-pointer"
             >
-              {activeProfile.avatar}
+              <AnimatedAvatar
+                emoji={activeProfile.avatar}
+                motion={avatarMotion}
+                size="sm"
+                className="bg-indigo-50"
+              />
             </button>
             <div>
               <div className="flex items-center gap-2">

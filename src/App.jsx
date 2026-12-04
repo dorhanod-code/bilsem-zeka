@@ -279,6 +279,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!activeProfile) return;
+    soundService.setVolume(
+      activeProfile.voiceEnabled ? (activeProfile.soundVolume ?? 0.7) : 0
+    );
+  }, [activeProfile?.id, activeProfile?.soundVolume, activeProfile?.voiceEnabled]);
+
+  useEffect(() => {
     return () => voiceService.stop();
   }, [screen]);
 
@@ -300,7 +307,9 @@ export default function App() {
     const nextVal = !activeProfile.voiceEnabled;
     if (!nextVal) {
       voiceService.stop();
+      soundService.setVolume(0);
     } else {
+      soundService.setVolume(activeProfile.soundVolume ?? 0.7);
       soundService.playClick();
     }
     storageService.updateProfileSettings(activeProfile.id, { voiceEnabled: nextVal });
@@ -480,7 +489,7 @@ export default function App() {
       unlockedAvatars: nextAvatars,
     });
     refreshProfiles();
-    if (latest.voiceEnabled) soundService.playFanfare();
+    if (latest.voiceEnabled) soundService.playDailyComplete();
   };
 
   // --- MATRİS SEVİYE SEÇİMİ VE 10 SORULUK USTALIK TURU ---
@@ -1553,6 +1562,7 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
             onReveal={() => grantStepChestReward(16, false)}
             onEquipAvatar={handleEquipAvatar}
             onClose={() => setFinalChestReward(null)}
+            soundEnabled={activeProfile.voiceEnabled !== false}
           />
         )}
       </div>

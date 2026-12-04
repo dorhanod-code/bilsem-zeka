@@ -105,6 +105,10 @@ function normalizeProfile(profile) {
     currentCorrectStreak: profile.currentCorrectStreak || 0,
     bestCorrectStreak: profile.bestCorrectStreak || 0,
     voiceEnabled: typeof profile.voiceEnabled === 'boolean' ? profile.voiceEnabled : defaultVoice,
+    soundVolume:
+      typeof profile.soundVolume === 'number'
+        ? Math.max(0, Math.min(1, profile.soundVolume))
+        : 0.7,
     history: Array.isArray(profile.history) ? profile.history : [],
     mistakes: Array.isArray(profile.mistakes) ? profile.mistakes : [],
   };
@@ -349,6 +353,7 @@ export const storageService = {
       stars: 0,
       dailyGoal: 10,
       voiceEnabled: GRADE_RULES[g]?.autoVoice ?? true,
+      soundVolume: 0.7,
       stats: createInitialStats(),
       history: [],
       mistakes: [],

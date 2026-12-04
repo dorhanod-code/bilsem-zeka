@@ -218,6 +218,28 @@ export function ParentModal({ profile, onClose, onUpdateSettings, onResetStats }
             <div className="border-t border-slate-100 pt-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
+                  <div className="font-bold text-sm text-slate-800">Ses Seviyesi</div>
+                  <div className="text-xs text-slate-500">Buton, başarı ve ödül sesleri</div>
+                </div>
+                <div className="flex items-center gap-2 w-full sm:w-64">
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.1"
+                    value={profile.soundVolume ?? 0.7}
+                    onChange={(e) => onUpdateSettings({ soundVolume: Number(e.target.value) })}
+                    className="w-full accent-indigo-600"
+                    aria-label="Ses seviyesi"
+                  />
+                  <span className="min-w-10 text-right text-xs font-black text-slate-600">
+                    %{Math.round((profile.soundVolume ?? 0.7) * 100)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
                   <div className="font-bold text-sm text-slate-800">Öğrenci Sınıf Düzeyi</div>
                   <div className="text-xs text-slate-500">Soru zorluğu ve şık sayısı sınıfa göre değişir</div>
                 </div>

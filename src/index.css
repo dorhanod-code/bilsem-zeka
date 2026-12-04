@@ -24,3 +24,66 @@ body {
   -webkit-tap-highlight-color: transparent;
   background-color: #f8fafc;
 }
+
+.avatar-motion {
+  display: inline-block;
+  transform-origin: center bottom;
+  will-change: transform;
+}
+
+.avatar-motion-idle {
+  animation: avatarIdle 3.2s ease-in-out infinite;
+}
+
+.avatar-motion-welcome,
+.avatar-motion-unlock {
+  animation: avatarWelcome 0.9s ease-out both;
+}
+
+.avatar-motion-success {
+  animation: avatarSuccess 0.75s cubic-bezier(.2,.8,.3,1) both;
+}
+
+.avatar-motion-wrong {
+  animation: avatarWrong 0.55s ease-in-out both;
+}
+
+.avatar-sparkle {
+  animation: avatarSparkle 1s ease-out infinite;
+}
+
+@keyframes avatarIdle {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-3px) rotate(-2deg); }
+}
+
+@keyframes avatarWelcome {
+  0% { transform: translateY(18px) scale(.72) rotate(-8deg); opacity: 0; }
+  55% { transform: translateY(-8px) scale(1.12) rotate(5deg); opacity: 1; }
+  100% { transform: translateY(0) scale(1) rotate(0deg); }
+}
+
+@keyframes avatarSuccess {
+  0% { transform: scale(1) translateY(0); }
+  35% { transform: scale(1.18) translateY(-10px) rotate(-5deg); }
+  70% { transform: scale(1.08) translateY(-5px) rotate(5deg); }
+  100% { transform: scale(1) translateY(0) rotate(0deg); }
+}
+
+@keyframes avatarWrong {
+  0%, 100% { transform: translateX(0) rotate(0deg); }
+  25% { transform: translateX(-5px) rotate(-4deg); }
+  75% { transform: translateX(5px) rotate(4deg); }
+}
+
+@keyframes avatarSparkle {
+  0% { transform: scale(.75); opacity: .9; box-shadow: 0 0 0 0 rgba(251,191,36,.5); }
+  100% { transform: scale(1.25); opacity: 0; box-shadow: 0 0 24px 8px rgba(251,191,36,.15); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avatar-motion,
+  .avatar-sparkle {
+    animation: none !important;
+  }
+}
