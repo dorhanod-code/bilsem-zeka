@@ -1,10 +1,22 @@
 export const CATEGORIES = {
-  matrix: { id: 'matrix', label: 'Matris ve Örüntü', activeInMvp: true },
-  memory: { id: 'memory', label: 'Görsel Hafıza', activeInMvp: false },
-  cipher: { id: 'cipher', label: 'Şifreleme ve Kodlama', activeInMvp: false },
-  spatial: { id: 'spatial', label: 'Uzamsal Algı (2B/3B)', activeInMvp: false },
-  part_whole: { id: 'part_whole', label: 'Parça - Bütün', activeInMvp: false },
-  analogy: { id: 'analogy', label: 'Analoji ve Sınıflama', activeInMvp: false },
+  // BİLSEM Testleri
+  matrix: { id: 'matrix', label: 'Matris ve Örüntü', group: 'test', activeInMvp: true },
+  analogy: { id: 'analogy', label: 'Benzeşim (Analoji)', group: 'test', activeInMvp: false },
+  cipher: { id: 'cipher', label: 'Şifreleme ve Kodlama', group: 'test', activeInMvp: false },
+  part_whole: { id: 'part_whole', label: 'Parça – Bütün', group: 'test', activeInMvp: false },
+  memory: { id: 'memory', label: 'Kısa Süreli Bellek', group: 'test', activeInMvp: false },
+  spatial: { id: 'spatial', label: 'Üç Boyutlu Düşünme & Küp', group: 'test', activeInMvp: false },
+  shadow_reflection: { id: 'shadow_reflection', label: 'Gölge ve Yansıma', group: 'test', activeInMvp: false },
+  number_sequence: { id: 'number_sequence', label: 'Sayı Dizisi ve Mantık', group: 'test', activeInMvp: false },
+  verbal_antonym: { id: 'verbal_antonym', label: 'Eş – Zıt Anlamlı Kelimeler', group: 'test', activeInMvp: false },
+
+  // Eğlenceli Atölye (İnteraktif Oyunlar)
+  symmetry: { id: 'symmetry', label: 'Simetri Aynası', group: 'workshop', activeInMvp: false },
+  rotate_look: { id: 'rotate_look', label: 'Dön Bak', group: 'workshop', activeInMvp: false },
+  constellation: { id: 'constellation', label: 'Aklımdaki Takımyıldızı', group: 'workshop', activeInMvp: false },
+  memory_wheel: { id: 'memory_wheel', label: 'Hafıza Çarkı', group: 'workshop', activeInMvp: false },
+  balance_scale: { id: 'balance_scale', label: 'Teraziyi Dengele', group: 'workshop', activeInMvp: false },
+  rhythm_repeat: { id: 'rhythm_repeat', label: 'Ritim Tekrarı', group: 'workshop', activeInMvp: false },
 };
 
 export const GRADE_RULES = {

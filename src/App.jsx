@@ -9,25 +9,15 @@ import {
   XCircle,
   ArrowRight,
   Trash2,
-  Grid,
-  Brain,
-  KeyRound,
   Lock,
-  Box,
-  Puzzle,
-  Layers,
-  Flame,
   Award,
-  Shield,
   Timer,
   Play,
-  Target,
   X,
-  Trophy,
   RotateCcw,
 } from 'lucide-react';
 import { GRADE_RULES } from './config/gradeRules';
-import { storageService, getRankInfo, getProfileBadges } from './services/storageService';
+import { storageService, getProfileBadges } from './services/storageService';
 import { voiceService } from './services/voiceService';
 import { soundService } from './services/soundService';
 import {
@@ -37,69 +27,22 @@ import {
 } from './engines/matrixEngine';
 import { ShapeSvg } from './components/ShapeSvg';
 import { ParentModal } from './components/ParentModal';
+import { HomeHub } from './components/HomeHub';
 
 const AVATARS = ['🦊', '🦉', '🦁', '🐼', '🚀', '🦄'];
-
-const MODULE_CARDS = [
-  {
-    id: 'matrix',
-    title: 'Matris ve Örüntü',
-    desc: 'Şekil, renk, adet, boyut, iç içe şekil ve döndürme.',
-    icon: Grid,
-    active: true,
-    colorBg: 'bg-indigo-600',
-    border: 'border-indigo-200 hover:border-indigo-500',
-    badgeBg: 'bg-emerald-50 text-emerald-700',
-  },
-  {
-    id: 'memory',
-    title: 'Görsel Hafıza',
-    desc: 'Kısa süreli konum ve şekil hatırlama.',
-    icon: Brain,
-    active: false,
-    colorBg: 'bg-rose-500',
-    border: 'border-slate-200',
-  },
-  {
-    id: 'cipher',
-    title: 'Şifreleme ve Kodlama',
-    desc: 'Sembol-sayı eşleme ve gizli kod çözme.',
-    icon: KeyRound,
-    active: false,
-    colorBg: 'bg-amber-500',
-    border: 'border-slate-200',
-  },
-  {
-    id: 'spatial',
-    title: 'Uzamsal Algı (2B/3B)',
-    desc: 'Ayna simetrisi, gölge ve küp sayma.',
-    icon: Box,
-    active: false,
-    colorBg: 'bg-cyan-600',
-    border: 'border-slate-200',
-  },
-  {
-    id: 'part_whole',
-    title: 'Parça – Bütün',
-    desc: 'Eksik puzzle parçasını ve şekil birleştirmeyi bul.',
-    icon: Puzzle,
-    active: false,
-    colorBg: 'bg-emerald-600',
-    border: 'border-slate-200',
-  },
-  {
-    id: 'analogy',
-    title: 'Analoji ve Sınıflama',
-    desc: 'Görsel benzeşim ve kural dışı olanı yakala.',
-    icon: Layers,
-    active: false,
-    colorBg: 'bg-purple-600',
-    border: 'border-slate-200',
-  },
-];
-
 const TOUR_LENGTH = 10;
 const EXAM_LENGTH = 10;
+
+function buildExamBatch(grade, count) {
+  const questions = [];
+  let remaining = count;
+  while (remaining > 0) {
+    const chunk = Math.min(10, remaining);
+    questions.push(...generateMiniExamQuestions(grade, chunk));
+    remaining -= chunk;
+  }
+  return questions.sort((a, b) => (a.difficulty || 1) - (b.difficulty || 1));
+}
 
 function QuestionBoard({ visualData, accent = 'indigo' }) {
   const blankBorder =
@@ -164,6 +107,7 @@ export default function App() {
   const [profiles, setProfiles] = useState(() => storageService.getProfiles());
   const [activeProfile, setActiveProfile] = useState(() => storageService.getActiveProfile());
   const [screen, setScreen] = useState(() => (storageService.getActiveProfile() ? 'home' : 'profiles'));
+  const [homeTab, setHomeTab] = useState('tests');
 
   // Modallar
   const [showBadges, setShowBadges] = useState(false);
@@ -184,7 +128,12 @@ export default function App() {
   const [tourResult, setTourResult] = useState(null);
   const questionStartRef = useRef(Date.now());
 
-  // Mini Deneme Sınavı durumu
+  // Deneme Sınavı durumu
+  const [activeExamMeta, setActiveExamMeta] = useState({
+    number: 1,
+    title: '1. Deneme',
+    questionCount: EXAM_LENGTH,
+  });
   const [examQuestions, setExamQuestions] = useState([]);
   const [examIndex, setExamIndex] = useState(0);
   const [examResults, setExamResults] = useState([]);
@@ -201,17 +150,19 @@ export default function App() {
     setProfiles(storageService.getProfiles());
     setActiveProfile(storageService.getActiveProfile());
   };
-useEffect(() => {
-  const unsubscribe = storageService.subscribeCloud(() => {
-    refreshProfiles();
-  });
-  return () => unsubscribe && unsubscribe();
-}, []);
+
+  useEffect(() => {
+    const unsubscribe = storageService.subscribeCloud(() => {
+      refreshProfiles();
+    });
+    return () => unsubscribe && unsubscribe();
+  }, []);
+
   useEffect(() => {
     return () => voiceService.stop();
   }, [screen]);
 
-  // Mini Deneme geri sayım zamanlayıcısı
+  // Deneme geri sayım zamanlayıcısı
   useEffect(() => {
     if (screen !== 'exam_running') return undefined;
     if (examTimeLeft <= 0) {
@@ -412,11 +363,20 @@ useEffect(() => {
     }
   };
 
-  // --- BİLSEM MİNİ DENEME SINAVI (KOLAYDAN ZORA MERDİVEN) ---
-  const startMiniExam = () => {
+  // --- BİLSEM DENEME SINAVI ---
+  const startMiniExam = (examMeta = null) => {
     if (!activeProfile) return;
+    const questionCount =
+      typeof examMeta?.questionCount === 'number' ? examMeta.questionCount : EXAM_LENGTH;
+    const meta = {
+      number: typeof examMeta?.number === 'number' ? examMeta.number : 1,
+      title: typeof examMeta?.title === 'string' ? examMeta.title : 'BİLSEM Mini Deneme',
+      questionCount,
+    };
+
     const rule = GRADE_RULES[activeProfile.grade];
-    const list = generateMiniExamQuestions(activeProfile.grade, EXAM_LENGTH);
+    const list = buildExamBatch(activeProfile.grade, meta.questionCount);
+    setActiveExamMeta(meta);
     setExamQuestions(list);
     setExamIndex(0);
     setExamResults([]);
@@ -427,7 +387,7 @@ useEffect(() => {
 
     if (activeProfile.voiceEnabled) {
       soundService.playClick();
-      voiceService.speak('BİLSEM mini denemesi başladı. Sorular kolaydan zora ilerleyecek, başarılar!');
+      voiceService.speak(`${meta.title} başladı. Sorular kolaydan zora ilerleyecek, başarılar!`);
     }
   };
 
@@ -574,244 +534,29 @@ useEffect(() => {
   }
 
   // ==========================================
-  // EKRAN 2: ANA MENÜ
+  // EKRAN 2: 3 SEKMELİ ANA MENÜ
   // ==========================================
   if (screen === 'home') {
-    const rank = getRankInfo(activeProfile.stars);
     const badges = getProfileBadges(activeProfile);
     const unlockedCount = badges.filter((b) => b.unlocked).length;
-    const dailyCount = activeProfile.dailyProgress?.count || 0;
-    const dailyGoal = activeProfile.dailyGoal || 10;
-    const dailyPct = Math.min(100, Math.round((dailyCount / dailyGoal) * 100));
-    const mistakesCount = activeProfile.mistakes?.length || 0;
 
     return (
-      <div className="min-h-screen bg-slate-50 p-4 sm:p-6">
-        <div className="max-w-4xl mx-auto space-y-5">
-          {/* Üst Profil Çubuğu */}
-          <div className="bg-white rounded-3xl p-4 sm:p-5 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5">
-              <div className="w-14 h-14 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-3xl">
-                {activeProfile.avatar}
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-xl font-extrabold text-slate-900">{activeProfile.name}</h1>
-                  <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold">
-                    {activeProfile.grade}. Sınıf
-                  </span>
-                </div>
-                <p className="text-xs sm:text-sm text-slate-500 font-semibold mt-0.5">
-                  {rank.icon} {rank.name}
-                  {rank.next ? ` • Sonraki rütbeye ${Math.max(0, rank.next - activeProfile.stars)} ⭐` : ' • Zirvedesin!'}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-amber-50 text-amber-700 font-extrabold text-sm">
-                <Star size={17} className="fill-amber-400 text-amber-500" />
-                {activeProfile.stars}
-              </div>
-
-              <button
-                onClick={handleToggleVoice}
-                title={activeProfile.voiceEnabled ? 'Ses ve Efektler Açık' : 'Ses ve Efektler Kapalı'}
-                className={`p-2.5 rounded-2xl border transition cursor-pointer ${
-                  activeProfile.voiceEnabled
-                    ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
-                    : 'bg-slate-100 border-slate-200 text-slate-500'
-                }`}
-              >
-                {activeProfile.voiceEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}
-              </button>
-
-              <button
-                onClick={() => setShowBadges(true)}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold text-sm cursor-pointer"
-              >
-                <Award size={17} /> Rozetler ({unlockedCount}/{badges.length})
-              </button>
-
-              <button
-                onClick={() => setShowParent(true)}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm cursor-pointer"
-              >
-                <Shield size={16} /> Veli Paneli
-              </button>
-
-              <button
-                onClick={() => setScreen('profiles')}
-                className="px-3.5 py-2 rounded-2xl border border-slate-200 text-slate-600 hover:bg-slate-100 font-semibold text-sm cursor-pointer"
-              >
-                Değiştir
-              </button>
-            </div>
-          </div>
-
-          {/* Günlük Hedef & Mini Deneme */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-200 flex flex-col justify-between gap-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                    <Target size={22} />
-                  </div>
-                  <div>
-                    <h2 className="font-extrabold text-slate-900">Günlük Hedef</h2>
-                    <p className="text-xs text-slate-500">
-                      Bugün <strong>{dailyCount} / {dailyGoal}</strong> soru çözüldü
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-orange-50 text-orange-600 font-extrabold text-sm">
-                  <Flame size={16} className="fill-orange-400" />
-                  {activeProfile.dayStreak || 0} Gün
-                </div>
-              </div>
-
-              <div>
-                <div className="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-emerald-500 rounded-full transition-all duration-500"
-                    style={{ width: `${dailyPct}%` }}
-                  />
-                </div>
-                <div className="flex justify-between text-xs font-semibold text-slate-500 mt-1.5">
-                  <span>{dailyPct >= 100 ? '🎉 Günlük hedef tamamlandı!' : `Hedefe ${dailyGoal - dailyCount} soru kaldı`}</span>
-                  <span>%{dailyPct}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-gradient-to-br from-indigo-600 to-violet-700 rounded-3xl p-5 shadow-sm text-white flex flex-col justify-between gap-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/20 text-xs font-bold mb-2">
-                    <Timer size={13} /> Kolaydan Zora Sınav Merdiveni
-                  </span>
-                  <h2 className="text-xl font-extrabold">BİLSEM Mini Deneme</h2>
-                  <p className="text-indigo-100 text-xs sm:text-sm mt-1">
-                    {EXAM_LENGTH} soru • Soru başı {GRADE_RULES[activeProfile.grade].timePerQuestionSec} sn • Sv. 1 → Sv. 5
-                  </p>
-                </div>
-                <Trophy size={34} className="text-amber-300 shrink-0" />
-              </div>
-
-              <button
-                onClick={startMiniExam}
-                className="w-full py-3 rounded-2xl bg-white text-indigo-700 hover:bg-indigo-50 font-extrabold flex items-center justify-center gap-2 transition cursor-pointer"
-              >
-                <Play size={18} className="fill-indigo-700" /> Denemeyi Başlat
-              </button>
-            </div>
-          </div>
-
-          {/* Hata Kutusu */}
-          {mistakesCount > 0 ? (
-            <button
-              onClick={startMistakeReview}
-              className="w-full bg-rose-50 hover:bg-rose-100/80 border-2 border-rose-200 rounded-3xl p-4 sm:px-6 flex flex-wrap items-center justify-between gap-3 transition text-left cursor-pointer"
-            >
-              <div className="flex items-center gap-3.5">
-                <div className="w-11 h-11 rounded-2xl bg-rose-500 text-white flex items-center justify-center shrink-0">
-                  <RotateCcw size={22} />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-rose-950 text-base">
-                    Hata Kutusu ({mistakesCount} Soru Seni Bekliyor)
-                  </h3>
-                  <p className="text-xs sm:text-sm text-rose-700">
-                    Daha önce yanlış yaptığın soruları tekrar doğru çöz, kutuyu temizle ve +10 ⭐ kazan!
-                  </p>
-                </div>
-              </div>
-              <span className="px-4 py-2 rounded-2xl bg-rose-600 text-white font-bold text-sm flex items-center gap-1.5">
-                Tekrar Çöz <ArrowRight size={16} />
-              </span>
-            </button>
-          ) : (
-            <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl px-4 py-3 flex items-center gap-2.5 text-sm text-emerald-800 font-semibold">
-              <CheckCircle2 size={18} className="text-emerald-600 shrink-0" />
-              Hata Kutusu tertemiz! Yanlış yapılan sorular burada otomatik birikir.
-            </div>
-          )}
-
-          {/* 6 BİLSEM Modülü */}
-          <div>
-            <div className="flex items-center justify-between mb-3 px-1">
-              <h2 className="text-lg font-extrabold text-slate-800">BİLSEM Zeka Modülleri (6 Alan)</h2>
-              <span className="text-xs font-semibold text-slate-500">
-                {GRADE_RULES[activeProfile.grade].optionsCount} Seçenekli Düzen
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {MODULE_CARDS.map((mod) => {
-                const IconComp = mod.icon;
-                const stat = activeProfile.stats?.[mod.id] || {
-                  solved: 0,
-                  correct: 0,
-                  unlockedLevel: 1,
-                };
-                const acc = stat.solved > 0 ? Math.round((stat.correct / stat.solved) * 100) : 0;
-
-                if (mod.active) {
-                  return (
-                    <button
-                      key={mod.id}
-                      onClick={openMatrixLevels}
-                      className={`bg-white p-5 rounded-3xl border-2 ${mod.border} hover:shadow-md transition text-left cursor-pointer group flex flex-col justify-between`}
-                    >
-                      <div>
-                        <div className="flex items-center justify-between mb-3.5">
-                          <div className={`w-12 h-12 rounded-2xl ${mod.colorBg} text-white flex items-center justify-center`}>
-                            <IconComp size={24} />
-                          </div>
-                          <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${mod.badgeBg}`}>
-                            Aktif • Sv. {stat.unlockedLevel || 1}/5
-                          </span>
-                        </div>
-                        <h3 className="text-lg font-extrabold text-slate-900 group-hover:text-indigo-700">
-                          {mod.title}
-                        </h3>
-                        <p className="text-xs text-slate-500 mt-1">{mod.desc}</p>
-                      </div>
-
-                      <div className="mt-4 pt-3 border-t border-slate-100 flex justify-between text-xs font-bold text-slate-500">
-                        <span>Çözülen: {stat.solved}</span>
-                        <span className="text-emerald-600">Başarı: %{acc}</span>
-                      </div>
-                    </button>
-                  );
-                }
-
-                return (
-                  <div
-                    key={mod.id}
-                    className="bg-white/70 p-5 rounded-3xl border-2 border-dashed border-slate-200 text-left flex flex-col justify-between opacity-75"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between mb-3.5">
-                        <div className={`w-12 h-12 rounded-2xl ${mod.colorBg} text-white opacity-70 flex items-center justify-center`}>
-                          <IconComp size={24} />
-                        </div>
-                        <span className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-200 text-slate-600">
-                          <Lock size={11} /> Yakında
-                        </span>
-                      </div>
-                      <h3 className="text-lg font-bold text-slate-700">{mod.title}</h3>
-                      <p className="text-xs text-slate-500 mt-1">{mod.desc}</p>
-                    </div>
-                    <div className="mt-4 pt-3 border-t border-slate-100 text-xs font-semibold text-slate-400">
-                      Sıradaki güncellemede eklenecek
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
+      <>
+        <HomeHub
+          activeProfile={activeProfile}
+          homeTab={homeTab}
+          onChangeTab={(tab) => {
+            if (activeProfile.voiceEnabled) soundService.playClick();
+            setHomeTab(tab);
+          }}
+          onToggleVoice={handleToggleVoice}
+          onOpenBadges={() => setShowBadges(true)}
+          onOpenParent={() => setShowParent(true)}
+          onSwitchProfile={() => setScreen('profiles')}
+          onOpenMatrixLevels={openMatrixLevels}
+          onStartExam={(exam) => startMiniExam(exam)}
+          onStartMistakeReview={startMistakeReview}
+        />
 
         {/* Rozetler Penceresi */}
         {showBadges && (
@@ -863,7 +608,7 @@ useEffect(() => {
             }}
           />
         )}
-      </div>
+      </>
     );
   }
 
@@ -1001,7 +746,6 @@ useEffect(() => {
             </div>
           </div>
 
-          {/* İlerleme Çubuğu */}
           <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
             <div
               className="h-full bg-indigo-600 transition-all duration-300"
@@ -1318,7 +1062,7 @@ useEffect(() => {
   }
 
   // ==========================================
-  // EKRAN 8: BİLSEM MİNİ DENEME SINAVI
+  // EKRAN 8: BİLSEM DENEME SINAVI
   // ==========================================
   if (screen === 'exam_running' && examQuestions[examIndex]) {
     const currentQ = examQuestions[examIndex];
@@ -1336,7 +1080,7 @@ useEffect(() => {
             </button>
 
             <div className="font-extrabold text-slate-800 text-sm sm:text-base">
-              Deneme: {examIndex + 1} / {examQuestions.length} • Sv. {currentQ.difficulty}
+              {activeExamMeta.title}: {examIndex + 1} / {examQuestions.length} • Sv. {currentQ.difficulty}
             </div>
 
             <div
@@ -1389,7 +1133,9 @@ useEffect(() => {
         <div className="w-full max-w-2xl bg-white rounded-3xl shadow-sm border border-slate-200 p-6 sm:p-8 space-y-6">
           <div className="text-center">
             <div className="text-5xl mb-2">🏆</div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">Deneme Tamamlandı!</h1>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
+              {activeExamMeta.title} Tamamlandı!
+            </h1>
             <p className="text-slate-500 mt-1">
               Tebrikler {activeProfile.name}, işte sınav özetin:
             </p>
@@ -1438,16 +1184,19 @@ useEffect(() => {
 
           <div className="flex gap-3">
             <button
-              onClick={() => setScreen('home')}
+              onClick={() => {
+                setHomeTab('exams');
+                setScreen('home');
+              }}
               className="flex-1 py-3.5 rounded-2xl border-2 border-slate-200 font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
-              Ana Menüye Dön
+              Deneme Listesine Dön
             </button>
             <button
-              onClick={startMiniExam}
+              onClick={() => startMiniExam(activeExamMeta)}
               className="flex-1 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer"
             >
-              Yeni Deneme Çöz
+              Tekrar Çöz
             </button>
           </div>
         </div>
