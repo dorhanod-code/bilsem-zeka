@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { X, Shield, RotateCcw, TrendingUp, Clock, Award, Download, Upload } from 'lucide-react';
 import { CATEGORIES, GRADE_RULES } from '../config/gradeRules';
 import { TEST_MODULES } from '../config/catalog';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { createParentPinCredential, verifyParentPin } from '../services/parentPinService';
 
 const SKILL_GROUPS = [
@@ -29,6 +30,8 @@ export function ParentModal({
   onImportBackup,
 }) {
   useEscapeKey(onClose);
+  const dialogRef = useRef(null);
+  useDialogFocus(dialogRef);
   const [input, setInput] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [unlocked, setUnlocked] = useState(false);
@@ -159,7 +162,7 @@ export function ParentModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <div role="dialog" aria-modal="true" aria-labelledby="parent-modal-title" className="bg-white w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl shadow-xl border border-slate-200 p-6">
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="parent-modal-title" className="bg-white w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl shadow-xl border border-slate-200 p-6">
         <div className="flex items-center justify-between pb-4 border-b border-slate-100">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center">

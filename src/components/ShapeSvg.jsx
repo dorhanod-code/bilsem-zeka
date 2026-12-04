@@ -148,8 +148,8 @@ export function ShapeSvg({
         <title>İzometrik küp yığını</title>
         {positions.flatMap(({ r, c, height }) =>
           Array.from({ length: height }, (_, layer) => {
-            const cx = 50 + (c - r) * 13;
-            const y = 48 + (r + c) * 5 - layer * 17;
+            const cx = 50 + (c - r) * 12;
+            const y = 48 + (r + c) * 6 - layer * 16;
             return (
               <g key={`${r}-${c}-${layer}`} stroke="#312e81" strokeWidth="1.2" strokeLinejoin="round">
                 <polygon points={`${cx},${y - 8} ${cx + 12},${y - 2} ${cx},${y + 4} ${cx - 12},${y - 2}`} fill="#c7d2fe" />

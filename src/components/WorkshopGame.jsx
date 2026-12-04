@@ -15,6 +15,7 @@ import { storageService } from '../services/storageService';
 import { soundService } from '../services/soundService';
 import { voiceService } from '../services/voiceService';
 import { makeWorkshopRound } from '../engines/workshopEngine';
+import { FlagQuestionButton } from './FlagQuestionButton';
 
 const GAME_META = {
   rotate_look: {
@@ -39,7 +40,7 @@ const GAME_META = {
     title: 'TERAZİYİ DENGELE',
     emoji: '⚖️',
     accent: 'emerald',
-    prompt: 'İki tarafın ağırlıklarına göre dengede olan tarafı seç.',
+    prompt: 'Hangi taraf daha ağır? Eşitse “İki Taraf Eşit” seç.',
   },
   rhythm_repeat: {
     title: 'RİTİM TEKRARI',
@@ -122,6 +123,51 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
       callback();
     }, delay);
     timeoutIdsRef.current.add(timeoutId);
+  };
+
+  const getAudioContext = () => {
+    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextConstructor) throw new Error('Bu tarayıcı sesli ritim çalmayı desteklemiyor.');
+    const context =
+      audioContextRef.current && audioContextRef.current.state !== 'closed'
+        ? audioContextRef.current
+        : new AudioContextConstructor();
+    audioContextRef.current = context;
+    return context;
+  };
+
+  const playRhythmTone = (context, tone) => {
+    const frequencies = { A: 261.63, B: 329.63, C: 392, D: 523.25 };
+    const volume = profile.voiceEnabled
+      ? Math.max(0, Math.min(1, profile.soundVolume ?? 0.7))
+      : 0;
+    if (!volume) return;
+
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    const startTime = context.currentTime;
+    oscillator.frequency.value = frequencies[tone];
+    oscillator.type = 'sine';
+    gain.gain.setValueAtTime(0.001, startTime);
+    gain.gain.exponentialRampToValueAtTime(0.12 * volume, startTime + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.28);
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start(startTime);
+    oscillator.stop(startTime + 0.3);
+  };
+
+  const handleRhythmTone = async (tone) => {
+    if (isChecked) return;
+    setSequenceInput((previous) => [...previous, tone]);
+    if (!profile.voiceEnabled) return;
+    try {
+      const context = getAudioContext();
+      await context.resume();
+      playRhythmTone(context, tone);
+    } catch (error) {
+      setRhythmError(`Nota çalınamadı: ${error.message || 'bilinmeyen hata'}`);
+    }
   };
 
   useEffect(() => () => {
@@ -247,33 +293,13 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
 
   const playRhythm = async () => {
     if (!round || rhythmPlaying) return;
-    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextConstructor) {
-      setRhythmError('Bu tarayıcı sesli ritim çalmayı desteklemiyor.');
-      return;
-    }
     setRhythmPlaying(true);
     setRhythmError('');
     try {
-      const context =
-        audioContextRef.current && audioContextRef.current.state !== 'closed'
-          ? audioContextRef.current
-          : new AudioContextConstructor();
-      audioContextRef.current = context;
+      const context = getAudioContext();
       await context.resume();
-      const frequencies = { A: 261.63, B: 329.63, C: 392, D: 523.25 };
       round.sequence.forEach((tone, index) => {
-        scheduleTimeout(() => {
-          const oscillator = context.createOscillator();
-          const gain = context.createGain();
-          oscillator.frequency.value = frequencies[tone];
-          oscillator.type = 'sine';
-          gain.gain.value = 0.12;
-          oscillator.connect(gain);
-          gain.connect(context.destination);
-          oscillator.start();
-          oscillator.stop(context.currentTime + 0.28);
-        }, index * 520);
+        scheduleTimeout(() => playRhythmTone(context, tone), index * 520);
       });
       scheduleTimeout(() => setRhythmPlaying(false), round.sequence.length * 520 + 350);
     } catch (error) {
@@ -374,9 +400,31 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
             <ArrowLeft size={18} /> Seviye
           </button>
           <strong>{roundIndex + 1} / {roundCount}</strong>
-          <button onClick={() => setShowHint((value) => !value)} className="p-2 rounded-xl bg-amber-50 text-amber-700">
-            <Lightbulb size={18} />
-          </button>
+          <div className="flex items-center gap-1">
+            {round && (
+              <FlagQuestionButton
+                profile={profile}
+                category={gameId}
+                grade={profile.grade}
+                level={level}
+                question={{
+                  ...round,
+                  id: `${gameId}_${level}_${roundIndex}`,
+                  category: gameId,
+                  grade: profile.grade,
+                  level,
+                  promptText: meta.prompt,
+                  explanation: round.hint,
+                  correctOptionId: 'solution',
+                  visualData: round,
+                }}
+                onSaved={onProfileUpdated}
+              />
+            )}
+            <button onClick={() => setShowHint((value) => !value)} aria-label="İpucunu göster" className="p-2 rounded-xl bg-amber-50 text-amber-700">
+              <Lightbulb size={18} />
+            </button>
+          </div>
         </div>
 
         {showHint && (
@@ -500,12 +548,22 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
                 <Volume2 size={18} /> {rhythmPlaying ? 'Dinle...' : 'Ritmi Çal'}
               </button>
               {rhythmError && <p role="alert" className="text-center text-sm font-bold text-rose-700">{rhythmError}</p>}
+              <div aria-live="polite" className="min-h-12 rounded-xl bg-fuchsia-50 p-3 text-center">
+                <span className="mr-2 text-xs font-bold text-fuchsia-700">Senin sıran:</span>
+                {sequenceInput.length > 0
+                  ? sequenceInput.map((tone, index) => (
+                    <span key={`${tone}-${index}`} className="mx-0.5 inline-flex w-7 h-7 items-center justify-center rounded-full bg-white text-sm font-black text-fuchsia-800">
+                      {tone}
+                    </span>
+                  ))
+                  : <span className="text-xs text-slate-500">Henüz nota seçmedin</span>}
+              </div>
               <div className="grid grid-cols-4 gap-2">
                 {round.tones.map((tone) => (
                   <button
                     key={tone}
                     disabled={isChecked}
-                    onClick={() => setSequenceInput((prev) => [...prev, tone])}
+                    onClick={() => handleRhythmTone(tone)}
                     className="aspect-square rounded-2xl bg-fuchsia-50 border-2 border-fuchsia-300 text-fuchsia-800 text-xl font-black"
                   >
                     {tone}

@@ -199,8 +199,27 @@ test('part-whole tours contain unique valid visual answers', async () => {
         const correct = q.options.find((option) => option.id === q.correctOptionId);
         assert.deepEqual(correct.slices, expected);
         if (grade === 1) assert.equal(q.questionData.operation, 'union');
+        if (grade === 2 && q.questionData.operation === 'xor') {
+          assert.deepEqual(q.visualData.ruleExample.first, [0, 1]);
+          assert.deepEqual(q.visualData.ruleExample.second, [1, 2]);
+          assert.deepEqual(q.visualData.ruleExample.result, [0, 2]);
+        }
       });
     }
+  }
+});
+
+test('part-whole generation bounds retries when random generation repeats', async () => {
+  const { generatePartWholeTour } = await import(partWholeUrl);
+  const originalRandom = Math.random;
+  Math.random = () => 0;
+  try {
+    assert.throws(
+      () => generatePartWholeTour(2, 1, 11),
+      /benzersiz soru üretilemedi/
+    );
+  } finally {
+    Math.random = originalRandom;
   }
 });
 
@@ -230,6 +249,21 @@ test('logic questions have one unique correct option at every grade and difficul
   }
 });
 
+test('logic tours vary word content by grade and difficulty and avoid repeated reflections', async () => {
+  const { generateLogicTour, makeLogicQuestion } = await import(logicUrl);
+  assert.notEqual(
+    makeLogicQuestion('analogy', 1, 0, 1).promptText,
+    makeLogicQuestion('analogy', 4, 0, 5).promptText
+  );
+  assert.notEqual(
+    makeLogicQuestion('verbal_antonym', 1, 0, 1).promptText,
+    makeLogicQuestion('verbal_antonym', 4, 0, 5).promptText
+  );
+
+  const reflections = generateLogicTour('shadow_reflection', 1, 10, 1, () => 0.37);
+  assert.equal(new Set(reflections.map((question) => question.promptText)).size, 10);
+});
+
 test('logic memory prompts do not reveal the sequence before the recall phase', async () => {
   const { makeLogicQuestion } = await import(logicUrl);
   for (const grade of [1, 2, 3, 4]) {
@@ -257,11 +291,10 @@ test('spatial logic includes valid cube-count, side-view, and paper-fold questio
     const total = cubeCount.visualData.stacks.flat().reduce((sum, height) => sum + height, 0);
     assert.equal(cubeCount.questionData.mode, 'cube_stack_count');
     assert.equal(cubeCount.options.find((option) => option.id === cubeCount.correctOptionId).value, total);
-    cubeCount.visualData.stacks.forEach((row, rowIndex) => {
-      row.forEach((height, columnIndex) => {
+    cubeCount.visualData.stacks.forEach((row) => {
+      row.forEach((height) => {
         assert.equal(height >= 1, true);
-        if (rowIndex > 0) assert.equal(height <= cubeCount.visualData.stacks[rowIndex - 1][columnIndex], true);
-        if (columnIndex > 0) assert.equal(height <= row[columnIndex - 1], true);
+        assert.equal(height <= 3, true);
       });
     });
 
@@ -270,6 +303,8 @@ test('spatial logic includes valid cube-count, side-view, and paper-fold questio
     const correctView = cubeView.options.find((option) => option.id === cubeView.correctOptionId);
     assert.equal(cubeView.questionData.mode, 'cube_right_view');
     assert.deepEqual(correctView.visualData.heights, expectedProjection);
+    assert.deepEqual(new Set(expectedProjection), new Set([1, 2, 3]));
+    assert.equal(expectedProjection.some((height, index) => index > 0 && height > expectedProjection[index - 1]), true);
     assert.equal(new Set(cubeView.options.map((option) => option.value)).size, optionCount);
 
     const fold = makeLogicQuestion('spatial', grade, 3, 3, random);
@@ -367,6 +402,14 @@ test('Firestore serialization round-trips nested visual arrays without nested ar
   assertNoNestedArrays(encoded);
   assert.doesNotThrow(() => JSON.stringify(encoded));
   assert.deepEqual(decodeFirestoreData(encoded), source);
+});
+
+test('Firestore decoding reports malformed nested-array payloads', async () => {
+  const { decodeFirestoreData } = await import(firestoreSerializationUrl);
+  assert.throws(
+    () => decodeFirestoreData({ __bilsemNestedArrayJson: '[invalid' }),
+    /Firestore iç içe dizi verisi çözümlenemedi/
+  );
 });
 
 test('tablet simulations cover all areas, progress in difficulty, and use grade-specific rules', async () => {

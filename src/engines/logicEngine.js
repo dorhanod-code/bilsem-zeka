@@ -16,7 +16,7 @@ const MEMORY_SYMBOLS = [
   'yeşil üçgen',
 ];
 const CUBE_FACES = ['ön yüz', 'arka yüz', 'sol yüz', 'sağ yüz', 'üst yüz', 'alt yüz'];
-const ANTONYM_PAIRS = [
+const FOUNDATION_ANTONYM_PAIRS = [
   ['sıcak', 'soğuk'],
   ['büyük', 'küçük'],
   ['hızlı', 'yavaş'],
@@ -30,27 +30,77 @@ const ANTONYM_PAIRS = [
   ['dolu', 'boş'],
   ['temiz', 'kirli'],
 ];
-const ANALOGY_PAIRS = [
+const FOUNDATION_ANALOGY_PAIRS = [
   ['kuş', 'uçmak', 'balık', 'yüzmek'],
   ['kalem', 'yazmak', 'fırça', 'boyamak'],
-  ['terzi', 'dikmek', 'marangoz', 'yontmak'],
   ['arı', 'vızıldamak', 'kedi', 'miyavlamak'],
   ['makas', 'kesmek', 'süpürge', 'süpürmek'],
-  ['güneş', 'aydınlatmak', 'ısıtıcı', 'ısıtmak'],
-  ['şemsiye', 'yağmurdan korumak', 'güneş gözlüğü', 'ışıktan korumak'],
   ['kitap', 'okumak', 'müzik', 'dinlemek'],
   ['fırın', 'pişirmek', 'buzdolabı', 'soğutmak'],
+  ['güneş', 'aydınlatmak', 'lamba', 'ışık vermek'],
+  ['diş fırçası', 'temizlemek', 'tarak', 'saçları düzeltmek'],
+  ['ayakkabı', 'ayağı korumak', 'şapka', 'başı korumak'],
+  ['çiçek', 'sulamak', 'yemek', 'pişirmek'],
+];
+const STANDARD_ANTONYM_PAIRS = [
+  ...FOUNDATION_ANTONYM_PAIRS.slice(0, 8),
+  ['ıslak', 'kuru'],
+  ['eski', 'yeni'],
+  ['erken', 'geç'],
+  ['az', 'çok'],
+];
+const ADVANCED_ANTONYM_PAIRS = [
+  ['cömert', 'cimri'],
+  ['cesur', 'korkak'],
+  ['sabırlı', 'sabırsız'],
+  ['düzenli', 'dağınık'],
+  ['gürültülü', 'sessiz'],
+  ['geniş', 'dar'],
+  ['derin', 'sığ'],
+  ['başlangıç', 'bitiş'],
+  ['başarılı', 'başarısız'],
+  ['nazik', 'kaba'],
+  ['adil', 'haksız'],
+  ['barış', 'savaş'],
+];
+const STANDARD_ANALOGY_PAIRS = [
+  ...FOUNDATION_ANALOGY_PAIRS.slice(0, 6),
+  ['terzi', 'dikmek', 'marangoz', 'yontmak'],
+  ['güneş', 'aydınlatmak', 'ısıtıcı', 'ısıtmak'],
+  ['şemsiye', 'yağmurdan korumak', 'güneş gözlüğü', 'ışıktan korumak'],
   ['saat', 'zamanı göstermek', 'termometre', 'ısıyı ölçmek'],
+  ['anahtar', 'kilidi açmak', 'makas', 'kesmek'],
+  ['fırın', 'pişirmek', 'dondurucu', 'dondurmak'],
+];
+const ADVANCED_ANALOGY_PAIRS = [
+  ['saat', 'zamanı ölçmek', 'termometre', 'sıcaklığı ölçmek'],
+  ['pusula', 'yön göstermek', 'terazi', 'ağırlığı ölçmek'],
+  ['doktor', 'hastayı iyileştirmek', 'öğretmen', 'öğrenciye öğretmek'],
+  ['tohum', 'bitkiye dönüşmek', 'yumurta', 'kuşa dönüşmek'],
+  ['yazar', 'kitap yazmak', 'besteci', 'müzik bestelemek'],
+  ['arı', 'bal yapmak', 'ipek böceği', 'ipek üretmek'],
+  ['kütüphane', 'kitap ödünç vermek', 'müze', 'eser sergilemek'],
+  ['harita', 'yerleri göstermek', 'takvim', 'tarihleri göstermek'],
+  ['anahtar', 'kilidi açmak', 'şifre', 'hesaba erişmek'],
+  ['fırın', 'ısıtmak', 'buzdolabı', 'soğutmak'],
 ];
 const REFLECTIONS = [
   { axis: 'dikey', source: '←', answer: '→', prompt: 'Dikey aynada' },
-  { axis: 'yatay', source: '↑', answer: '↓', prompt: 'Yatay aynada' },
   { axis: 'dikey', source: '→', answer: '←', prompt: 'Dikey aynada' },
-  { axis: 'yatay', source: '↓', answer: '↑', prompt: 'Yatay aynada' },
+  { axis: 'dikey', source: '↑', answer: '↑', prompt: 'Dikey aynada' },
+  { axis: 'dikey', source: '↓', answer: '↓', prompt: 'Dikey aynada' },
+  { axis: 'dikey', source: '↖', answer: '↗', prompt: 'Dikey aynada' },
   { axis: 'dikey', source: '↗', answer: '↖', prompt: 'Dikey aynada' },
-  { axis: 'yatay', source: '↗', answer: '↘', prompt: 'Yatay aynada' },
   { axis: 'dikey', source: '↙', answer: '↘', prompt: 'Dikey aynada' },
+  { axis: 'dikey', source: '↘', answer: '↙', prompt: 'Dikey aynada' },
+  { axis: 'yatay', source: '↑', answer: '↓', prompt: 'Yatay aynada' },
+  { axis: 'yatay', source: '↓', answer: '↑', prompt: 'Yatay aynada' },
+  { axis: 'yatay', source: '←', answer: '←', prompt: 'Yatay aynada' },
+  { axis: 'yatay', source: '→', answer: '→', prompt: 'Yatay aynada' },
   { axis: 'yatay', source: '↖', answer: '↙', prompt: 'Yatay aynada' },
+  { axis: 'yatay', source: '↙', answer: '↖', prompt: 'Yatay aynada' },
+  { axis: 'yatay', source: '↗', answer: '↘', prompt: 'Yatay aynada' },
+  { axis: 'yatay', source: '↘', answer: '↗', prompt: 'Yatay aynada' },
 ];
 const ARROWS = ['←', '→', '↑', '↓', '↖', '↗', '↙', '↘'];
 
@@ -65,6 +115,16 @@ function shuffle(items, random = Math.random) {
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
+}
+
+function getWordPairs(grade, difficulty, category) {
+  const tier = grade <= 2
+    ? (difficulty >= 4 ? 1 : 0)
+    : (difficulty >= 3 ? 2 : 1);
+  if (category === 'analogy') {
+    return [FOUNDATION_ANALOGY_PAIRS, STANDARD_ANALOGY_PAIRS, ADVANCED_ANALOGY_PAIRS][tier];
+  }
+  return [FOUNDATION_ANTONYM_PAIRS, STANDARD_ANTONYM_PAIRS, ADVANCED_ANTONYM_PAIRS][tier];
 }
 
 function makeOptions(answer, pool, optionCount, random) {
@@ -95,11 +155,9 @@ function getHolePatternKey(holes) {
 }
 
 function makeVisibleCubeStacks(random) {
-  const heights = shuffle(
-    Array.from({ length: 9 }, () => 1 + randomInt(3, random)),
-    random
-  ).sort((a, b) => b - a);
-  return Array.from({ length: 3 }, (_, row) => heights.slice(row * 3, row * 3 + 3));
+  return shuffle([1, 2, 3], random).map((peak) =>
+    shuffle([peak, 1 + randomInt(peak, random), 1 + randomInt(peak, random)], random)
+  );
 }
 
 function makeCubeProjectionOptions(heights, optionCount, random) {
@@ -237,18 +295,20 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
     pool = [answer - step, answer + step, answer - 2 * step, answer + 2 * step];
     questionData.sequence = sequence;
   } else if (category === 'verbal_antonym') {
-    const [word, expected] = ANTONYM_PAIRS[index % ANTONYM_PAIRS.length];
+    const pairs = getWordPairs(normalizedGrade, normalizedDifficulty, category);
+    const [word, expected] = pairs[index % pairs.length];
     answer = expected;
     promptText = `“${word}” kelimesinin zıt anlamlısı hangisidir?`;
     explanation = `“${word}” kelimesinin zıt anlamlısı “${expected}”dır.`;
-    pool = ANTONYM_PAIRS.flat().filter((candidate) => candidate !== word);
+    pool = pairs.flat().filter((candidate) => candidate !== word);
     questionData.word = word;
   } else if (category === 'analogy') {
-    const [left, relation, right, relationAnswer] = ANALOGY_PAIRS[index % ANALOGY_PAIRS.length];
+    const pairs = getWordPairs(normalizedGrade, normalizedDifficulty, category);
+    const [left, relation, right, relationAnswer] = pairs[index % pairs.length];
     answer = relationAnswer;
     promptText = `${left} → ${relation}. ${right} → ?`;
     explanation = `İlk eşleştirmedeki ilişki korunur: ${right} için doğru eylem “${relationAnswer}”dır.`;
-    pool = ANALOGY_PAIRS.map((pair) => pair[3]);
+    pool = pairs.map((pair) => pair[3]);
     questionData.relation = relation;
   } else {
     throw new Error(`Bilinmeyen mantık soru kategorisi: ${category}`);
@@ -275,8 +335,9 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
   };
 }
 
-export function generateLogicTour(category, grade = 1, count = 10, difficulty = 1) {
-  return Array.from({ length: count }, (_, index) =>
-    makeLogicQuestion(category, grade, index, difficulty)
+export function generateLogicTour(category, grade = 1, count = 10, difficulty = 1, random = Math.random) {
+  const indices = shuffle(Array.from({ length: count }, (_, index) => index), random);
+  return indices.map((index) =>
+    makeLogicQuestion(category, grade, index, difficulty, random)
   );
 }

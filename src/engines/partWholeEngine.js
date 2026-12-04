@@ -22,15 +22,22 @@ function combineSlices(first, second, operation) {
 }
 
 function makePartPair(firstCount, secondCount, operation) {
-  let first = [];
-  let second = [];
-  let result = [];
-  do {
-    first = shuffle([0, 1, 2, 3]).slice(0, firstCount);
-    second = shuffle([0, 1, 2, 3]).slice(0, secondCount);
-    result = combineSlices(first, second, operation);
-  } while (operation === 'xor' && result.length === 0);
-  return { first, second, result };
+  for (let attempt = 0; attempt < 32; attempt += 1) {
+    const first = shuffle([0, 1, 2, 3]).slice(0, firstCount);
+    const second = shuffle([0, 1, 2, 3]).slice(0, secondCount);
+    const result = combineSlices(first, second, operation);
+    const hasSharedSlice = first.some((slice) => second.includes(slice));
+    if (operation !== 'xor' || (result.length > 0 && hasSharedSlice)) {
+      return { first, second, result };
+    }
+  }
+
+  const first = Array.from({ length: firstCount }, (_, index) => index);
+  const second = [
+    first[0],
+    ...Array.from({ length: secondCount - 1 }, (_, index) => (index + firstCount) % 4),
+  ];
+  return { first, second, result: combineSlices(first, second, operation) };
 }
 
 function makeDistinctDistractors(answerSlices, row, col, size, optionCount) {
@@ -77,6 +84,7 @@ export function generatePartWholeTour(grade = 1, level = 1, count = 10) {
   const optionCount = grade <= 2 ? 4 : 5;
   const questions = [];
   const signatures = new Set();
+  let duplicateAttempts = 0;
 
   for (let i = 0; i < count; i += 1) {
     let grid;
@@ -123,11 +131,19 @@ export function generatePartWholeTour(grade = 1, level = 1, count = 10) {
       ];
     }
 
+    const ruleExample = grade === 2 && operation === 'xor'
+      ? { first: [0, 1], second: [1, 2], result: [0, 2], color: sourceColor }
+      : null;
     const signature = `${size}|${operation}|${JSON.stringify(grid)}|${answerSlices.join('-')}`;
     if (signatures.has(signature)) {
+      duplicateAttempts += 1;
+      if (duplicateAttempts > 100) {
+        throw new Error(`Parça-bütün turunda ${count} benzersiz soru üretilemedi.`);
+      }
       i -= 1;
       continue;
     }
+    duplicateAttempts = 0;
     signatures.add(signature);
 
     const wrongSlices = makeDistinctDistractors(
@@ -170,6 +186,7 @@ export function generatePartWholeTour(grade = 1, level = 1, count = 10) {
         layout: 'part_whole',
         gridSize: size,
         grid,
+        ...(ruleExample ? { ruleExample } : {}),
       },
       options,
       correctOptionId,

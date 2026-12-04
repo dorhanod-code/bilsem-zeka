@@ -20,12 +20,15 @@ import { generateCipherTour } from '../engines/cipherEngine';
 import { generateSymmetryTour, SYMMETRY_COLORS } from '../engines/symmetryEngine';
 import { generatePartWholeTour } from '../engines/partWholeEngine';
 import { makeLogicQuestion } from '../engines/logicEngine';
-import { CipherSymbol, CipherSymbolStrip, CipherText } from './CipherSymbol';
+import { CipherSymbolStrip, CipherText } from './CipherSymbol';
 import { ShapeSvg } from './ShapeSvg';
 import { storageService } from '../services/storageService';
 import { createQuestionFlag } from '../services/flaggedQuestionService';
 import { verifyParentPin } from '../services/parentPinService';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { useDialogFocus } from '../hooks/useDialogFocus';
+import { CipherQuestionBoard } from './CipherQuestionBoard';
+import { PartWholeRuleExample } from './PartWholeRuleExample';
 
 const MODULE_META = [
   { id: 'matrix', label: 'Matris ve Örüntü', emoji: '🧩' },
@@ -168,83 +171,8 @@ function MatrixPreview({ question, showAnswer }) {
 function CipherPreview({ question, showAnswer }) {
   return (
     <div className="space-y-3">
-      <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-2.5 text-sm">
-        {question.legend && (
-          <div className="flex flex-wrap justify-center gap-1.5">
-            {question.legend.map((pair, i) => (
-              <div
-                key={i}
-                className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 flex items-center gap-1.5 font-extrabold"
-              >
-                <CipherSymbol symbol={pair.symbol} size={24} />
-                <span className="text-slate-400">=</span>
-                <span className="text-indigo-700">{pair.digit}</span>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {question.machineExample && (
-          <div className="bg-indigo-50 border border-indigo-200 rounded-xl px-3 py-2 text-center text-xs font-extrabold text-indigo-900">
-            <div className="flex items-center justify-center gap-2">
-              <CipherSymbolStrip symbols={question.machineExample.symbols} size="sm" />
-              <span>→</span>
-              <span>{question.machineExample.digits.join(' ')}</span>
-            </div>
-          </div>
-        )}
-
-        {question.clueRows && (
-          <div className="space-y-1.5">
-            {question.clueRows.map((row, idx) => (
-              <div
-                key={idx}
-                className="flex items-center justify-center gap-3 bg-white border border-slate-200 rounded-xl px-3 py-1.5 font-bold"
-              >
-                <CipherSymbolStrip symbols={row.symbols} size="sm" />
-                <ArrowRight size={14} className="text-slate-400" />
-                <span className="text-indigo-700">{row.digits.join(' ')}</span>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {question.symbolRows && (
-          <div className="grid grid-cols-2 gap-2">
-            <div className="space-y-1.5">
-              {question.symbolRows.map((row, rIdx) => (
-                <div
-                  key={rIdx}
-                  className={`px-2 py-1.5 rounded-xl border text-center text-base ${
-                    rIdx === question.highlightRowIndex
-                      ? 'bg-amber-50 border-amber-400 font-bold'
-                      : 'bg-white border-slate-200'
-                  }`}
-                >
-                  <CipherSymbolStrip symbols={row} size="sm" />
-                </div>
-              ))}
-            </div>
-            <div className="space-y-1.5">
-              {question.shuffledCodes.map((code, cIdx) => (
-                <div
-                  key={cIdx}
-                  className="px-2 py-1.5 rounded-xl border border-dashed border-indigo-200 bg-indigo-50/40 text-center font-black text-indigo-800"
-                >
-                  {code.join(' ')}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div className="text-center pt-1 border-t border-slate-200 font-extrabold text-amber-800">
-          <div className="flex items-center justify-center gap-2 flex-wrap">
-            <span>Hedef:</span>
-            <CipherSymbolStrip symbols={question.target?.values || []} size="sm" />
-            <span>→ ?</span>
-          </div>
-        </div>
+      <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 text-sm">
+        <CipherQuestionBoard question={question} compact showPrompt={false} />
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -260,7 +188,9 @@ function CipherPreview({ question, showAnswer }) {
               }`}
             >
               <span className="text-xs text-slate-400">{opt.id})</span>
-              <span>{opt.values.join(' ')}</span>
+              {opt.type === 'symbols'
+                ? <CipherSymbolStrip symbols={opt.values} size="sm" />
+                : <span>{opt.values.join(' ')}</span>}
             </div>
           );
         })}
@@ -361,6 +291,7 @@ function PartWholePreview({ question, showAnswer }) {
   const { gridSize, grid } = question.visualData;
   return (
     <div className="space-y-3">
+      <PartWholeRuleExample example={question.visualData.ruleExample} />
       <div
         className="grid gap-2 max-w-xs mx-auto"
         style={{ gridTemplateColumns: `repeat(${gridSize}, minmax(0, 1fr))` }}
@@ -425,6 +356,8 @@ function LogicPreview({ question, showAnswer }) {
 
 export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
   useEscapeKey(onClose);
+  const dialogRef = useRef(null);
+  useDialogFocus(dialogRef);
   const [mathChallenge] = useState(() => {
     const a = Math.floor(Math.random() * 30) + 20;
     const b = Math.floor(Math.random() * 30) + 20;
@@ -600,7 +533,7 @@ export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div role="dialog" aria-modal="true" aria-labelledby="audit-modal-title" className="bg-white w-full max-w-2xl max-h-[90vh] rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="audit-modal-title" className="bg-white w-full max-w-2xl max-h-[90vh] rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
         {/* Başlık */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
           <h2 id="audit-modal-title" className="text-lg font-extrabold text-slate-900 flex items-center gap-2">

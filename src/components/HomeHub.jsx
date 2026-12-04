@@ -136,6 +136,7 @@ export function HomeHub({
             <button
               onClick={onOpenWallet}
               title="Avatarını ve Hediyelerini Gör"
+              aria-label="Avatar ve hediyeleri aç"
               className="w-14 h-14 rounded-2xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-100 flex items-center justify-center text-3xl transition cursor-pointer"
             >
               <AnimatedAvatar

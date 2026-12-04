@@ -20,7 +20,13 @@ export function decodeFirestoreData(value) {
   if (value && typeof value === 'object') {
     const keys = Object.keys(value);
     if (keys.length === 1 && typeof value[NESTED_ARRAY_FIELD] === 'string') {
-      return JSON.parse(value[NESTED_ARRAY_FIELD]);
+      try {
+        return JSON.parse(value[NESTED_ARRAY_FIELD]);
+      } catch (cause) {
+        const error = new Error('Firestore iç içe dizi verisi çözümlenemedi.');
+        error.cause = cause;
+        throw error;
+      }
     }
     return Object.fromEntries(
       Object.entries(value).map(([key, child]) => [key, decodeFirestoreData(child)])

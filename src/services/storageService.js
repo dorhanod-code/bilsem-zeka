@@ -321,14 +321,20 @@ export const storageService = {
 
             if (snap.exists()) {
               const cloud = snap.data();
-              const decodedProfiles = decodeFirestoreData(cloud.profiles);
+              let decodedProfiles;
+              try {
+                decodedProfiles = decodeFirestoreData(cloud.profiles);
+              } catch (error) {
+                reportError(error);
+                return;
+              }
               const cloudProfiles = Array.isArray(decodedProfiles)
                 ? decodedProfiles.map(normalizeProfile).filter(Boolean)
                 : [];
 
               const local = readStore();
               const cloudUpdatedAt = Number(cloud.updatedAt) || 0;
-              if (local.profiles.length > 0 && (!local.updatedAt || local.updatedAt > cloudUpdatedAt)) {
+              if (local.profiles.length > 0 && !local.updatedAt) {
                 const localIds = new Set(local.profiles.map((profile) => profile.id));
                 const cloudOnlyProfiles = cloudProfiles.filter((profile) => !localIds.has(profile.id));
                 const mergedProfiles = [
@@ -346,6 +352,10 @@ export const storageService = {
                       : mergedProfiles[0]?.id || null;
                 writeStore({ profiles: mergedProfiles, activeProfileId });
                 if (typeof onSync === 'function') onSync();
+                return;
+              }
+              if (local.profiles.length > 0 && local.updatedAt > cloudUpdatedAt) {
+                pushToCloud(local);
                 return;
               }
               if (local.profiles.length === 0 && local.updatedAt > cloudUpdatedAt) {

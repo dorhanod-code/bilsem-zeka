@@ -36,9 +36,9 @@ const MODULES = {
 };
 
 export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
-  const [level] = useState(() => profile.stats?.[category]?.unlockedLevel || 1);
-  const [questions] = useState(() =>
-    generateLogicTour(category, profile.grade, 10, level)
+  const [level, setLevel] = useState(() => profile.stats?.[category]?.unlockedLevel || 1);
+  const [questions, setQuestions] = useState(() =>
+    generateLogicTour(category, profile.grade, 10, profile.stats?.[category]?.unlockedLevel || 1)
   );
   const [index, setIndex] = useState(0);
   const [selectedId, setSelectedId] = useState(null);
@@ -46,6 +46,7 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
   const [hiddenMemoryIndex, setHiddenMemoryIndex] = useState(-1);
   const startRef = useRef(0);
   const [summary, setSummary] = useState(null);
+  const [showLevelSelect, setShowLevelSelect] = useState(false);
   const meta = MODULES[category];
 
   useEffect(() => {
@@ -64,6 +65,18 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
   }, [category, current, index, profile.grade]);
 
   const showMemorySequence = category === 'memory' && hiddenMemoryIndex !== index;
+
+  const startLevel = (nextLevel) => {
+    setLevel(nextLevel);
+    setQuestions(generateLogicTour(category, profile.grade, 10, nextLevel));
+    setIndex(0);
+    setSelectedId(null);
+    setCorrectCount(0);
+    setHiddenMemoryIndex(-1);
+    setSummary(null);
+    setShowLevelSelect(false);
+    startRef.current = Date.now();
+  };
 
   const handleAnswer = (optionId) => {
     if (!current || selectedId || (category === 'memory' && showMemorySequence)) return;
@@ -102,6 +115,34 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
     }
   };
 
+  if (showLevelSelect) {
+    const unlockedLevel = profile.stats?.[category]?.unlockedLevel || 1;
+    return (
+      <div className="min-h-screen bg-slate-50 p-4 flex flex-col items-center">
+        <div className="w-full max-w-md space-y-3">
+          <div className="flex items-center justify-between">
+            <button onClick={() => setShowLevelSelect(false)} className="flex items-center gap-2 font-bold text-slate-600">
+              <ArrowLeft size={18} /> Geri
+            </button>
+            <h1 className="font-black text-slate-900">Seviye Seç</h1>
+          </div>
+          {[1, 2, 3, 4, 5].map((candidate) => (
+            <button
+              key={candidate}
+              type="button"
+              disabled={candidate > unlockedLevel}
+              onClick={() => startLevel(candidate)}
+              className="w-full rounded-2xl border-2 border-slate-200 bg-white p-4 text-left font-bold disabled:opacity-45"
+            >
+              Seviye {candidate}
+              {candidate > unlockedLevel && <span className="float-right text-xs text-slate-500">Kilitli</span>}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   if (summary) {
     return (
       <div className="min-h-screen bg-slate-50 p-4 flex items-center justify-center">
@@ -109,7 +150,20 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
           <CheckCircle2 size={48} className="mx-auto text-emerald-600" />
           <h1 className="text-2xl font-black text-slate-900">Tur Tamamlandı</h1>
           <p className="text-slate-600">{summary.correct}/{summary.total} doğru</p>
-          <button onClick={onBack} className="w-full py-3 rounded-2xl bg-indigo-600 text-white font-bold">
+          {summary.passed && summary.nextLevel && (
+            <button onClick={() => startLevel(summary.nextLevel)} className="w-full py-3 rounded-2xl bg-emerald-600 text-white font-bold">
+              Sonraki Seviye
+            </button>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            <button onClick={() => startLevel(level)} className="py-3 rounded-2xl bg-indigo-600 text-white font-bold">
+              Tekrar Dene
+            </button>
+            <button onClick={() => setShowLevelSelect(true)} className="py-3 rounded-2xl border border-slate-200 text-slate-700 font-bold">
+              Seviyeler
+            </button>
+          </div>
+          <button onClick={onBack} className="w-full py-3 rounded-2xl text-slate-600 font-bold">
             Menüye Dön
           </button>
         </div>
@@ -128,6 +182,14 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
           </button>
           <div className="font-black text-slate-900 text-center">{meta.title} • Sv. {level}</div>
           <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setShowLevelSelect(true)}
+              aria-label="Seviye seç"
+              className="p-2 rounded-xl bg-slate-100 text-slate-700"
+            >
+              <ArrowRight size={18} />
+            </button>
             <FlagQuestionButton
               profile={profile}
               category={category}

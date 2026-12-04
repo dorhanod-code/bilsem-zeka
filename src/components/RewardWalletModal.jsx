@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   X,
   Gift,
@@ -19,6 +19,8 @@ import {
 } from '../config/rewards';
 import { AnimatedAvatar } from './AnimatedAvatar';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { useDialogFocus } from '../hooks/useDialogFocus';
+import { verifyParentPin } from '../services/parentPinService';
 
 export function RewardWalletModal({
   profile,
@@ -28,18 +30,16 @@ export function RewardWalletModal({
   onSaveCustomCoupons,
 }) {
   useEscapeKey(onClose);
+  const dialogRef = useRef(null);
+  useDialogFocus(dialogRef);
   const [tab, setTab] = useState('coupons');
   const [confirmRedeemId, setConfirmRedeemId] = useState(null);
+  const [pinBusy, setPinBusy] = useState(false);
+  const hasParentPin = Boolean(profile?.parentPinHash && profile?.parentPinSalt);
 
-  // Veli kilidi (kupon düzenleme sekmesi için)
-  const [mathChallenge] = useState(() => {
-    const a = [6, 7, 8, 9][Math.floor(Math.random() * 4)];
-    const b = [4, 6, 7, 8][Math.floor(Math.random() * 4)];
-    return { a, b, answer: a * b };
-  });
   const [pinInput, setPinInput] = useState('');
   const [parentUnlocked, setParentUnlocked] = useState(false);
-  const [pinError, setPinError] = useState(false);
+  const [pinError, setPinError] = useState('');
   const [savedNotice, setSavedNotice] = useState(false);
 
   const tpl10 = getCouponTemplate(profile, 10);
@@ -61,13 +61,24 @@ export function RewardWalletModal({
   const hasStep10Coupon = earnedCoupons.some((c) => c.step === 10);
   const hasStep16Coupon = earnedCoupons.some((c) => c.step === 16);
 
-  const handleUnlockParent = (e) => {
+  const handleUnlockParent = async (e) => {
     e.preventDefault();
-    if (Number(pinInput.trim()) === mathChallenge.answer) {
+    setPinBusy(true);
+    setPinError(false);
+    try {
+      if (!hasParentPin) {
+        throw new Error('Önce Veli Paneli’nde 4 haneli PIN belirleyin.');
+      }
+      if (!(await verifyParentPin(pinInput, profile))) {
+        throw new Error('PIN yanlış. Tekrar deneyin.');
+      }
       setParentUnlocked(true);
-      setPinError(false);
-    } else {
-      setPinError(true);
+      setPinInput('');
+    } catch (error) {
+      setPinInput('');
+      setPinError(error.message || 'PIN doğrulanamadı.');
+    } finally {
+      setPinBusy(false);
     }
   };
 
@@ -83,7 +94,7 @@ export function RewardWalletModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
-      <div role="dialog" aria-modal="true" aria-labelledby="wallet-modal-title" className="bg-white w-full max-w-xl max-h-[88vh] rounded-3xl shadow-xl border border-slate-200 flex flex-col overflow-hidden">
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="wallet-modal-title" className="bg-white w-full max-w-xl max-h-[88vh] rounded-3xl shadow-xl border border-slate-200 flex flex-col overflow-hidden">
         {/* Başlık */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
           <h2 id="wallet-modal-title" className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
@@ -354,31 +365,36 @@ export function RewardWalletModal({
                 <div>
                   <h3 className="font-extrabold text-slate-900">Veli Onayı Gerekli</h3>
                   <p className="text-xs text-slate-500 mt-1">
-                    Sandıklardan çıkacak gerçek hayat ödül kuponlarını düzenlemek için işlemi çözün:
+                    {hasParentPin
+                      ? 'Ödül kuponlarını düzenlemek için Veli PIN’inizi girin.'
+                      : 'Önce Veli Paneli’nde 4 haneli PIN belirleyin.'}
                   </p>
                 </div>
-                <div className="text-2xl font-black text-indigo-700 bg-indigo-50 py-3 rounded-2xl">
-                  {mathChallenge.a} × {mathChallenge.b} = ?
-                </div>
                 <input
-                  type="number"
+                  type="password"
+                  inputMode="numeric"
+                  pattern="[0-9]{4}"
+                  maxLength={4}
                   value={pinInput}
                   onChange={(e) => {
                     setPinInput(e.target.value);
-                    setPinError(false);
+                    setPinError('');
                   }}
-                  placeholder="Sonucu yazın..."
+                  aria-label="Veli PIN’i"
+                  placeholder="4 haneli PIN"
                   className="w-full px-4 py-3 rounded-xl border border-slate-300 text-center font-bold text-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  required
+                  required={hasParentPin}
+                  disabled={!hasParentPin || pinBusy}
                 />
                 {pinError && (
-                  <p className="text-xs font-bold text-red-600">Yanlış sonuç, tekrar deneyin.</p>
+                  <p role="alert" className="text-xs font-bold text-red-600">{pinError}</p>
                 )}
                 <button
                   type="submit"
-                  className="w-full py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer"
+                  disabled={!hasParentPin || pinBusy}
+                  className="w-full py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold disabled:opacity-50 cursor-pointer"
                 >
-                  Kilidi Aç
+                  {pinBusy ? 'Kontrol ediliyor…' : 'Kilidi Aç'}
                 </button>
               </form>
             ) : (

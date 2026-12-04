@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, Lock, Play, Star, Volume2, XCircle } from 'lucide-react';
 import { generatePartWholeTour } from '../engines/partWholeEngine';
 import { ShapeSvg } from './ShapeSvg';
+import { PartWholeRuleExample } from './PartWholeRuleExample';
 import { storageService } from '../services/storageService';
 import { soundService } from '../services/soundService';
 import { voiceService } from '../services/voiceService';
+import { FlagQuestionButton } from './FlagQuestionButton';
 
 const LEVEL_INFO = [
   { level: 1, title: 'Temel Parça Birleşimi', desc: 'İki parçayı birleştir.' },
@@ -185,10 +187,19 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated }) {
           <button onClick={() => profile.voiceEnabled && voiceService.speak(current.voiceText)} className="p-2 rounded-xl bg-emerald-50 text-emerald-700">
             <Volume2 size={18} />
           </button>
+          <FlagQuestionButton
+            profile={profile}
+            category="part_whole"
+            grade={profile.grade}
+            level={level}
+            question={current}
+            onSaved={onProfileUpdated}
+          />
         </div>
 
         <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-4">
           <p className="font-extrabold text-slate-900 text-center">{current.promptText}</p>
+          <PartWholeRuleExample example={current.visualData.ruleExample} />
           <div
             className="grid gap-2 max-w-sm mx-auto"
             style={{ gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))` }}

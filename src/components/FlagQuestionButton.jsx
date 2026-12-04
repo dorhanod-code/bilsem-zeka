@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Flag, X, Check } from 'lucide-react';
 import { storageService } from '../services/storageService';
 import { createQuestionFlag } from '../services/flaggedQuestionService';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 
 const FLAG_REASONS = [
   'Görsel / ekran taşması var',
@@ -26,6 +27,8 @@ export function FlagQuestionButton({
   const open = openQuestionId === question?.id;
   const flagged = flaggedQuestionId === question?.id;
   useEscapeKey(() => setOpenQuestionId(null), open);
+  const dialogRef = useRef(null);
+  useDialogFocus(dialogRef, open);
 
   if (!profile || !question) return null;
 
@@ -74,7 +77,7 @@ export function FlagQuestionButton({
 
       {open && (
         <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
-          <div role="dialog" aria-modal="true" aria-labelledby="flag-modal-title" className="bg-white w-full max-w-sm rounded-3xl shadow-xl border border-slate-200 p-5 space-y-4">
+          <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="flag-modal-title" className="bg-white w-full max-w-sm rounded-3xl shadow-xl border border-slate-200 p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 id="flag-modal-title" className="font-extrabold text-slate-900 flex items-center gap-2 text-base">
                 <Flag size={18} className="text-rose-600" /> Soruyu İncelemeye Al
@@ -112,6 +115,7 @@ export function FlagQuestionButton({
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="Kısa not (isteğe bağlı)..."
+                aria-label="İşaretleme için kısa not, isteğe bağlı"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"
               />
 

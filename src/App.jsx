@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef, useCallback } from 'react';
 import {
   Volume2,
   VolumeX,
@@ -34,14 +34,17 @@ import { generateCipherTour } from './engines/cipherEngine';
 import { generatePartWholeTour } from './engines/partWholeEngine';
 import { makeLogicQuestion } from './engines/logicEngine';
 import { ShapeSvg } from './components/ShapeSvg';
-import { CipherSymbolStrip } from './components/CipherSymbol';
+import { CipherSymbolStrip, CipherText, cipherTextForSpeech } from './components/CipherSymbol';
 import { CipherQuestionBoard } from './components/CipherQuestionBoard';
+import { PartWholeRuleExample } from './components/PartWholeRuleExample';
 import { ParentModal } from './components/ParentModal';
 import { HomeHub } from './components/HomeHub';
 import { RewardWalletModal } from './components/RewardWalletModal';
 import { ChestRevealModal } from './components/ChestRevealModal';
 import { AuditCenterModal } from './components/AuditCenterModal';
 import { FlagQuestionButton } from './components/FlagQuestionButton';
+import { useEscapeKey } from './hooks/useEscapeKey';
+import { useDialogFocus } from './hooks/useDialogFocus';
 import { AnimatedAvatar } from './components/AnimatedAvatar';
 
 const SymmetryGame = lazy(() =>
@@ -242,6 +245,9 @@ export default function App() {
 
   // Modallar
   const [showBadges, setShowBadges] = useState(false);
+  const badgesDialogRef = useRef(null);
+  useEscapeKey(() => setShowBadges(false), showBadges);
+  useDialogFocus(badgesDialogRef, showBadges);
   const [showWallet, setShowWallet] = useState(false);
   const [showParent, setShowParent] = useState(false);
   const [showAudit, setShowAudit] = useState(false);
@@ -298,24 +304,69 @@ export default function App() {
   const memoryPreviewDurationMs =
     (activeMemoryQuestion?.questionData?.previewDurationSec || 5) * 1000;
 
-  const refreshProfiles = () => {
+  const refreshProfiles = useCallback(() => {
     setProfiles(storageService.getProfiles());
     setActiveProfile(storageService.getActiveProfile());
-  };
+  }, []);
+
+  const submitExamAnswer = useCallback((optId) => {
+    const currentQ = examQuestions[examIndex];
+    if (!currentQ || !activeProfile) return;
+
+    const elapsed = Date.now() - questionStartRef.current;
+    const isCorrect = optId === currentQ.correctOptionId;
+    const nextResults = [
+      ...examResults,
+      {
+        question: currentQ,
+        category: currentQ.category,
+        selectedId: optId,
+        isCorrect,
+        responseTimeMs: elapsed,
+      },
+    ];
+
+    if (examIndex + 1 < examQuestions.length) {
+      if (activeProfile.voiceEnabled) soundService.playClick();
+      const rule = GRADE_RULES[activeProfile.grade];
+      setExamResults(nextResults);
+      setExamIndex((i) => i + 1);
+      setExamTimeLeft(rule.timePerQuestionSec);
+      questionStartRef.current = Date.now();
+    } else {
+      const summary = storageService.recordExamResult(activeProfile.id, {
+        results: nextResults,
+        examNumber: activeExamMeta.number,
+        examTitle: activeExamMeta.title,
+      });
+      setExamResults(nextResults);
+      setExamSummary(summary);
+      refreshProfiles();
+      if (activeProfile.voiceEnabled) soundService.playFanfare();
+      setScreen('exam_result');
+    }
+  }, [
+    activeExamMeta,
+    activeProfile,
+    examIndex,
+    examQuestions,
+    examResults,
+    refreshProfiles,
+  ]);
 
   useEffect(() => {
     const unsubscribe = storageService.subscribeCloud(() => {
       refreshProfiles();
     });
     return () => unsubscribe && unsubscribe();
-  }, []);
+  }, [refreshProfiles]);
 
   useEffect(() => {
     if (!activeProfile) return;
     soundService.setVolume(
       activeProfile.voiceEnabled ? (activeProfile.soundVolume ?? 0.7) : 0
     );
-  }, [activeProfile?.id, activeProfile?.soundVolume, activeProfile?.voiceEnabled]);
+  }, [activeProfile]);
 
   useEffect(() => {
     if (!memoryPreviewKey) return undefined;
@@ -340,7 +391,7 @@ export default function App() {
       setExamTimeLeft((t) => t - 1);
     }, 1000);
     return () => clearInterval(timer);
-  }, [screen, examTimeLeft, examIndex]);
+  }, [screen, examTimeLeft, examIndex, submitExamAnswer]);
 
   const handleToggleVoice = () => {
     if (!activeProfile) return;
@@ -474,16 +525,19 @@ export default function App() {
     setTourSelectedId(null);
     setTourCorrect(0);
     setTourCategoryResults({});
-    setTourCategoryResults({});
     setTourTimeMs(0);
     setTourResult(null);
     questionStartRef.current = Date.now();
     setScreen('adventure_discovery');
 
-    if (activeProfile.voiceEnabled && list[0]?.voiceText) {
-      voiceService.speak(list[0].voiceText);
-    }
   };
+
+  useEffect(() => {
+    const currentQuestion = tourQuestions[tourIndex];
+    if (screen === 'practice_matrix' && activeProfile?.voiceEnabled && currentQuestion?.voiceText) {
+      voiceService.speak(currentQuestion.voiceText);
+    }
+  }, [screen, activeProfile?.voiceEnabled, tourQuestions, tourIndex]);
 
   const grantStepChestReward = (step, advanceMap = true) => {
     const latest = storageService.getActiveProfile() || activeProfile;
@@ -588,9 +642,6 @@ export default function App() {
     questionStartRef.current = Date.now();
     setScreen('practice_matrix');
 
-    if (activeProfile.voiceEnabled && list[0]?.voiceText) {
-      voiceService.speak(list[0].voiceText);
-    }
   };
 
   const handleTourAnswer = (optId) => {
@@ -628,7 +679,7 @@ export default function App() {
       else soundService.playWrong();
 
       setTimeout(() => {
-        voiceService.speak(isCorrect ? 'Harika, doğru cevap!' : currentQ.explanation);
+        voiceService.speak(isCorrect ? 'Harika, doğru cevap!' : cipherTextForSpeech(currentQ.explanation));
       }, 280);
     }
   };
@@ -796,7 +847,7 @@ export default function App() {
     } else if (activeProfile.voiceEnabled) {
       soundService.playWrong();
       setTimeout(() => {
-        voiceService.speak(q.explanation);
+        voiceService.speak(cipherTextForSpeech(q.explanation));
       }, 280);
     }
   };
@@ -843,44 +894,6 @@ export default function App() {
     if (activeProfile.voiceEnabled) {
       soundService.playClick();
       voiceService.speak(`${meta.title} başladı. Sorular kolaydan zora ilerleyecek, başarılar!`);
-    }
-  };
-
-  const submitExamAnswer = (optId) => {
-    const currentQ = examQuestions[examIndex];
-    if (!currentQ || !activeProfile) return;
-
-    const elapsed = Date.now() - questionStartRef.current;
-    const isCorrect = optId === currentQ.correctOptionId;
-    const nextResults = [
-      ...examResults,
-      {
-        question: currentQ,
-        category: currentQ.category,
-        selectedId: optId,
-        isCorrect,
-        responseTimeMs: elapsed,
-      },
-    ];
-
-    if (examIndex + 1 < examQuestions.length) {
-      if (activeProfile.voiceEnabled) soundService.playClick();
-      const rule = GRADE_RULES[activeProfile.grade];
-      setExamResults(nextResults);
-      setExamIndex((i) => i + 1);
-      setExamTimeLeft(rule.timePerQuestionSec);
-      questionStartRef.current = Date.now();
-    } else {
-      const summary = storageService.recordExamResult(activeProfile.id, {
-        results: nextResults,
-        examNumber: activeExamMeta.number,
-        examTitle: activeExamMeta.title,
-      });
-      setExamResults(nextResults);
-      setExamSummary(summary);
-      refreshProfiles();
-      if (activeProfile.voiceEnabled) soundService.playFanfare();
-      setScreen('exam_result');
     }
   };
 
@@ -1072,13 +1085,14 @@ export default function App() {
 
         {showBadges && (
           <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white w-full max-w-lg rounded-3xl shadow-xl border border-slate-200 p-6">
+            <div ref={badgesDialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="badges-modal-title" className="bg-white w-full max-w-lg rounded-3xl shadow-xl border border-slate-200 p-6">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                <h2 id="badges-modal-title" className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
                   <Award className="text-purple-600" /> Rozet Koleksiyonu ({unlockedCount}/{badges.length})
                 </h2>
                 <button
                   onClick={() => setShowBadges(false)}
+                  aria-label="Rozet penceresini kapat"
                   className="p-2 rounded-xl hover:bg-slate-100 text-slate-500 cursor-pointer"
                 >
                   <X size={20} />
@@ -1469,6 +1483,7 @@ if (screen === 'game_symmetry') {
             </div>
           ) : question.category === 'part_whole' ? (
             <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200">
+              <PartWholeRuleExample example={question.visualData.ruleExample} />
               <div
                 className="grid gap-2 max-w-sm mx-auto"
                 style={{ gridTemplateColumns: `repeat(${question.visualData.gridSize}, minmax(0, 1fr))` }}
@@ -1553,7 +1568,11 @@ if (screen === 'game_symmetry') {
                       ? 'Harika! Doğru Cevap (+10 ⭐)'
                       : `Doğru Cevap: ${question.correctOptionId} şıkkı (Hata Kutusuna Eklendi)`}
                   </div>
-                  <p className="text-sm text-slate-700 mt-0.5">{question.explanation}</p>
+                  <p className="text-sm text-slate-700 mt-0.5">
+                    {question.category === 'cipher'
+                      ? <CipherText text={question.explanation} />
+                      : question.explanation}
+                  </p>
                 </div>
               </div>
 
@@ -1833,6 +1852,11 @@ if (screen === 'game_symmetry') {
             <div className="bg-white border border-slate-200 rounded-3xl p-5">
               <CipherQuestionBoard question={q} showPrompt={false} />
             </div>
+          ) : q.category === 'part_whole' ? (
+            <div className="bg-white border border-slate-200 rounded-3xl p-4 space-y-3">
+              <PartWholeRuleExample example={q.visualData.ruleExample} />
+              <QuestionBoard visualData={q.visualData} accent="rose" blankMark />
+            </div>
           ) : q.visualData?.kind ? (
             <div className="bg-white border border-slate-200 rounded-3xl p-4 flex justify-center">
               <ShapeSvg {...q.visualData} size={220} />
@@ -1924,7 +1948,9 @@ if (screen === 'game_symmetry') {
                       ? 'Süper! Hata Kutusundan Temizlendi (+10 ⭐)'
                       : `Doğru Cevap: ${q.correctOptionId} şıkkı (Daha sonra tekrar dene)`}
                   </div>
-                  <p className="text-sm text-slate-700 mt-0.5">{q.explanation}</p>
+                  <p className="text-sm text-slate-700 mt-0.5">
+                    {q.category === 'cipher' ? <CipherText text={q.explanation} /> : q.explanation}
+                  </p>
                 </div>
               </div>
 
@@ -2134,7 +2160,11 @@ if (screen === 'game_symmetry') {
                     {res.isCorrect ? 'Doğru' : `Yanlış (Doğru: ${res.question.correctOptionId})`}
                   </div>
                   {!res.isCorrect && (
-                    <p className="text-xs text-slate-600 mt-0.5">{res.question.explanation}</p>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      {res.question.category === 'cipher'
+                        ? <CipherText text={res.question.explanation} />
+                        : res.question.explanation}
+                    </p>
                   )}
                 </div>
                 <span className="text-xs font-bold text-slate-500 shrink-0">

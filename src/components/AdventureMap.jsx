@@ -15,6 +15,7 @@ import {
 import { DAILY_GIFT_AVATAR, getRewardForStep } from '../config/rewards';
 import { ChestRevealModal } from './ChestRevealModal';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 
 export const ADVENTURE_NODES = [
   { step: 1, x: 190, y: 175, type: 'mission', zone: 'Roket Vadisi', title: 'İlk Keşif', level: 1, questionCount: 5, minCorrect: 4, bonusStars: 20 },
@@ -176,6 +177,8 @@ export function AdventureMap({
   const [selectedNode, setSelectedNode] = useState(null);
   const [activeReveal, setActiveReveal] = useState(null);
   const mapScrollRef = useRef(null);
+  const dialogRef = useRef(null);
+  useDialogFocus(dialogRef, Boolean(selectedNode));
   useEscapeKey(() => setSelectedNode(null), Boolean(selectedNode));
 
   const currentStep = profile.adventureStep || 1;
@@ -715,7 +718,7 @@ export function AdventureMap({
       {/* Durak Görev Onay Penceresi */}
       {selectedNode && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div role="dialog" aria-modal="true" aria-labelledby="adventure-node-title" className="bg-white w-full max-w-sm rounded-3xl shadow-xl border border-slate-200 p-6 space-y-4">
+          <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="adventure-node-title" className="bg-white w-full max-w-sm rounded-3xl shadow-xl border border-slate-200 p-6 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <span className="inline-block px-2.5 py-0.5 rounded-full bg-lime-100 text-lime-800 text-xs font-extrabold mb-1">
@@ -735,7 +738,7 @@ export function AdventureMap({
             <div className="bg-slate-50 rounded-2xl p-4 space-y-1.5 text-sm text-slate-700 border border-slate-200">
               <div className="flex justify-between">
                 <span>Görev Türü:</span>
-                <strong>Matris (Seviye {selectedNode.level})</strong>
+                <strong>Karma Test (Seviye {selectedNode.level})</strong>
               </div>
               <div className="flex justify-between">
                 <span>Soru Sayısı:</span>

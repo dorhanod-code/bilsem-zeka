@@ -53,6 +53,10 @@ Denemeler bölümünde 40 veya 49 soruluk tablet simülasyonu bulunur. Soru baş
 
 Profil oluşturma ve ana ekranda 1–3. sınıflar “BİLSEM Sınav Düzeyi”, 4. sınıf ise “İleri Zeka & Bireysel Gelişim” olarak etiketlenir; 4. sınıf etiketi sınava girilebilirlik anlamına gelmez.
 
+## Kurulum ve çevrim dışı kullanım
+
+Uygulama HTTPS üzerinden yayımlandığında Android Chrome'da ana ekrana yüklenebilir. Service worker uygulama kabuğunu ve aynı kaynaktan yüklenen dosyaları önbelleğe alır; ilk açılış ve soru verilerinin önceden indirilmesi için internet bağlantısı gerekir. Firebase eşitlemesi çevrim dışıyken çalışmaz; yerel kayıt ve önbelleğe alınmış uygulama kullanılabilir. Geliştirme sunucusunda service worker kaydedilmez.
+
 ## Uyarlanabilir Macera
 
 Yanıtlar kategori bazında kaydedilir. Üç doğru yanıt zorluğu bir kademe artırır, arka arkaya iki yanlış yanıt bir kademe düşürür (1–5 aralığı). Macera etkin test modüllerini karıştırır ve başarı oranı %70'in altında olan alanları daha sık seçer. Sorular mevcut yerel motorlarla üretilir; bu özellik dış yapay zekâ servisi kullanmaz.

@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Sparkles, Star, Ticket, Check, X } from 'lucide-react';
 import { soundService } from '../services/soundService';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 
 const CONFETTI_PIECES = [
   { left: '8%', color: '#f59e0b', delay: '0ms' },
@@ -26,6 +27,8 @@ export function ChestRevealModal({
   soundEnabled = true,
 }) {
   useEscapeKey(onClose, Boolean(reward));
+  const dialogRef = useRef(null);
+  useDialogFocus(dialogRef, Boolean(reward));
   const [phase, setPhase] = useState(alreadyOpened ? 'opened' : 'closed');
   const [equipped, setEquipped] = useState(
     Boolean(reward?.avatar && currentAvatar === reward.avatar.emoji)
@@ -79,7 +82,7 @@ export function ChestRevealModal({
         }
       `}</style>
 
-      <div role="dialog" aria-modal="true" aria-labelledby="chest-modal-title" className="relative bg-white w-full max-w-md rounded-3xl shadow-2xl border-2 border-amber-200 p-6 sm:p-7 text-center overflow-hidden">
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="chest-modal-title" className="relative bg-white w-full max-w-md rounded-3xl shadow-2xl border-2 border-amber-200 p-6 sm:p-7 text-center overflow-hidden">
         {phase === 'opened' && (
           <div className="pointer-events-none absolute inset-x-0 top-0 h-56 overflow-hidden">
             {CONFETTI_PIECES.map((c, idx) => (
