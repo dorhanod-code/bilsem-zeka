@@ -23,6 +23,7 @@ export const GRADE_RULES = {
   1: {
     grade: 1,
     label: '1. Sınıf',
+    programLabel: 'BİLSEM Sınav Düzeyi',
     optionsCount: 4,
     examQuestionCount: 25,
     timePerQuestionSec: 45,
@@ -35,6 +36,7 @@ export const GRADE_RULES = {
   2: {
     grade: 2,
     label: '2. Sınıf',
+    programLabel: 'BİLSEM Sınav Düzeyi',
     optionsCount: 4,
     examQuestionCount: 30,
     timePerQuestionSec: 45,
@@ -47,6 +49,7 @@ export const GRADE_RULES = {
   3: {
     grade: 3,
     label: '3. Sınıf',
+    programLabel: 'BİLSEM Sınav Düzeyi',
     optionsCount: 5,
     examQuestionCount: 35,
     timePerQuestionSec: 50,
@@ -59,6 +62,7 @@ export const GRADE_RULES = {
   4: {
     grade: 4,
     label: '4. Sınıf',
+    programLabel: 'İleri Zeka & Bireysel Gelişim',
     optionsCount: 5,
     examQuestionCount: 40,
     timePerQuestionSec: 55,

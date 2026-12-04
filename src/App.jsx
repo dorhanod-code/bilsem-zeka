@@ -22,7 +22,8 @@ import { DAILY_GIFT_AVATAR, getRewardForStep } from './config/rewards';
 import { storageService, getProfileBadges } from './services/storageService';
 import { voiceService } from './services/voiceService';
 import { soundService } from './services/soundService';
-import { getAdaptiveDifficulty } from './services/adaptiveLearning';
+import { createAdaptiveCategoryPlan, getAdaptiveDifficulty } from './services/adaptiveLearning';
+import { TEST_MODULES } from './config/catalog';
 import {
   MATRIX_LEVEL_INFO,
   generateMatrixTour,
@@ -30,7 +31,9 @@ import {
 } from './engines/matrixEngine';
 import { generateCipherTour } from './engines/cipherEngine';
 import { generatePartWholeTour } from './engines/partWholeEngine';
+import { makeLogicQuestion } from './engines/logicEngine';
 import { ShapeSvg } from './components/ShapeSvg';
+import { CipherSymbolStrip } from './components/CipherSymbol';
 import { ParentModal } from './components/ParentModal';
 import { HomeHub } from './components/HomeHub';
 import { RewardWalletModal } from './components/RewardWalletModal';
@@ -53,6 +56,9 @@ const WorkshopGame = lazy(() =>
 );
 const PartWholeGame = lazy(() =>
   import('./components/PartWholeGame').then((module) => ({ default: module.PartWholeGame }))
+);
+const TabletSimulation = lazy(() =>
+  import('./components/TabletSimulation').then((module) => ({ default: module.TabletSimulation }))
 );
 
 const AVATARS = ['🐱', '🦊', '🦉', '🦁', '🐼', '🚀', '🦄'];
@@ -81,23 +87,10 @@ function buildNextAdventureDaily(profile) {
 
 function buildAdventureBatch(profile, node) {
   const count = node.questionCount || 5;
-  const categories = ['matrix', 'cipher', 'part_whole'];
-  const weakness = categories
-    .map((category) => {
-      const stat = profile.stats?.[category] || { solved: 0, correct: 0 };
-      const accuracy = stat.solved > 0 ? stat.correct / stat.solved : 0.5;
-      return { category, accuracy };
-    })
-    .sort((a, b) => a.accuracy - b.accuracy)[0]?.category;
-
-  const plan = Array.from({ length: count }, (_, index) =>
-    index === 0 ? weakness || 'matrix' : categories[(node.step + index) % categories.length]
-  );
-  plan.push(...Array(Math.max(0, count - plan.length)).fill('matrix'));
-
-  const uniquePlan = plan.slice(0, count);
+  const categories = TEST_MODULES.filter((module) => module.active).map((module) => module.id);
+  const plan = createAdaptiveCategoryPlan(profile, categories, count);
   const questions = [];
-  uniquePlan.forEach((category) => {
+  plan.forEach((category) => {
     questions.push(generateAdventureQuestion(profile, category, questions));
   });
   return questions;
@@ -114,23 +107,26 @@ function getQuestionSignature(question) {
     question.visualData,
     question.legend,
     question.target,
+    question.questionData,
+    question.options,
   ]);
 }
 
 function generateAdventureQuestion(profile, category, existingQuestions = []) {
   const difficulty = getAdventureDifficulty(profile, category);
-  const generate = () => {
+  const generate = (attempt = 0) => {
     if (category === 'cipher') return generateCipherTour(profile.grade, difficulty, 1)[0];
     if (category === 'part_whole') {
       return generatePartWholeTour(profile.grade, difficulty, 1)[0];
     }
-    return generateMatrixTour(profile.grade, difficulty, 1)[0];
+    if (category === 'matrix') return generateMatrixTour(profile.grade, difficulty, 1)[0];
+    return makeLogicQuestion(category, profile.grade, existingQuestions.length + attempt, difficulty);
   };
 
   const signatures = new Set(existingQuestions.map(getQuestionSignature));
   let question = generate();
-  for (let attempt = 0; attempt < 6 && signatures.has(getQuestionSignature(question)); attempt += 1) {
-    question = generate();
+  for (let attempt = 1; attempt <= 6 && signatures.has(getQuestionSignature(question)); attempt += 1) {
+    question = generate(attempt);
   }
 
   return {
@@ -173,28 +169,30 @@ function buildExamBatch(grade, count) {
   return questions.sort((a, b) => (a.difficulty || a.level || 1) - (b.difficulty || b.level || 1));
 }
 
-function QuestionBoard({ visualData, accent = 'indigo' }) {
+function QuestionBoard({ visualData, accent = 'indigo', compact = false, blankMark = true }) {
   const blankBorder =
     accent === 'rose'
       ? 'border-dashed border-rose-400 bg-rose-50/70'
       : 'border-dashed border-indigo-400 bg-indigo-50/70';
   const blankText = accent === 'rose' ? 'text-rose-500' : 'text-indigo-500';
+  const boardPadding = compact ? 'p-1 rounded-xl' : 'p-5 sm:p-7 rounded-3xl';
+  const cellSize = compact ? 'w-9 h-9 rounded-lg' : 'w-20 h-20 sm:w-24 sm:h-24 rounded-2xl';
 
   if (visualData?.layout === 'sequence') {
     const seq = visualData.sequence || [];
     return (
-      <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200 flex items-center justify-center flex-wrap gap-2 sm:gap-3">
+      <div className={`bg-white ${boardPadding} shadow-sm border border-slate-200 flex items-center justify-center flex-wrap ${compact ? 'gap-1' : 'gap-2 sm:gap-3'}`}>
         {seq.map((cell, idx) => (
           <div key={idx} className="flex items-center gap-2 sm:gap-3">
             <div
-              className={`w-18 h-18 sm:w-24 sm:h-24 rounded-2xl border-2 flex items-center justify-center ${
+              className={`${cellSize} border-2 flex items-center justify-center ${
                 cell === null ? blankBorder : 'border-slate-200 bg-slate-50'
               }`}
             >
               {cell ? (
-                <ShapeSvg {...cell} size={62} />
+                <ShapeSvg {...cell} size={compact ? 24 : 62} />
               ) : (
-                <span className={`text-3xl sm:text-4xl font-black ${blankText}`}>?</span>
+                blankMark && <span className={`text-2xl sm:text-4xl font-black ${blankText}`}>?</span>
               )}
             </div>
             {idx < seq.length - 1 && (
@@ -208,22 +206,24 @@ function QuestionBoard({ visualData, accent = 'indigo' }) {
 
   const { gridSize = 3, grid = [] } = visualData || {};
   return (
-    <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200 flex justify-center">
+    <div className={`bg-white ${boardPadding} shadow-sm border border-slate-200 flex justify-center`}>
       <div
-        className="grid gap-3"
+        className={`grid ${compact ? 'gap-0.5' : 'gap-3'}`}
         style={{ gridTemplateColumns: `repeat(${gridSize}, minmax(0, 1fr))` }}
       >
         {grid.flat().map((cell, idx) => (
           <div
             key={idx}
-            className={`w-20 h-20 sm:w-24 sm:h-24 rounded-2xl border-2 flex items-center justify-center ${
-              cell === null ? blankBorder : 'border-slate-200 bg-slate-50'
+            className={`${cellSize} border-2 flex items-center justify-center ${
+              cell === null
+                ? blankMark ? blankBorder : 'border-slate-100 bg-white'
+                : 'border-slate-200 bg-slate-50'
             }`}
           >
             {cell ? (
-              <ShapeSvg {...cell} size={gridSize === 2 ? 78 : 68} />
+              <ShapeSvg {...cell} size={compact ? 26 : gridSize === 2 ? 78 : 68} />
             ) : (
-              <span className={`text-4xl font-black ${blankText}`}>?</span>
+              blankMark && <span className={`text-2xl sm:text-4xl font-black ${blankText}`}>?</span>
             )}
           </div>
         ))}
@@ -262,6 +262,7 @@ export default function App() {
   const [tourTimeMs, setTourTimeMs] = useState(0);
   const [tourResult, setTourResult] = useState(null);
   const [tourCategoryResults, setTourCategoryResults] = useState({});
+  const [memoryPreview, setMemoryPreview] = useState({ key: null, hidden: true });
   const questionStartRef = useRef(Date.now());
 
   // Deneme Sınavı durumu
@@ -281,6 +282,19 @@ export default function App() {
   const [mistakeIdx, setMistakeIdx] = useState(0);
   const [mistakeSelectedId, setMistakeSelectedId] = useState(null);
   const [mistakeFixedCount, setMistakeFixedCount] = useState(0);
+  const activeTourQuestion = tourQuestions[tourIndex];
+  const activeMemoryQuestion =
+    screen === 'practice_matrix'
+      ? activeTourQuestion
+      : screen === 'review_mistakes'
+      ? mistakeQueue[mistakeIdx]?.question
+      : null;
+  const memoryPreviewKey =
+    activeMemoryQuestion?.category === 'memory'
+      ? `${screen}:${activeMemoryQuestion.id}`
+      : null;
+  const memoryPreviewDurationMs =
+    (activeMemoryQuestion?.questionData?.previewDurationSec || 5) * 1000;
 
   const refreshProfiles = () => {
     setProfiles(storageService.getProfiles());
@@ -300,6 +314,14 @@ export default function App() {
       activeProfile.voiceEnabled ? (activeProfile.soundVolume ?? 0.7) : 0
     );
   }, [activeProfile?.id, activeProfile?.soundVolume, activeProfile?.voiceEnabled]);
+
+  useEffect(() => {
+    if (!memoryPreviewKey) return undefined;
+    const timer = window.setTimeout(() => {
+      setMemoryPreview({ key: memoryPreviewKey, hidden: true });
+    }, memoryPreviewDurationMs);
+    return () => window.clearTimeout(timer);
+  }, [memoryPreviewKey, memoryPreviewDurationMs]);
 
   useEffect(() => {
     return () => voiceService.stop();
@@ -419,22 +441,30 @@ export default function App() {
     if (activeProfile.voiceEnabled) soundService.playClick();
 
     const list = buildAdventureBatch(activeProfile, node);
+    const firstCategory = list[0]?.category || 'matrix';
+    const module = TEST_MODULES.find((item) => item.id === firstCategory);
+    const hints = {
+      matrix: ['Örüntü İpucu', 'Şekil, renk, yön veya adette hangi kural değişiyor? Bir örüntü adımı ilerle.'],
+      cipher: ['Şifre İpucu', 'Önce sembolleri eşleştir, sonra hedef dizideki sıra ve yerleri kontrol et.'],
+      part_whole: ['Parça-Bütün İpucu', 'Parçaları birleştir; birleşen veya ortak dilimleri sorudaki kurala göre incele.'],
+      analogy: ['Benzeşim İpucu', 'İlk iki öğe arasındaki ilişkiyi bul ve aynı ilişkiyi diğer çiftte uygula.'],
+      memory: ['Bellek İpucu', 'Kısa süre gösterilen diziyi dikkatle incele; sonra hatırladığın öğeyi seç.'],
+      spatial: ['Uzamsal Düşünme İpucu', 'Küp yığınlarında görünmeyen alt küpleri de say; görünüş sorularında her sırayı dikkatle karşılaştır.'],
+      shadow_reflection: ['Gölge ve Yansıma İpucu', 'Ayna eksenini belirle; yatay ve dikey yansımada değişen yönleri ayrı düşün.'],
+      number_sequence: ['Sayı Dizisi İpucu', 'Ardışık sayılar arasındaki artış veya azalış miktarını karşılaştır.'],
+      verbal_antonym: ['Kelime İpucu', 'Kelimenin anlamını düşün ve ona karşıt olan anlamı seç.'],
+    };
+    const [hintTitle, hintText] = hints[firstCategory] || [
+      `${module?.title || 'Beceri'} İpucu`,
+      'Soruyu dikkatle incele ve seçenekleri verilen kurala göre karşılaştır.',
+    ];
     setActiveAdventureNode(node);
     setAdventureDiscovery({
       node,
-      category: list[0]?.category || 'matrix',
-      title:
-        list[0]?.category === 'cipher'
-          ? 'Şifre İpucu'
-          : list[0]?.category === 'part_whole'
-          ? 'Parça-Bütün İpucu'
-          : 'Örüntü İpucu',
-      text:
-        list[0]?.category === 'cipher'
-          ? 'Önce sembolleri eşleştir, sonra hedef dizideki sıra ve yerleri kontrol et.'
-          : list[0]?.category === 'part_whole'
-          ? 'Her parçayı eksik bütüne göre birleştir; dilimlerin birleştiği yeri incele.'
-          : 'Şekil, renk, yön veya adette hangi kural değişiyor? Bir örüntü adımı ilerle.',
+      category: firstCategory,
+      emoji: module?.emoji || '🧩',
+      title: hintTitle,
+      text: hintText,
     });
     setTourLevel(node.level);
     setTourQuestions(list);
@@ -880,7 +910,7 @@ export default function App() {
                     <div>
                       <div className="font-bold text-slate-900">{p.name}</div>
                       <div className="text-xs text-slate-500">
-                        {p.grade}. Sınıf • ⭐ {p.stars}
+                        {p.grade}. Sınıf • {GRADE_RULES[p.grade].programLabel} • ⭐ {p.stars}
                       </div>
                     </div>
                   </div>
@@ -930,10 +960,17 @@ export default function App() {
                         : 'bg-white text-slate-700 border-slate-200 hover:border-indigo-300'
                     }`}
                   >
-                    {g}. Sınıf
+                    <span>{g}. Sınıf</span>
+                    <span className="block text-[9px] leading-tight font-semibold">
+                      {g === 4 ? 'İleri Gelişim' : 'BİLSEM düzeyi'}
+                    </span>
                   </button>
                 ))}
               </div>
+              <p className="mt-2 text-xs text-slate-500">
+                {GRADE_RULES[newGrade].programLabel}
+                {newGrade === 4 && ' — 4. sınıf BİLSEM öğrenci tanılama sınav düzeyi değildir.'}
+              </p>
             </div>
 
             <div>
@@ -1013,6 +1050,7 @@ export default function App() {
             ) setScreen(`game_${gameId}`);
           }}
           onStartExam={(exam) => startMiniExam(exam)}
+          onStartTabletSimulation={() => setScreen('tablet_simulation')}
           onStartMistakeReview={startMistakeReview}
           onStartAdventureNode={startAdventureNode}
           onClaimAdventureEgg={handleClaimAdventureEgg}
@@ -1092,6 +1130,29 @@ export default function App() {
       </>
     );
   }
+  if (screen === 'tablet_simulation') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-slate-50 grid place-items-center font-bold">Simülasyon yükleniyor...</div>}>
+        <TabletSimulation
+          profile={activeProfile}
+          onBack={() => {
+            setHomeTab('exams');
+            setScreen('home');
+          }}
+          onComplete={(results, meta) => {
+            const summary = storageService.recordExamResult(activeProfile.id, {
+              results,
+              examTitle: meta.title,
+            });
+            if (!summary) throw new Error('Simülasyon sonucu profile kaydedilemedi.');
+            refreshProfiles();
+            return summary;
+          }}
+          onStartMistakeReview={startMistakeReview}
+        />
+      </Suspense>
+    );
+  }
   if (screen === 'adventure_discovery' && adventureDiscovery) {
     return (
       <div className="min-h-screen bg-lime-50 p-4 flex items-center justify-center">
@@ -1101,11 +1162,7 @@ export default function App() {
           </span>
           <div className="text-center space-y-2">
             <div className="text-5xl">
-              {adventureDiscovery.category === 'cipher'
-                ? '🔐'
-                : adventureDiscovery.category === 'part_whole'
-                ? '🧱'
-                : '🧩'}
+              {adventureDiscovery.emoji}
             </div>
             <h1 className="text-2xl font-black text-slate-900">{adventureDiscovery.title}</h1>
             <p className="text-slate-600 leading-relaxed">{adventureDiscovery.text}</p>
@@ -1312,6 +1369,10 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
     const question = tourQuestions[tourIndex];
     const isAnswered = tourSelectedId !== null;
     const isCorrect = tourSelectedId === question.correctOptionId;
+    const currentMemoryKey = `${screen}:${question.id}`;
+    const memoryHidden =
+      question.category !== 'memory' ||
+      (memoryPreview.key === currentMemoryKey && memoryPreview.hidden);
 
     return (
       <div className="min-h-screen bg-slate-50 p-4 flex flex-col items-center">
@@ -1388,7 +1449,18 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
             </button>
           </div>
 
-          {question.category === 'cipher' ? (
+          {question.category === 'memory' && !memoryHidden ? (
+            <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-rose-200 text-center">
+              <p className="mb-4 text-sm font-bold text-rose-800">Diziyi 5 saniye incele ve aklında tut.</p>
+              <div className="flex flex-wrap justify-center gap-2">
+                {(question.questionData.sequence || []).map((item, index) => (
+                  <span key={`${item}-${index}`} className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 font-bold text-rose-900">
+                    {item}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : question.category === 'cipher' ? (
             <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200 space-y-4">
               {question.legend?.length > 0 && (
                 <div className="flex flex-wrap justify-center gap-2">
@@ -1421,16 +1493,20 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
                 ))}
               </div>
             </div>
-          ) : (
+          ) : question.visualData?.kind ? (
+            <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200 flex justify-center">
+              <ShapeSvg {...question.visualData} size={220} />
+            </div>
+          ) : question.visualData ? (
             <QuestionBoard visualData={question.visualData} accent="indigo" />
-          )}
+          ) : null}
 
           <div
             className={`grid gap-3 ${
               question.options.length === 5 ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-4'
             }`}
           >
-            {question.options.map((opt) => {
+            {memoryHidden && question.options.map((opt) => {
               let btnStyle = 'bg-white border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/30';
               if (isAnswered) {
                 if (opt.id === question.correctOptionId) {
@@ -1458,7 +1534,7 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
                     <ShapeSvg kind="quad" slices={opt.slices} color={opt.color} size={72} />
                   ) : (
                     <div className="flex gap-1.5 pt-3 flex-wrap justify-center">
-                      {(opt.values || []).map((value, index) => (
+                      {(opt.values || (opt.value !== undefined ? [opt.value] : [])).map((value, index) => (
                         <span key={`${value}-${index}`} className="min-w-9 h-9 px-2 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center font-black text-slate-800">
                           {value}
                         </span>
@@ -1649,6 +1725,10 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
   if (screen === 'review_mistakes' && mistakeQueue[mistakeIdx]) {
     const q = mistakeQueue[mistakeIdx].question;
     const isAnswered = mistakeSelectedId !== null;
+    const currentMemoryKey = `${screen}:${q.id}`;
+    const memoryHidden =
+      q.category !== 'memory' ||
+      (memoryPreview.key === currentMemoryKey && memoryPreview.hidden);
     const reviewCategories = [
       'symmetry',
       'rotate_look',
@@ -1741,11 +1821,34 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
                 </button>
               ) : null}
             </div>
+          ) : q.category === 'memory' && !memoryHidden ? (
+            <div className="bg-white border border-rose-200 rounded-3xl p-5 text-center">
+              <p className="mb-3 text-sm font-bold text-rose-800">Diziyi 5 saniye incele ve aklında tut.</p>
+              {q.visualData?.layout ? (
+                <QuestionBoard visualData={q.visualData} accent="rose" blankMark={false} />
+              ) : (
+                <div className="flex flex-wrap justify-center gap-2">
+                  {(q.questionData?.sequence || []).map((item, index) => (
+                    <span key={`${item}-${index}`} className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 font-bold text-rose-900">
+                      {item}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : q.visualData?.kind ? (
+            <div className="bg-white border border-slate-200 rounded-3xl p-4 flex justify-center">
+              <ShapeSvg {...q.visualData} size={220} />
+            </div>
           ) : q.visualData ? (
-            <QuestionBoard visualData={q.visualData} accent="rose" />
+            <QuestionBoard
+              visualData={q.visualData}
+              accent="rose"
+              blankMark={q.category !== 'memory'}
+            />
           ) : null}
 
-          {q.options?.length > 0 && (
+          {memoryHidden && q.options?.length > 0 && (
             <div
               className={`grid gap-3 ${
                 q.options.length === 5 ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-4'
@@ -1773,13 +1876,24 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
                     <span className="absolute top-2 left-2.5 text-xs font-extrabold text-slate-400">
                       {opt.id}
                     </span>
-                    {opt.visualData ? (
+                    {opt.visualData?.kind ? (
+                      <ShapeSvg {...opt.visualData} size={100} />
+                    ) : opt.visualData?.layout ? (
+                      <QuestionBoard
+                        visualData={opt.visualData}
+                        accent="rose"
+                        compact
+                        blankMark={q.category !== 'memory'}
+                      />
+                    ) : opt.visualData ? (
                       <ShapeSvg {...opt.visualData} size={64} />
+                    ) : opt.type === 'symbols' ? (
+                      <CipherSymbolStrip symbols={opt.values || []} size="sm" />
                     ) : opt.kind === 'quad' ? (
                       <ShapeSvg kind="quad" slices={opt.slices} color={opt.color} size={72} />
                     ) : (
                       <div className="flex items-center justify-center gap-1.5 pt-3 flex-wrap">
-                        {(opt.values || []).map((value, index) => (
+                        {(opt.values || (opt.value !== undefined ? [opt.value] : [])).map((value, index) => (
                           <span
                             key={`${value}-${index}`}
                             className="min-w-9 h-9 px-2 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center font-black text-slate-800"

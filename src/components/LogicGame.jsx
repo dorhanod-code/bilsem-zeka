@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, Volume2 } from 'lucide-react';
 import { GRADE_RULES } from '../config/gradeRules';
 import { generateLogicTour } from '../engines/logicEngine';
+import { ShapeSvg } from './ShapeSvg';
 import { storageService } from '../services/storageService';
 import { soundService } from '../services/soundService';
 import { voiceService } from '../services/voiceService';
@@ -145,6 +146,11 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
             </div>
           )}
           <p className="text-xl font-extrabold text-slate-900">{current.promptText}</p>
+          {current.visualData?.kind && (
+            <div className="mt-4 flex justify-center">
+              <ShapeSvg {...current.visualData} size={220} />
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -162,7 +168,9 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
               }`}
             >
               <span className="mr-2 text-xs text-slate-400">{option.id}</span>
-              {option.value}
+              {option.visualData
+                ? <ShapeSvg {...option.visualData} size={96} />
+                : option.value}
             </button>
           ))}
         </div>

@@ -19,7 +19,7 @@ npm run build
 npm run preview
 ```
 
-`npm run denetle` 1–4. sınıf düzeylerinde matris, şifreleme, simetri, atölye, parça–bütün ve mantık/bellek soru üretimini kontrol eder.
+`npm run denetle` 1–4. sınıf düzeylerinde matris, şifreleme, simetri, atölye, parça–bütün, mantık/bellek ve tablet simülasyonu soru üretimini kontrol eder.
 
 ## Mimari
 
@@ -41,8 +41,16 @@ Veri yolu `bilsem_data/{anonymousUserId}` biçimindedir. Yerel veriler çevrim i
 
 Veli Paneli'nden JSON yedeği indirip başka cihazdaki uygulamaya yükleyebilirsiniz. İçe aktarma mevcut profillerin yerine geçer; önce mevcut veriyi yedekleyin. Anonim oturum cihazlar arasında otomatik kimlik kurtarma sağlamaz.
 
+Veli Paneli ilk açılışta 4 haneli PIN belirletir. PIN düz metin olarak değil, tuzlanmış doğrulama özetiyle profilde saklanır. Bu, uygulama içi bir kilittir; cihaz erişimini veya profil verilerini şifrelemez. JSON yedeği profil verilerini içerdiği için güvenli yerde saklanmalıdır.
+
 Windows'ta paylaşım arşivi oluşturmak için `npm run export:zip` komutunu kullanın. Arşiv `.git`, `node_modules`, `dist`, geçici Firebase dosyaları, `.env` ve servis hesabı anahtarlarını dışarıda bırakır. Arşivi paylaşmadan önce içeriğini yine de kontrol edin.
+
+## Tablet Simülasyonu
+
+Denemeler bölümünde 40 veya 49 soruluk tablet simülasyonu bulunur. Soru başına süre sınıfa göre 60/55/50/45 saniyedir; süre bitince sonraki soruya geçilir ve sınav sırasında doğru/yanlış bildirimi gösterilmez. Matris, şifreleme ve kısa süreli görsel bellek soruları kullanılır. Sonuçta gösterilen sınıf bazlı doğru sayısı referansları resmî MEB barajı değil, bilgilendirme amaçlı yaklaşık değerlerdir.
+
+Profil oluşturma ve ana ekranda 1–3. sınıflar “BİLSEM Sınav Düzeyi”, 4. sınıf ise “İleri Zeka & Bireysel Gelişim” olarak etiketlenir; 4. sınıf etiketi sınava girilebilirlik anlamına gelmez.
 
 ## Uyarlanabilir Macera
 
-Yanıtlar kategori bazında kaydedilir. Üç doğru yanıt zorluğu bir kademe artırır, arka arkaya iki yanlış yanıt bir kademe düşürür (1–5 aralığı). Macera, her sonraki soruyu güncel beceri düzeyine göre mevcut yerel soru motorlarıyla üretir. Bu özellik dış yapay zekâ servisi kullanmaz; sabit seviyeli konu testleri ve denemeler aynı şekilde çalışır.
+Yanıtlar kategori bazında kaydedilir. Üç doğru yanıt zorluğu bir kademe artırır, arka arkaya iki yanlış yanıt bir kademe düşürür (1–5 aralığı). Macera etkin test modüllerini karıştırır ve başarı oranı %70'in altında olan alanları daha sık seçer. Sorular mevcut yerel motorlarla üretilir; bu özellik dış yapay zekâ servisi kullanmaz.

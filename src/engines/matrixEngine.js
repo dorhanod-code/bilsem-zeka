@@ -228,7 +228,7 @@ function finalizeGridQuestion({ grid, grade, difficulty, allowRandomBlank, expla
   };
 }
 
-function finalizeSequenceQuestion({ sequence, grade, difficulty, explanation, hints }) {
+function finalizeSequenceQuestion({ sequence, grade, difficulty, explanation, hints, ruleType = null }) {
   const answer = normalizeCell(sequence[sequence.length - 1]);
   const masked = sequence.map((cell, idx) =>
     idx === sequence.length - 1 ? null : normalizeCell(cell)
@@ -242,6 +242,7 @@ function finalizeSequenceQuestion({ sequence, grade, difficulty, explanation, hi
     category: 'matrix',
     grade,
     difficulty,
+    ruleType,
     promptText: 'Sıradaki kuralı bul! Soru işareti (?) yerine hangisi gelmelidir?',
     voiceText: 'Soldan sağa giden örüntüyü incele. Sıradaki kutuya hangi şekil gelmelidir?',
     visualData: {
@@ -664,7 +665,7 @@ function genLevel4(grade) {
   }
 
   // 2-4. Sınıflar Seviye 4 (Rastgele ? konumu aktif)
-  const mode = pick(['nested_3x3', 'size_shape_3x3', 'count_shape_3x3', 'seq_rot_fill']);
+  const mode = pick(['nested_3x3', 'size_shape_3x3', 'count_shape_3x3', 'seq_rot_fill', 'seq_rot_45']);
   if (mode === 'nested_3x3') {
     const outer3 = shuffle(OUTER_SHAPES);
     const inner3 = pickN(INNER_SHAPES, 3);
@@ -732,6 +733,29 @@ function genLevel4(grade) {
       allowRandomBlank: true,
       explanation: 'Yukarıdan aşağıya şekil sayısı 1-2-3 diye artar; her satır ve sütunda 3 şekil 1 kez yer alır.',
       hints: { shapes: shapes3, colors: [col], counts: COUNTS, useCount: true },
+    });
+  }
+
+  if (mode === 'seq_rot_45') {
+    const shape = pick(['triangle', 'diamond', 'arrow', 'star']);
+    const color = pick(COLORS);
+    const start = pick([0, 45, 90, 135, 180, 225, 270, 315]);
+    return finalizeSequenceQuestion({
+      sequence: Array.from({ length: 5 }, (_, index) => ({
+        shape,
+        color,
+        rotation: start + index * 45,
+      })),
+      grade,
+      difficulty: 4,
+      ruleType: 'rotation_45',
+      explanation: 'Şekil her adımda saat yönünde 45° döner.',
+      hints: {
+        shapes: [shape],
+        colors: [color],
+        rotations: Array.from({ length: 8 }, (_, index) => index * 45),
+        useRotation: true,
+      },
     });
   }
 

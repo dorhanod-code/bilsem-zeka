@@ -24,6 +24,9 @@ const symmetryUrl = pathToFileURL(path.join(root, 'src/engines/symmetryEngine.js
 const workshopUrl = pathToFileURL(path.join(root, 'src/engines/workshopEngine.js')).href;
 const partWholeUrl = pathToFileURL(path.join(root, 'src/engines/partWholeEngine.js')).href;
 const logicUrl = pathToFileURL(path.join(root, 'src/engines/logicEngine.js')).href;
+const tabletSimulationUrl = pathToFileURL(path.join(root, 'src/engines/tabletSimulationEngine.js')).href;
+const adaptiveLearningUrl = pathToFileURL(path.join(root, 'src/services/adaptiveLearning.js')).href;
+const parentPinUrl = pathToFileURL(path.join(root, 'src/services/parentPinService.js')).href;
 
 test('matrix tours contain unique valid answers', async () => {
   const { generateMatrixTour } = await import(matrixUrl);
@@ -69,6 +72,23 @@ test('matrix Latin-square rules remain valid with randomized row and column patt
       patterns.add(`${getPattern('shape', shapeValues)}|${getPattern('color', colorValues)}`);
     }
     assert.equal(patterns.size > 1, true);
+  }
+});
+
+test('matrix advanced sequences include a valid 45-degree rotation rule', async () => {
+  const { generateMatrixQuestion } = await import(matrixUrl);
+  for (const grade of [2, 3]) {
+    const questions = Array.from({ length: 150 }, () => generateMatrixQuestion(grade, 4));
+    const rotated = questions.filter((question) => question.ruleType === 'rotation_45');
+    assert.equal(rotated.length > 0, true);
+    rotated.forEach((question) => {
+      const visible = question.visualData.sequence;
+      assert.equal(visible.length, 5);
+      assert.equal(visible.at(-1), null);
+      const answer = question.options.find((option) => option.id === question.correctOptionId).visualData;
+      assert.equal(((answer.rotation - visible[visible.length - 2].rotation + 360) % 360), 45);
+      assert.equal(new Set(question.options.map((option) => JSON.stringify(option.visualData))).size, question.options.length);
+    });
   }
 });
 
@@ -168,6 +188,16 @@ test('part-whole tours contain unique valid visual answers', async () => {
         assert.equal(q.options.some((option) => option.id === q.correctOptionId), true);
         assert.equal(q.visualData.gridSize, grade <= 2 ? 2 : 3);
         assert.equal(q.visualData.grid.flat().filter((cell) => cell === null).length, 1);
+        const [first, second] = q.visualData.gridSize === 2
+          ? [q.visualData.grid[0][1].slices, q.visualData.grid[1][0].slices]
+          : [q.visualData.grid[2][0].slices, q.visualData.grid[2][1].slices];
+        const expected = q.questionData.operation === 'xor'
+          ? [...first.filter((slice) => !second.includes(slice)), ...second.filter((slice) => !first.includes(slice))]
+            .sort((a, b) => a - b)
+          : [...new Set([...first, ...second])].sort((a, b) => a - b);
+        const correct = q.options.find((option) => option.id === q.correctOptionId);
+        assert.deepEqual(correct.slices, expected);
+        if (grade === 1) assert.equal(q.questionData.operation, 'union');
       });
     }
   }
@@ -206,4 +236,128 @@ test('logic memory prompts do not reveal the sequence before the recall phase', 
   assert.equal(question.questionData.sequence.length, 3);
   assert.equal(question.promptText.includes(question.questionData.sequence.join(' → ')), false);
   assert.equal(question.options.filter((option) => option.id === question.correctOptionId).length, 1);
+});
+
+test('spatial logic includes valid cube-count, side-view, and paper-fold questions', async () => {
+  const { makeLogicQuestion } = await import(logicUrl);
+  const random = () => 0.37;
+
+  for (const grade of [1, 2, 3, 4]) {
+    const optionCount = grade <= 2 ? 4 : 5;
+    const cubeCount = makeLogicQuestion('spatial', grade, 1, 3, random);
+    const total = cubeCount.visualData.stacks.flat().reduce((sum, height) => sum + height, 0);
+    assert.equal(cubeCount.questionData.mode, 'cube_stack_count');
+    assert.equal(cubeCount.options.find((option) => option.id === cubeCount.correctOptionId).value, total);
+
+    const cubeView = makeLogicQuestion('spatial', grade, 2, 3, random);
+    const expectedProjection = cubeView.visualData.stacks.map((row) => Math.max(...row));
+    const correctView = cubeView.options.find((option) => option.id === cubeView.correctOptionId);
+    assert.equal(cubeView.questionData.mode, 'cube_right_view');
+    assert.deepEqual(correctView.visualData.heights, expectedProjection);
+    assert.equal(new Set(cubeView.options.map((option) => option.value)).size, optionCount);
+
+    const fold = makeLogicQuestion('spatial', grade, 3, 3, random);
+    const cut = fold.questionData.cut;
+    const expectedHoles = [
+      `${cut.row},${cut.column}`,
+      `${cut.row},${3 - cut.column}`,
+      `${3 - cut.row},${cut.column}`,
+      `${3 - cut.row},${3 - cut.column}`,
+    ].sort();
+    const correctFold = fold.options.find((option) => option.id === fold.correctOptionId);
+    assert.equal(fold.questionData.mode, 'paper_folding');
+    assert.deepEqual(
+      correctFold.visualData.holes.map(([row, column]) => `${row},${column}`).sort(),
+      expectedHoles
+    );
+    assert.equal(new Set(fold.options.map((option) => option.value)).size, optionCount);
+    assert.equal(fold.options.length, optionCount);
+  }
+});
+
+test('adaptive adventure plans prioritize skills below 70 percent while mixing active modules', async () => {
+  const { createAdaptiveCategoryPlan, updateResponsePatternStats } = await import(adaptiveLearningUrl);
+  const categories = ['matrix', 'cipher', 'memory'];
+  const profile = {
+    stats: {
+      matrix: { solved: 10, correct: 6 },
+      cipher: { solved: 10, correct: 9 },
+      memory: { solved: 10, correct: 10 },
+    },
+  };
+  const plan = createAdaptiveCategoryPlan(profile, categories, 12, () => 0.1);
+
+  assert.equal(plan.length, 12);
+  assert.deepEqual(new Set(plan.slice(0, 3)), new Set(categories));
+  assert.ok(plan.filter((category) => category === 'matrix').length >
+    plan.filter((category) => category === 'cipher').length);
+  assert.deepEqual(createAdaptiveCategoryPlan(profile, [], 5), []);
+
+  const initial = { fastWrongCount: 2, slowCorrectCount: 3 };
+  assert.deepEqual(
+    updateResponsePatternStats(initial, { isCorrect: false, responseTimeMs: 7999 }),
+    { fastWrongCount: 3, slowCorrectCount: 3 }
+  );
+  assert.deepEqual(
+    updateResponsePatternStats(initial, { isCorrect: false, responseTimeMs: 8000 }),
+    { fastWrongCount: 2, slowCorrectCount: 3 }
+  );
+  assert.deepEqual(
+    updateResponsePatternStats(initial, { isCorrect: true, responseTimeMs: 40001 }),
+    { fastWrongCount: 2, slowCorrectCount: 4 }
+  );
+  assert.deepEqual(
+    updateResponsePatternStats(initial, { isCorrect: false, responseTimeMs: 1000, answered: false }),
+    initial
+  );
+});
+
+test('parent PIN credentials are salted, validated, and verified', async () => {
+  const { createParentPinCredential, verifyParentPin } = await import(parentPinUrl);
+  const credential = await createParentPinCredential('4826');
+
+  assert.notEqual(credential.parentPinHash, '4826');
+  assert.equal(await verifyParentPin('4826', credential), true);
+  assert.equal(await verifyParentPin('4827', credential), false);
+  await assert.rejects(() => createParentPinCredential('123'), /4 rakamdan/);
+});
+
+test('tablet simulations cover all areas, progress in difficulty, and use grade-specific rules', async () => {
+  const {
+    generateTabletSimulationQuestions,
+    TABLET_SIMULATION_SECONDS_BY_GRADE,
+    VISUAL_MEMORY_SECONDS_BY_GRADE,
+  } = await import(tabletSimulationUrl);
+
+  assert.deepEqual(TABLET_SIMULATION_SECONDS_BY_GRADE, { 1: 60, 2: 55, 3: 50, 4: 45 });
+  assert.deepEqual(VISUAL_MEMORY_SECONDS_BY_GRADE, { 1: 5, 2: 5, 3: 5, 4: 4 });
+
+  for (const grade of [1, 2, 3, 4]) {
+    for (const count of [40, 49]) {
+      const questions = generateTabletSimulationQuestions(grade, count);
+      assert.equal(questions.length, count);
+      assert.deepEqual(new Set(questions.map((question) => question.category)), new Set(['matrix', 'cipher', 'memory']));
+      questions.forEach((question, index) => {
+        const expectedLevel = Math.min(5, Math.floor((index * 5) / count) + 1);
+        assert.equal(question.simulationLevel, expectedLevel);
+        assert.equal(question.options.some((option) => option.id === question.correctOptionId), true);
+        if (question.category === 'cipher' && grade === 1) {
+          assert.equal(question.sourceLevel <= 2, true);
+        }
+        if (question.category === 'memory') {
+          const optionCount = grade <= 2 ? 4 : 5;
+          assert.equal(question.questionData.previewDurationSec, VISUAL_MEMORY_SECONDS_BY_GRADE[grade]);
+          assert.equal(question.options.length, optionCount);
+          assert.equal(new Set(question.options.map((option) => JSON.stringify(option.visualData.grid))).size, optionCount);
+          assert.equal(question.options.filter((option) => option.id === question.correctOptionId).length, 1);
+        }
+      });
+    }
+  }
+});
+
+test('tablet simulation rejects unsupported grades and question counts', async () => {
+  const { generateTabletSimulationQuestions } = await import(tabletSimulationUrl);
+  assert.throws(() => generateTabletSimulationQuestions(5, 40), RangeError);
+  assert.throws(() => generateTabletSimulationQuestions(2, 45), RangeError);
 });

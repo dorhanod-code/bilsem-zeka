@@ -48,6 +48,7 @@ export function HomeHub({
   onOpenTestModule,
   onOpenWorkshopGame,
   onStartExam,
+  onStartTabletSimulation,
   onStartMistakeReview,
   onStartAdventureNode,
   onClaimAdventureEgg,
@@ -151,6 +152,9 @@ export function HomeHub({
                   {activeProfile.grade}. Sınıf
                 </span>
               </div>
+              <p className="text-[11px] text-slate-500 font-semibold mt-0.5">
+                {GRADE_RULES[activeProfile.grade].programLabel}
+              </p>
               <p className="text-xs sm:text-sm text-slate-500 font-semibold mt-0.5">
                 {rank.icon} {rank.name}
                 {rank.next
@@ -576,6 +580,21 @@ export function HomeHub({
         {/* SEKME 4: DENEMELER & UZMANLIK */}
         {homeTab === 'exams' && (
           <div className="space-y-6">
+            <section className="rounded-3xl border-2 border-violet-200 bg-gradient-to-r from-violet-50 to-indigo-50 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="font-extrabold text-violet-950">Tablet Simülasyonu</h2>
+                <p className="text-xs text-violet-800 mt-1">
+                  40 veya 49 soruluk süreli çalışma provası. Resmi MEB sınavı değildir.
+                </p>
+              </div>
+              <button
+                onClick={onStartTabletSimulation}
+                className="w-full sm:w-auto px-5 py-3 rounded-2xl bg-violet-700 hover:bg-violet-800 text-white font-bold text-sm flex items-center justify-center gap-2 shrink-0"
+              >
+                <Play size={16} className="fill-white" /> Simülasyonu Aç
+              </button>
+            </section>
+
             <div className="space-y-3">
               <div className="flex items-center justify-between px-1">
                 <div>

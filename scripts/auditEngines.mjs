@@ -535,6 +535,16 @@ async function auditPartWhole(GRADE_RULES) {
           if (nullCount !== 1) {
             addError(report, `Sınıf ${grade} Sv.${level} Soru ${questionIndex + 1}: 1 boş parçaya ihtiyaç var.`);
           }
+          const pair = question.visualData.gridSize === 2
+            ? [question.visualData.grid[0][1].slices, question.visualData.grid[1][0].slices]
+            : [question.visualData.grid[2][0].slices, question.visualData.grid[2][1].slices];
+          const expectedSlices = question.questionData.operation === 'xor'
+            ? [...pair[0].filter((slice) => !pair[1].includes(slice)), ...pair[1].filter((slice) => !pair[0].includes(slice))].sort((a, b) => a - b)
+            : [...new Set([...pair[0], ...pair[1]])].sort((a, b) => a - b);
+          const correctOption = question.options.find((option) => option.id === question.correctOptionId);
+          if (canonicalize(correctOption?.slices) !== canonicalize(expectedSlices)) {
+            addError(report, `Sınıf ${grade} Sv.${level} Soru ${questionIndex + 1}: ${question.questionData.operation} işleminin doğru şıkkı tutarsız.`);
+          }
           const key = canonicalize(question.visualData.grid);
           crossSet.add(key);
         });
@@ -595,6 +605,31 @@ async function auditLogic(GRADE_RULES) {
             ) {
               addError(report, `${loc}: Bellek dizisi soru metninde cevaplama öncesi gösteriliyor.`);
             }
+            if (category === 'spatial') {
+              const correctOption = question.options.find((option) => option.id === question.correctOptionId);
+              if (question.questionData.mode === 'cube_stack_count') {
+                const total = question.visualData.stacks.flat().reduce((sum, height) => sum + height, 0);
+                if (total !== question.questionData.total || Number(correctOption?.value) !== total) {
+                  addError(report, `${loc}: Küp sayısı veya doğru seçenek toplamla uyuşmuyor.`);
+                }
+              } else if (question.questionData.mode === 'cube_right_view') {
+                const projection = question.visualData.stacks.map((row) => Math.max(...row));
+                if (canonicalize(correctOption?.visualData?.heights) !== canonicalize(projection)) {
+                  addError(report, `${loc}: Sağ görünüş doğru cevabı yığınla uyuşmuyor.`);
+                }
+              } else if (question.questionData.mode === 'paper_folding') {
+                const { row, column } = question.questionData.cut;
+                const expectedHoles = [
+                  [row, column],
+                  [row, 3 - column],
+                  [3 - row, column],
+                  [3 - row, 3 - column],
+                ].sort((a, b) => canonicalize(a).localeCompare(canonicalize(b)));
+                if (canonicalize(correctOption?.visualData?.holes) !== canonicalize(expectedHoles)) {
+                  addError(report, `${loc}: Kâğıt katlama doğru şıkkı delik desenine uymuyor.`);
+                }
+              }
+            }
 
             signatures.add(
               `${category}|${question.promptText}|${canonicalize(question.options.map((option) => option.value))}`
@@ -616,6 +651,77 @@ async function auditLogic(GRADE_RULES) {
   return report;
 }
 
+async function auditTabletSimulation(GRADE_RULES) {
+  const url = resolveEnginePath('src/engines/tabletSimulationEngine.js');
+  if (!url) return null;
+
+  const {
+    generateTabletSimulationQuestions,
+    TABLET_SIMULATION_COUNTS,
+    TABLET_SIMULATION_SECONDS_BY_GRADE,
+    VISUAL_MEMORY_SECONDS_BY_GRADE,
+  } = await import(url);
+  const report = createReport('Tablet Simülasyonu (tabletSimulationEngine.js)');
+  const signatures = new Set();
+
+  for (const grade of GRADES) {
+    const areaCounts = { matrix: 0, cipher: 0, memory: 0 };
+    for (const questionCount of TABLET_SIMULATION_COUNTS) {
+      let questions;
+      try {
+        questions = generateTabletSimulationQuestions(grade, questionCount);
+      } catch (error) {
+        addError(report, `Sınıf ${grade} • ${questionCount} soru: üretim hatası: ${error.message}`);
+        continue;
+      }
+      if (questions.length !== questionCount) {
+        addError(report, `Sınıf ${grade}: ${questionCount} yerine ${questions.length} soru üretildi.`);
+      }
+      questions.forEach((question, index) => {
+        report.tested += 1;
+        report.crossTourTotal += 1;
+        const loc = `Sınıf ${grade} • ${questionCount} soru • ${index + 1}. soru`;
+        const expectedLevel = Math.min(5, Math.floor((index * 5) / questionCount) + 1);
+        if (question.simulationLevel !== expectedLevel) {
+          addError(report, `${loc}: Simülasyon seviyesi kolaydan zora ilerlemiyor.`);
+        }
+        if (question.options?.length !== GRADE_RULES[grade].optionsCount) {
+          addError(report, `${loc}: Beklenen şık sayısı ${GRADE_RULES[grade].optionsCount}, bulunan ${question.options?.length}.`);
+        }
+        if (question.options?.filter((option) => option.id === question.correctOptionId).length !== 1) {
+          addError(report, `${loc}: Doğru şık seçeneklerde tam bir kez bulunmuyor.`);
+        }
+        if (new Set((question.options || []).map((option) =>
+          canonicalize(option.visualData || option.values || option.value)
+        )).size !== question.options?.length) {
+          addError(report, `${loc}: Yinelenen seçenek bulundu.`);
+        }
+        if (question.category in areaCounts) areaCounts[question.category] += 1;
+        if (
+          question.category === 'memory' &&
+          question.questionData.previewDurationSec !== VISUAL_MEMORY_SECONDS_BY_GRADE[grade]
+        ) {
+          addError(report, `${loc}: Görsel bellek süresi sınıf ayarıyla uyuşmuyor.`);
+        }
+        signatures.add(canonicalize({
+          category: question.category,
+          promptText: question.promptText,
+          visualData: question.visualData,
+          questionData: question.questionData,
+          options: question.options,
+        }));
+      });
+    }
+    report.gradeProfiles[grade] = {
+      questions: TABLET_SIMULATION_COUNTS.join('/'),
+      secondsPerQuestion: TABLET_SIMULATION_SECONDS_BY_GRADE[grade],
+      areas: `${areaCounts.matrix}/${areaCounts.cipher}/${areaCounts.memory}`,
+    };
+  }
+  report.crossTourUnique = signatures.size;
+  return report;
+}
+
 async function main() {
   const rulesUrl = resolveEnginePath('src/config/gradeRules.js');
   if (!rulesUrl) {
@@ -634,6 +740,7 @@ async function main() {
     await auditWorkshop(),
     await auditPartWhole(GRADE_RULES),
     await auditLogic(GRADE_RULES),
+    await auditTabletSimulation(GRADE_RULES),
   ].filter(Boolean);
 
   results.forEach(printReport);

@@ -396,6 +396,11 @@ function LogicPreview({ question, showAnswer }) {
           Gösterilecek dizi: {question.questionData.sequence.join(' → ')}
         </div>
       )}
+      {question.visualData?.kind && (
+        <div className="rounded-xl border border-slate-200 bg-white p-2 flex justify-center">
+          <ShapeSvg {...question.visualData} size={150} />
+        </div>
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         {question.options.map((option) => (
           <div
@@ -407,7 +412,9 @@ function LogicPreview({ question, showAnswer }) {
             }`}
           >
             <span className="mr-2 text-xs text-slate-400">{option.id}</span>
-            {option.value}
+            {option.visualData
+              ? <ShapeSvg {...option.visualData} size={80} />
+              : option.value}
           </div>
         ))}
       </div>

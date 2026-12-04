@@ -132,8 +132,96 @@ export function ShapeSvg({
   slices = [],
   dots = [],
   segs = [],
+  stacks = [],
+  heights = [],
+  holes = [],
+  cut = null,
 }) {
   const mainColor = resolveColor(color);
+
+  if (kind === 'cube_stack') {
+    const positions = stacks
+      .flatMap((row, r) => row.map((height, c) => ({ r, c, height })))
+      .sort((a, b) => a.r + a.c - (b.r + b.c));
+    return (
+      <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="İzometrik küp yığını" className="select-none">
+        <title>İzometrik küp yığını</title>
+        {positions.flatMap(({ r, c, height }) =>
+          Array.from({ length: height }, (_, layer) => {
+            const cx = 50 + (c - r) * 13;
+            const y = 48 + (r + c) * 5 - layer * 17;
+            return (
+              <g key={`${r}-${c}-${layer}`} stroke="#312e81" strokeWidth="1.2" strokeLinejoin="round">
+                <polygon points={`${cx},${y - 8} ${cx + 12},${y - 2} ${cx},${y + 4} ${cx - 12},${y - 2}`} fill="#c7d2fe" />
+                <polygon points={`${cx - 12},${y - 2} ${cx},${y + 4} ${cx},${y + 20} ${cx - 12},${y + 14}`} fill="#6366f1" />
+                <polygon points={`${cx + 12},${y - 2} ${cx},${y + 4} ${cx},${y + 20} ${cx + 12},${y + 14}`} fill="#4338ca" />
+              </g>
+            );
+          })
+        )}
+      </svg>
+    );
+  }
+
+  if (kind === 'cube_projection') {
+    return (
+      <svg width={size} height={size * 0.62} viewBox="0 0 100 62" role="img" aria-label="Küp yığınının yandan görünümü" className="select-none">
+        <title>Küp yığınının yandan görünümü</title>
+        <line x1="12" y1="52" x2="88" y2="52" stroke="#94a3b8" strokeWidth="2" />
+        {heights.map((height, column) =>
+          Array.from({ length: height }, (_, layer) => (
+            <rect
+              key={`${column}-${layer}`}
+              x={22 + column * 22}
+              y={52 - (layer + 1) * 14}
+              width="16"
+              height="14"
+              fill={layer % 2 === 0 ? '#6366f1' : '#818cf8'}
+              stroke="#312e81"
+              strokeWidth="1.5"
+              rx="1"
+            />
+          ))
+        )}
+      </svg>
+    );
+  }
+
+  if (kind === 'paper_fold') {
+    const x = 20 + (cut?.column || 0) * 30;
+    const y = 20 + (cut?.row || 0) * 30;
+    return (
+      <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="Katlanmış kâğıt ve delik" className="select-none">
+        <title>Katlanmış kâğıt ve delik</title>
+        <rect x="20" y="20" width="60" height="60" rx="3" fill="#f8fafc" stroke="#64748b" strokeWidth="2" />
+        <path d="M50 20V80M20 50H80" stroke="#94a3b8" strokeWidth="2" strokeDasharray="4 3" />
+        <circle cx={x + 15} cy={y + 15} r="5" fill="#fda4af" stroke="#be123c" strokeWidth="2" />
+        <path d="M14 50H5M5 50l5-5M5 50l5 5" stroke="#4f46e5" strokeWidth="2" fill="none" />
+      </svg>
+    );
+  }
+
+  if (kind === 'paper_holes') {
+    const holeSet = new Set(holes.map(([row, column]) => `${row},${column}`));
+    return (
+      <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="Açılmış kâğıttaki delik deseni" className="select-none">
+        <title>Açılmış kâğıttaki delik deseni</title>
+        {Array.from({ length: 4 }, (_, row) =>
+          Array.from({ length: 4 }, (_, column) => {
+            const x = 18 + column * 16;
+            const y = 18 + row * 16;
+            const hasHole = holeSet.has(`${row},${column}`);
+            return (
+              <g key={`${row}-${column}`}>
+                <rect x={x} y={y} width="14" height="14" rx="2" fill="#f8fafc" stroke="#cbd5e1" />
+                {hasHole && <circle cx={x + 7} cy={y + 7} r="4" fill="white" stroke="#e11d48" strokeWidth="2" />}
+              </g>
+            );
+          })
+        )}
+      </svg>
+    );
+  }
 
   // 1. DİLİM BOYAMA (4 ÇEYREKLİ DAİRE)
   if (kind === 'quad') {

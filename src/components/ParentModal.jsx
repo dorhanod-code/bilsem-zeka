@@ -1,7 +1,24 @@
 import { useState } from 'react';
 import { X, Shield, RotateCcw, TrendingUp, Clock, Award, Download, Upload } from 'lucide-react';
-import { CATEGORIES } from '../config/gradeRules';
+import { CATEGORIES, GRADE_RULES } from '../config/gradeRules';
+import { TEST_MODULES } from '../config/catalog';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { createParentPinCredential, verifyParentPin } from '../services/parentPinService';
+
+const SKILL_GROUPS = [
+  { id: 'visual', label: 'Görsel Akıl Yürütme', categories: ['matrix', 'analogy'] },
+  {
+    id: 'spatial',
+    label: 'Uzamsal Zekâ',
+    categories: ['part_whole', 'spatial', 'shadow_reflection', 'symmetry'],
+  },
+  { id: 'memory', label: 'Kısa Süreli Bellek', categories: ['memory', 'memory_wheel', 'rotate_look', 'constellation'] },
+  {
+    id: 'attention',
+    label: 'Dikkat ve Hız',
+    categories: ['cipher', 'number_sequence', 'verbal_antonym', 'balance_scale', 'rhythm_repeat'],
+  },
+];
 
 export function ParentModal({
   profile,
@@ -12,25 +29,63 @@ export function ParentModal({
   onImportBackup,
 }) {
   useEscapeKey(onClose);
-  const [challenge] = useState(() => {
-    const a = Math.floor(Math.random() * 5) + 4; // 4..8
-    const b = Math.floor(Math.random() * 6) + 3; // 3..8
-    return { a, b, answer: a * b };
-  });
   const [input, setInput] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
   const [unlocked, setUnlocked] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState('');
+  const [pinBusy, setPinBusy] = useState(false);
+  const [pinChangeOpen, setPinChangeOpen] = useState(false);
+  const [currentPin, setCurrentPin] = useState('');
+  const [nextPin, setNextPin] = useState('');
+  const [confirmNextPin, setConfirmNextPin] = useState('');
+  const [pinChangeStatus, setPinChangeStatus] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
   const [backupStatus, setBackupStatus] = useState('');
+  const hasParentPin = Boolean(profile.parentPinHash && profile.parentPinSalt);
 
-  const handleUnlock = (e) => {
+  const handleUnlock = async (e) => {
     e.preventDefault();
-    if (Number(input.trim()) === challenge.answer) {
+    setError('');
+    setPinBusy(true);
+    try {
+      if (!/^\d{4}$/.test(input)) {
+        throw new Error('PIN 4 rakamdan oluşmalıdır.');
+      }
+      if (hasParentPin) {
+        if (!(await verifyParentPin(input, profile))) {
+          throw new Error('PIN yanlış. Tekrar deneyin.');
+        }
+      } else {
+        if (input !== confirmPin) throw new Error('PIN ve doğrulama kodu eşleşmiyor.');
+        onUpdateSettings(await createParentPinCredential(input));
+      }
       setUnlocked(true);
-      setError(false);
-    } else {
-      setError(true);
       setInput('');
+      setConfirmPin('');
+    } catch (pinError) {
+      setError(pinError.message || 'PIN doğrulanamadı.');
+      setInput('');
+    } finally {
+      setPinBusy(false);
+    }
+  };
+
+  const handleChangePin = async (event) => {
+    event.preventDefault();
+    setPinChangeStatus('');
+    try {
+      if (!(await verifyParentPin(currentPin, profile))) {
+        throw new Error('Mevcut PIN yanlış.');
+      }
+      if (nextPin !== confirmNextPin) throw new Error('Yeni PIN ve doğrulama kodu eşleşmiyor.');
+      onUpdateSettings(await createParentPinCredential(nextPin));
+      setCurrentPin('');
+      setNextPin('');
+      setConfirmNextPin('');
+      setPinChangeOpen(false);
+      setPinChangeStatus('Veli PIN’i güncellendi.');
+    } catch (pinError) {
+      setPinChangeStatus(pinError.message || 'PIN güncellenemedi.');
     }
   };
 
@@ -87,6 +142,20 @@ export function ParentModal({
 
   const solvedCats = statRows.filter((r) => r.solved > 0);
   const strongest = solvedCats.length > 0 ? [...solvedCats].sort((a, b) => b.accuracy - a.accuracy)[0] : null;
+  const skillRows = SKILL_GROUPS.map((group) => {
+    const rows = group.categories.map((category) => profile.stats?.[category]).filter(Boolean);
+    const solved = rows.reduce((sum, row) => sum + (Number(row.solved) || 0), 0);
+    const correct = rows.reduce((sum, row) => sum + (Number(row.correct) || 0), 0);
+    const totalTimeMs = rows.reduce((sum, row) => sum + (Number(row.totalTimeMs) || 0), 0);
+    return {
+      ...group,
+      solved,
+      accuracy: solved ? Math.round((correct / solved) * 100) : 0,
+      avgSec: solved ? (totalTimeMs / solved / 1000).toFixed(1) : '-',
+    };
+  });
+  const fastWrongCount = statRows.reduce((sum, row) => sum + (Number(row.fastWrongCount) || 0), 0);
+  const slowCorrectCount = statRows.reduce((sum, row) => sum + (Number(row.slowCorrectCount) || 0), 0);
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
@@ -99,7 +168,7 @@ export function ParentModal({
             <div>
               <h2 id="parent-modal-title" className="text-lg font-extrabold text-slate-900">Veli Analiz Paneli</h2>
               <p className="text-xs text-slate-500">
-                {profile.name} • {profile.grade}. Sınıf
+                {profile.name} • {profile.grade}. Sınıf • {GRADE_RULES[profile.grade]?.programLabel}
               </p>
             </div>
           </div>
@@ -115,29 +184,84 @@ export function ParentModal({
         {!unlocked ? (
           <form onSubmit={handleUnlock} className="py-8 max-w-xs mx-auto text-center space-y-4">
             <p className="text-sm text-slate-600 font-medium">
-              Veli ekranına girmek için aşağıdaki işlemin sonucunu yazın:
+              {hasParentPin ? 'Veli panelini açmak için 4 haneli PIN’i girin.' : 'Veli panelini korumak için 4 haneli bir PIN belirleyin.'}
             </p>
-            <div className="text-3xl font-black text-indigo-700 bg-indigo-50 py-4 rounded-2xl">
-              {challenge.a} × {challenge.b} = ?
-            </div>
             <input
-              type="number"
+              type="password"
+              inputMode="numeric"
+              pattern="[0-9]{4}"
+              maxLength={4}
               autoFocus
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Sonuç..."
+              placeholder="4 haneli PIN"
               className="w-full text-center text-xl font-bold px-4 py-3 rounded-xl border-2 border-slate-300 focus:border-indigo-500 focus:outline-none"
             />
-            {error && <p className="text-xs font-bold text-red-600">Yanlış sonuç, tekrar deneyin.</p>}
+            {!hasParentPin && (
+              <input
+                type="password"
+                inputMode="numeric"
+                pattern="[0-9]{4}"
+                maxLength={4}
+                value={confirmPin}
+                onChange={(e) => setConfirmPin(e.target.value)}
+                placeholder="PIN’i tekrar girin"
+                className="w-full text-center text-xl font-bold px-4 py-3 rounded-xl border-2 border-slate-300 focus:border-indigo-500 focus:outline-none"
+              />
+            )}
+            {error && <p role="alert" className="text-xs font-bold text-red-600">{error}</p>}
+            <p className="text-[11px] text-slate-500">
+              Bu PIN uygulama içi bir kilittir; cihaz erişimini veya kayıtlı verileri şifrelemez.
+            </p>
             <button
               type="submit"
-              className="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer"
+              disabled={pinBusy}
+              className="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold disabled:opacity-50 cursor-pointer"
             >
-              Paneli Aç
+              {pinBusy ? 'Kontrol ediliyor…' : hasParentPin ? 'Paneli Aç' : 'PIN Oluştur ve Aç'}
             </button>
           </form>
         ) : (
           <div className="space-y-6 pt-5">
+            {hasParentPin && (
+              <div className="rounded-2xl border border-slate-200 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="font-bold text-sm text-slate-800">Veli PIN’i</div>
+                    <div className="text-xs text-slate-500">PIN’in kendisi değil, doğrulama özeti saklanır.</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPinChangeOpen((open) => !open)}
+                    className="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold"
+                  >
+                    {pinChangeOpen ? 'Vazgeç' : 'PIN’i Değiştir'}
+                  </button>
+                </div>
+                {pinChangeOpen && (
+                  <form onSubmit={handleChangePin} className="grid sm:grid-cols-3 gap-2 mt-3">
+                    {[['current', currentPin, setCurrentPin, 'Mevcut PIN'], ['new', nextPin, setNextPin, 'Yeni PIN'], ['confirm', confirmNextPin, setConfirmNextPin, 'Yeni PIN tekrar']].map(([key, value, setter, label]) => (
+                      <input
+                        key={key}
+                        type="password"
+                        inputMode="numeric"
+                        pattern="[0-9]{4}"
+                        maxLength={4}
+                        value={value}
+                        onChange={(event) => setter(event.target.value)}
+                        placeholder={label}
+                        aria-label={label}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-center"
+                      />
+                    ))}
+                    <button type="submit" className="sm:col-span-3 py-2 rounded-xl bg-indigo-600 text-white text-sm font-bold">
+                      PIN’i Güncelle
+                    </button>
+                  </form>
+                )}
+                {pinChangeStatus && <p role="status" className="mt-2 text-xs font-semibold text-slate-600">{pinChangeStatus}</p>}
+              </div>
+            )}
             {/* Özet Kartları */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-100">
@@ -180,7 +304,7 @@ export function ParentModal({
                         <div className="text-sm font-bold text-slate-800">Durak {attempt.step} • {attempt.title}</div>
                         <div className="text-xs text-slate-500">
                           {Object.entries(attempt.categories || {}).map(([category, result]) =>
-                            `${category === 'cipher' ? 'Şifre' : category === 'part_whole' ? 'Parça-Bütün' : 'Matris'} %${result.total ? Math.round((result.correct / result.total) * 100) : 0}`
+                            `${TEST_MODULES.find((module) => module.id === category)?.title || CATEGORIES[category]?.label || category} %${result.total ? Math.round((result.correct / result.total) * 100) : 0}`
                           ).join(' • ') || 'Karışık görev'}
                         </div>
                       </div>
@@ -215,9 +339,44 @@ export function ParentModal({
               </div>
             )}
 
-            {/* Bilişsel Beceri Haritası */}
+            <div className="p-4 rounded-2xl border border-sky-200 bg-sky-50/50">
+              <h3 className="font-bold text-slate-800 mb-3 text-sm">Bilişsel Beceri Haritası</h3>
+              <div className="grid sm:grid-cols-2 gap-3">
+                {skillRows.map((skill) => (
+                  <div key={skill.id} className="p-3 rounded-xl bg-white border border-slate-100">
+                    <div className="flex items-center justify-between gap-2 text-sm">
+                      <span className="font-bold text-slate-800">{skill.label}</span>
+                      <span className="font-black text-indigo-700">%{skill.accuracy}</span>
+                    </div>
+                    <div className="mt-2 h-2 rounded-full bg-slate-100 overflow-hidden">
+                      <div className="h-full bg-indigo-500" style={{ width: `${skill.accuracy}%` }} />
+                    </div>
+                    <div className="mt-1.5 text-xs text-slate-500">
+                      {skill.solved} soru • Ort. {skill.avgSec} sn
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-2 mt-3">
+                <div className="rounded-xl bg-amber-50 border border-amber-100 px-3 py-2">
+                  <div className="text-xs font-semibold text-amber-800">Hızlı ama dikkatsiz</div>
+                  <div className="text-lg font-black text-amber-900">{fastWrongCount} hızlı yanlış</div>
+                  <div className="text-[11px] text-amber-800">&lt;8 saniyede verilen yanlış yanıtlar</div>
+                </div>
+                <div className="rounded-xl bg-blue-50 border border-blue-100 px-3 py-2">
+                  <div className="text-xs font-semibold text-blue-800">Doğru ama yavaş</div>
+                  <div className="text-lg font-black text-blue-900">{slowCorrectCount} yavaş doğru</div>
+                  <div className="text-[11px] text-blue-800">&gt;40 saniyede verilen doğru yanıtlar</div>
+                </div>
+              </div>
+              <p className="mt-2 text-[11px] text-slate-500">
+                Hız göstergeleri bu güncellemeden sonraki yanıtlardan itibaren hesaplanır.
+              </p>
+            </div>
+
+            {/* Modül Detayı */}
             <div>
-              <h3 className="font-bold text-slate-800 mb-3 text-sm">Bilişsel Alan Performansı</h3>
+              <h3 className="font-bold text-slate-800 mb-3 text-sm">Modül Performansı</h3>
               <div className="space-y-2.5">
                 {statRows.map((row) => (
                   <div key={row.id} className="p-3 rounded-2xl border border-slate-200 bg-white">

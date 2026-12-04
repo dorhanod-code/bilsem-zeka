@@ -2,7 +2,7 @@ import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { signInAnonymously } from 'firebase/auth';
 import { CATEGORIES, GRADE_RULES } from '../config/gradeRules';
 import { auth, db } from './firebase';
-import { updateAdaptiveProgress } from './adaptiveLearning';
+import { updateAdaptiveProgress, updateResponsePatternStats } from './adaptiveLearning';
 import {
   BACKUP_FORMAT,
   BACKUP_VERSION,
@@ -64,6 +64,8 @@ function createInitialStats() {
       solved: 0,
       correct: 0,
       totalTimeMs: 0,
+      fastWrongCount: 0,
+      slowCorrectCount: 0,
       difficulty: 1,
       adaptiveDifficulty: 1,
       adaptiveStreak: 0,
@@ -462,6 +464,7 @@ export const storageService = {
     const catStat = profile.stats[category];
     catStat.solved += 1;
     catStat.totalTimeMs += responseTimeMs;
+    Object.assign(catStat, updateResponsePatternStats(catStat, { isCorrect, responseTimeMs }));
     bumpDailyActivity(profile, 1);
 
     if (isCorrect) {
@@ -549,6 +552,14 @@ export const storageService = {
       if (catStat) {
         catStat.solved += 1;
         catStat.totalTimeMs += item.responseTimeMs;
+        Object.assign(
+          catStat,
+          updateResponsePatternStats(catStat, {
+            isCorrect: item.isCorrect,
+            responseTimeMs: item.responseTimeMs,
+            answered: item.selectedId !== null,
+          })
+        );
         if (item.isCorrect) catStat.correct += 1;
         Object.assign(catStat, updateAdaptiveProgress(catStat, item.isCorrect));
       }

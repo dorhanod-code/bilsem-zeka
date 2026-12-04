@@ -68,6 +68,71 @@ function makeOptions(answer, pool, optionCount, random) {
   };
 }
 
+function getUnfoldedHolePattern(row, column) {
+  return [
+    [row, column],
+    [row, 3 - column],
+    [3 - row, column],
+    [3 - row, 3 - column],
+  ];
+}
+
+function getHolePatternKey(holes) {
+  return holes.map(([row, column]) => `${row},${column}`).sort().join('|');
+}
+
+function makeCubeProjectionOptions(heights, optionCount, random) {
+  const correct = heights.map((row) => Math.max(...row));
+  const candidates = [];
+  for (let column = 0; column < correct.length; column += 1) {
+    for (const height of [1, 2, 3]) {
+      if (height === correct[column]) continue;
+      const candidate = [...correct];
+      candidate[column] = height;
+      candidates.push(candidate);
+    }
+  }
+  const unique = new Map(
+    shuffle(candidates, random).map((candidate) => [candidate.join(','), candidate])
+  );
+  const optionVisualData = {};
+  const pool = [...unique.keys()].slice(0, optionCount - 1);
+  pool.forEach((value) => {
+    optionVisualData[value] = { kind: 'cube_projection', heights: value.split(',').map(Number) };
+  });
+  const answer = correct.join(',');
+  optionVisualData[answer] = { kind: 'cube_projection', heights: correct };
+  return { answer, pool, optionVisualData, correct };
+}
+
+function makePaperFoldOptions(cut, optionCount) {
+  const patterns = [];
+  for (let row = 0; row < 2; row += 1) {
+    for (let column = 0; column < 2; column += 1) {
+      patterns.push(getUnfoldedHolePattern(row, column));
+    }
+  }
+  const correct = getUnfoldedHolePattern(cut.row, cut.column);
+  const correctKey = getHolePatternKey(correct);
+  const distractors = patterns.filter((pattern) => getHolePatternKey(pattern) !== correctKey);
+  if (optionCount > 4) {
+    const extra = [
+      ...getUnfoldedHolePattern(0, 0),
+      ...getUnfoldedHolePattern(0, 1),
+    ];
+    distractors.push(extra);
+  }
+  const optionVisualData = {};
+  const pool = distractors.slice(0, optionCount - 1).map((holes) => {
+    const key = getHolePatternKey(holes);
+    optionVisualData[key] = { kind: 'paper_holes', holes };
+    return key;
+  });
+  const answer = correctKey;
+  optionVisualData[answer] = { kind: 'paper_holes', holes: correct };
+  return { answer, pool, optionVisualData, correct };
+}
+
 export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1, random = Math.random) {
   const normalizedGrade = Math.min(4, Math.max(1, Number(grade) || 1));
   const normalizedDifficulty = Math.min(5, Math.max(1, Number(difficulty) || 1));
@@ -77,6 +142,8 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
   let explanation;
   let pool;
   let questionData = {};
+  let visualData = null;
+  let optionVisualData = {};
 
   if (category === 'memory') {
     const length = Math.min(
@@ -90,18 +157,60 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
     pool = MEMORY_SYMBOLS;
     questionData.sequence = sequence;
   } else if (category === 'spatial') {
-    const faceIndex = index % 3;
-    const facePairs = [
-      ['ön yüz', 'arka yüz'],
-      ['sol yüz', 'sağ yüz'],
-      ['üst yüz', 'alt yüz'],
-    ];
-    const [face, opposite] = facePairs[faceIndex];
-    answer = opposite;
-    promptText = `Bir küpte “${face}” yüzünün tam karşısında hangi yüz bulunur?`;
-    explanation = `Küpün karşılıklı yüz çiftleri: ön-arka, sol-sağ ve üst-alt. Bu nedenle cevap “${opposite}”dır.`;
-    pool = CUBE_FACES;
-    questionData.face = face;
+    const mode = index % 4;
+    if (mode === 0) {
+      const faceIndex = Math.floor(index / 4) % 3;
+      const facePairs = [
+        ['ön yüz', 'arka yüz'],
+        ['sol yüz', 'sağ yüz'],
+        ['üst yüz', 'alt yüz'],
+      ];
+      const [face, opposite] = facePairs[faceIndex];
+      answer = opposite;
+      promptText = `Bir küpte “${face}” yüzünün tam karşısında hangi yüz bulunur?`;
+      explanation = `Küpün karşılıklı yüz çiftleri: ön-arka, sol-sağ ve üst-alt. Bu nedenle cevap “${opposite}”dır.`;
+      pool = CUBE_FACES;
+      questionData = { mode: 'opposite_faces', face };
+    } else if (mode === 1) {
+      const stacks = Array.from({ length: 3 }, () =>
+        Array.from({ length: 3 }, () => randomInt(4, random))
+      );
+      if (stacks.flat().every((height) => height === 0)) stacks[0][0] = 1;
+      const total = stacks.flat().reduce((sum, height) => sum + height, 0);
+      answer = total;
+      promptText = 'Yığındaki bütün küpleri say. Alttaki, görünmeyen küpleri de unutma.';
+      explanation = `Sütunlardaki küp yüksekliklerini topladığında ${total} küp eder.`;
+      pool = [-2, -1, 1, 2, 3, 4]
+        .map((offset) => total + offset)
+        .filter((value) => value >= 1);
+      visualData = { kind: 'cube_stack', stacks };
+      questionData = { mode: 'cube_stack_count', total };
+    } else if (mode === 2) {
+      const heights = Array.from({ length: 3 }, () =>
+        Array.from({ length: 3 }, () => randomInt(4, random))
+      );
+      heights.forEach((row) => {
+        if (row.every((height) => height === 0)) row[randomInt(3, random)] = 1;
+      });
+      const projection = makeCubeProjectionOptions(heights, optionCount, random);
+      answer = projection.answer;
+      pool = projection.pool;
+      optionVisualData = projection.optionVisualData;
+      promptText = 'Küp yığınına sağdan bak. Her sıradaki en yüksek kuleyi gösteren görünümü seç.';
+      explanation = `Sağ görünüşte her sıranın en yüksek sütunu alınır: ${projection.correct.join(', ')}.`;
+      visualData = { kind: 'cube_stack', stacks: heights };
+      questionData = { mode: 'cube_right_view', projection: projection.correct };
+    } else {
+      const cut = { row: randomInt(2, random), column: randomInt(2, random) };
+      const paperFold = makePaperFoldOptions(cut, optionCount);
+      answer = paperFold.answer;
+      pool = paperFold.pool;
+      optionVisualData = paperFold.optionVisualData;
+      promptText = 'Kare kâğıt ortadan dikey ve yatay katlandı. Katlı kâğıttaki deliği açınca delikler nasıl görünür?';
+      explanation = `Delik iki kat çizgisinde yansır ve açıldığında ${paperFold.correct.length} konumda görünür.`;
+      visualData = { kind: 'paper_fold', cut };
+      questionData = { mode: 'paper_folding', cut };
+    }
   } else if (category === 'shadow_reflection') {
     const reflection = REFLECTIONS[index % REFLECTIONS.length];
     answer = reflection.answer;
@@ -136,7 +245,11 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
     throw new Error(`Bilinmeyen mantık soru kategorisi: ${category}`);
   }
 
-  const { options, correctOptionId } = makeOptions(answer, pool, optionCount, random);
+  const { options: generatedOptions, correctOptionId } = makeOptions(answer, pool, optionCount, random);
+  const options = generatedOptions.map((option) => ({
+    ...option,
+    ...(optionVisualData[option.value] ? { visualData: optionVisualData[option.value] } : {}),
+  }));
   return {
     id: `logic_${category}_${normalizedGrade}_${index}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     category,
@@ -148,6 +261,7 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
     explanation,
     options,
     correctOptionId,
+    ...(visualData ? { visualData } : {}),
     questionData,
   };
 }

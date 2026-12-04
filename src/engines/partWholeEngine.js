@@ -13,6 +13,26 @@ function unionSlices(first, second) {
   return [...new Set([...first, ...second])].sort((a, b) => a - b);
 }
 
+function combineSlices(first, second, operation) {
+  if (operation === 'xor') {
+    return [...first.filter((slice) => !second.includes(slice)), ...second.filter((slice) => !first.includes(slice))]
+      .sort((a, b) => a - b);
+  }
+  return unionSlices(first, second);
+}
+
+function makePartPair(firstCount, secondCount, operation) {
+  let first = [];
+  let second = [];
+  let result = [];
+  do {
+    first = shuffle([0, 1, 2, 3]).slice(0, firstCount);
+    second = shuffle([0, 1, 2, 3]).slice(0, secondCount);
+    result = combineSlices(first, second, operation);
+  } while (operation === 'xor' && result.length === 0);
+  return { first, second, result };
+}
+
 function makeDistinctDistractors(answerSlices, row, col, size, optionCount) {
   const candidates = [
     [...answerSlices].reverse(),
@@ -62,51 +82,48 @@ export function generatePartWholeTour(grade = 1, level = 1, count = 10) {
     let grid;
     let answerSlices;
     let sourceColor = COLORS[(i + level) % COLORS.length];
+    const operation = grade > 1 && (i + level) % 2 === 0 ? 'xor' : 'union';
 
     if (size === 2) {
-      const topRight = shuffle([0, 1, 2, 3]).slice(0, grade === 1 ? 1 : 2);
-      const bottomLeft = shuffle([0, 1, 2, 3]).slice(0, grade === 1 ? 1 : 2);
-      answerSlices = unionSlices(topRight, bottomLeft);
+      const pieceCount = grade === 1 ? 1 : 2;
+      const pair = makePartPair(pieceCount, pieceCount, operation);
+      answerSlices = pair.result;
       grid = [
         [
           { kind: 'quad', slices: [], color: sourceColor },
-          { kind: 'quad', slices: topRight, color: sourceColor },
+          { kind: 'quad', slices: pair.first, color: sourceColor },
         ],
         [
-          { kind: 'quad', slices: bottomLeft, color: sourceColor },
+          { kind: 'quad', slices: pair.second, color: sourceColor },
           null,
         ],
       ];
     } else {
-      const topLeft = shuffle([0, 1, 2, 3]).slice(0, grade === 4 ? 2 : 1);
-      const topMiddle = shuffle([0, 1, 2, 3]).slice(0, 2);
-      const middleLeft = shuffle([0, 1, 2, 3]).slice(0, grade === 4 ? 2 : 1);
-      const middleMiddle = shuffle([0, 1, 2, 3]).slice(0, 2);
-      const topRight = unionSlices(topLeft, topMiddle);
-      const middleRight = unionSlices(middleLeft, middleMiddle);
-      const bottomLeft = shuffle([0, 1, 2, 3]).slice(0, grade === 4 ? 2 : 1);
-      const bottomMiddle = shuffle([0, 1, 2, 3]).slice(0, 2);
-      answerSlices = unionSlices(bottomLeft, bottomMiddle);
+      const firstCount = grade === 4 ? 2 : 1;
+      const topPair = makePartPair(firstCount, 2, operation);
+      const middlePair = makePartPair(firstCount, 2, operation);
+      const bottomPair = makePartPair(firstCount, 2, operation);
+      answerSlices = bottomPair.result;
       grid = [
         [
-          { kind: 'quad', slices: topLeft, color: sourceColor },
-          { kind: 'quad', slices: topMiddle, color: sourceColor },
-          { kind: 'quad', slices: topRight, color: sourceColor },
+          { kind: 'quad', slices: topPair.first, color: sourceColor },
+          { kind: 'quad', slices: topPair.second, color: sourceColor },
+          { kind: 'quad', slices: topPair.result, color: sourceColor },
         ],
         [
-          { kind: 'quad', slices: middleLeft, color: sourceColor },
-          { kind: 'quad', slices: middleMiddle, color: sourceColor },
-          { kind: 'quad', slices: middleRight, color: sourceColor },
+          { kind: 'quad', slices: middlePair.first, color: sourceColor },
+          { kind: 'quad', slices: middlePair.second, color: sourceColor },
+          { kind: 'quad', slices: middlePair.result, color: sourceColor },
         ],
         [
-          { kind: 'quad', slices: bottomLeft, color: sourceColor },
-          { kind: 'quad', slices: bottomMiddle, color: sourceColor },
+          { kind: 'quad', slices: bottomPair.first, color: sourceColor },
+          { kind: 'quad', slices: bottomPair.second, color: sourceColor },
           null,
         ],
       ];
     }
 
-    const signature = `${size}|${JSON.stringify(grid)}|${answerSlices.join('-')}`;
+    const signature = `${size}|${operation}|${JSON.stringify(grid)}|${answerSlices.join('-')}`;
     if (signatures.has(signature)) {
       i -= 1;
       continue;
@@ -143,8 +160,12 @@ export function generatePartWholeTour(grade = 1, level = 1, count = 10) {
       grade,
       difficulty: level,
       level,
-      promptText: 'Parçaları birleştirerek eksik sağ alt yapboz parçasını bul.',
-      voiceText: 'Birleşen parçaların dilimlerini inceleyip eksik parçayı seç.',
+      promptText: operation === 'xor'
+        ? 'Ortak dilimleri sil. Farklı kalan parçalar hangi seçenekte?'
+        : 'Parçaları birleştirerek eksik sağ alt yapboz parçasını bul.',
+      voiceText: operation === 'xor'
+        ? 'Ortak dilimleri yok say. Farklı kalan parçaları bul.'
+        : 'Birleşen parçaların dilimlerini inceleyip eksik parçayı seç.',
       visualData: {
         layout: 'part_whole',
         gridSize: size,
@@ -152,8 +173,10 @@ export function generatePartWholeTour(grade = 1, level = 1, count = 10) {
       },
       options,
       correctOptionId,
-      explanation:
-        size === 2
+      questionData: { operation, answerSlices },
+      explanation: operation === 'xor'
+        ? `İlk iki parçadaki ortak dilimler iptal olur; farklı kalan ${answerSlices.length} dilimi seç.`
+        : size === 2
           ? 'Sağ üst ve sol alt parçaların dilimleri birleştirilince eksik sağ alt parça oluşur.'
           : 'Her satırda ilk iki parçayı birleştirerek üçüncü parçayı oluştur. Eksik parça aynı kuralı izler.',
     });
