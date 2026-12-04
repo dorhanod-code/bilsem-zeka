@@ -73,9 +73,9 @@ export function HomeHub({
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 sm:p-6 pb-12">
-      <div className="max-w-4xl mx-auto space-y-5">
+      <div className="max-w-5xl mx-auto space-y-3.5">
         {/* Üst Profil Çubuğu */}
-        <div className="bg-white rounded-3xl p-4 sm:p-5 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
+        <div className="bg-white rounded-2xl p-3 sm:px-5 sm:py-3 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3.5">
             <button
               onClick={onOpenWallet}
@@ -185,6 +185,7 @@ export function HomeHub({
             onClaimEgg={onClaimAdventureEgg}
             onClaimDailyGift={onClaimDailyGift}
             onEquipAvatar={onEquipAvatar}
+            onStartMistakeReview={onStartMistakeReview}
           />
         )}
 
