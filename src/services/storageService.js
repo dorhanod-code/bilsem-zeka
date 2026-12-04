@@ -28,6 +28,8 @@ function createInitialStats() {
       correct: 0,
       totalTimeMs: 0,
       difficulty: 1,
+      unlockedLevel: 1,
+      levelStars: {},
       streak: 0,
     };
   });
@@ -36,7 +38,21 @@ function createInitialStats() {
 
 function normalizeProfile(profile) {
   if (!profile) return null;
-  const stats = { ...createInitialStats(), ...(profile.stats || {}) };
+  const baseStats = createInitialStats();
+  const mergedStats = {};
+
+  Object.keys(baseStats).forEach((catId) => {
+    const existing = profile.stats?.[catId] || {};
+    const diff = existing.difficulty || 1;
+    mergedStats[catId] = {
+      ...baseStats[catId],
+      ...existing,
+      difficulty: diff,
+      unlockedLevel: existing.unlockedLevel || diff || 1,
+      levelStars: existing.levelStars || {},
+    };
+  });
+
   const today = getTodayStr();
   const dailyProgress =
     profile.dailyProgress?.date === today
@@ -47,7 +63,7 @@ function normalizeProfile(profile) {
 
   return {
     ...profile,
-    stats,
+    stats: mergedStats,
     stars: profile.stars || 0,
     dailyGoal: profile.dailyGoal || 10,
     dailyProgress,
@@ -112,7 +128,7 @@ export function getProfileBadges(profile) {
   const p = normalizeProfile(profile);
   const totalSolved = Object.values(p.stats).reduce((sum, s) => sum + s.solved, 0);
   const totalCorrect = Object.values(p.stats).reduce((sum, s) => sum + s.correct, 0);
-  const maxDifficulty = Math.max(...Object.values(p.stats).map((s) => s.difficulty || 1));
+  const maxUnlocked = Math.max(...Object.values(p.stats).map((s) => s.unlockedLevel || 1));
 
   return [
     {
@@ -146,9 +162,9 @@ export function getProfileBadges(profile) {
     {
       id: 'level_3',
       title: 'Seviye Ustası',
-      desc: 'Bir modülde Seviye 3 ve üzerine çıktın',
+      desc: 'Bir modülde Seviye 3 kilidini açtın',
       icon: '🧠',
-      unlocked: maxDifficulty >= 3,
+      unlocked: maxUnlocked >= 3,
     },
     {
       id: 'first_exam',
@@ -273,22 +289,54 @@ export const storageService = {
         profile.bestCorrectStreak = profile.currentCorrectStreak;
       }
       catStat.streak = catStat.streak >= 0 ? catStat.streak + 1 : 1;
-      if (catStat.streak >= 3 && catStat.difficulty < 5) {
-        catStat.difficulty += 1;
-        catStat.streak = 0;
-      }
     } else {
       profile.currentCorrectStreak = 0;
       catStat.streak = catStat.streak <= 0 ? catStat.streak - 1 : -1;
-      if (catStat.streak <= -2 && catStat.difficulty > 1) {
-        catStat.difficulty -= 1;
-        catStat.streak = 0;
-      }
       pushMistake(profile, question);
     }
 
     writeStore(store);
     return catStat;
+  },
+
+  recordTourCompletion(profileId, { category, level, correct, total }) {
+    const store = readStore();
+    const profile = store.profiles.find((p) => p.id === profileId);
+    if (!profile || !profile.stats[category]) return null;
+
+    const catStat = profile.stats[category];
+    const ratio = total > 0 ? correct / total : 0;
+    const passed = ratio >= 0.8;
+
+    let earnedLevelStars = 0;
+    if (ratio >= 0.9) earnedLevelStars = 3;
+    else if (ratio >= 0.8) earnedLevelStars = 2;
+    else if (ratio >= 0.5) earnedLevelStars = 1;
+
+    const prevBest = catStat.levelStars?.[level] || 0;
+    catStat.levelStars = {
+      ...(catStat.levelStars || {}),
+      [level]: Math.max(prevBest, earnedLevelStars),
+    };
+
+    let unlockedNewLevel = false;
+    if (passed && level < 5 && (catStat.unlockedLevel || 1) <= level) {
+      catStat.unlockedLevel = level + 1;
+      catStat.difficulty = catStat.unlockedLevel;
+      unlockedNewLevel = true;
+    }
+
+    const bonusStars = passed ? 30 : 0;
+    profile.stars += bonusStars;
+
+    writeStore(store);
+    return {
+      passed,
+      earnedLevelStars,
+      unlockedNewLevel,
+      nextLevel: level < 5 ? level + 1 : null,
+      bonusStars,
+    };
   },
 
   resolveMistake(profileId, questionId) {

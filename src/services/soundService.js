@@ -1,6 +1,6 @@
 let audioCtx = null;
 
-function getContext() {
+function getAudioContext() {
   if (typeof window === 'undefined') return null;
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
   if (!AudioContextClass) return null;
@@ -13,58 +13,50 @@ function getContext() {
   return audioCtx;
 }
 
-function playTone(freq, startTime, duration, type = 'sine', volume = 0.14) {
-  const ctx = getContext();
-  if (!ctx) return;
+function playTone(freq, duration = 0.14, type = 'sine', delay = 0, volume = 0.12) {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const start = ctx.currentTime + delay;
 
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, start);
 
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, startTime);
+    gain.gain.setValueAtTime(0.001, start);
+    gain.gain.exponentialRampToValueAtTime(volume, start + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
 
-  gain.gain.setValueAtTime(0.001, startTime);
-  gain.gain.exponentialRampToValueAtTime(volume, startTime + 0.02);
-  gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
 
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-
-  osc.start(startTime);
-  osc.stop(startTime + duration + 0.02);
+    osc.start(start);
+    osc.stop(start + duration + 0.02);
+  } catch {
+    // Ses hatası ekran geçişini engellemesin
+  }
 }
 
 export const soundService = {
   playClick() {
-    const ctx = getContext();
-    if (!ctx) return;
-    playTone(520, ctx.currentTime, 0.06, 'sine', 0.08);
+    playTone(520, 0.06, 'sine', 0, 0.08);
   },
 
   playCorrect() {
-    const ctx = getContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    playTone(523.25, now, 0.14, 'triangle', 0.14);
-    playTone(659.25, now + 0.09, 0.16, 'triangle', 0.14);
-    playTone(783.99, now + 0.18, 0.28, 'triangle', 0.16);
+    playTone(523.25, 0.12, 'triangle', 0, 0.14);
+    playTone(659.25, 0.16, 'triangle', 0.09, 0.14);
   },
 
   playWrong() {
-    const ctx = getContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    playTone(330, now, 0.16, 'sine', 0.12);
-    playTone(260, now + 0.14, 0.24, 'sine', 0.12);
+    playTone(260, 0.14, 'sawtooth', 0, 0.09);
+    playTone(210, 0.18, 'sawtooth', 0.11, 0.09);
   },
 
   playFanfare() {
-    const ctx = getContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const notes = [523.25, 659.25, 783.99, 1046.5];
-    notes.forEach((n, idx) => {
-      playTone(n, now + idx * 0.1, idx === 3 ? 0.4 : 0.16, 'triangle', 0.15);
-    });
+    playTone(523.25, 0.14, 'triangle', 0, 0.14);
+    playTone(659.25, 0.14, 'triangle', 0.11, 0.14);
+    playTone(783.99, 0.14, 'triangle', 0.22, 0.14);
+    playTone(1046.5, 0.28, 'triangle', 0.33, 0.16);
   },
 };
