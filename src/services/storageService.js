@@ -96,6 +96,7 @@ function normalizeProfile(profile) {
     stars: profile.stars || 0,
     dailyGoal: profile.dailyGoal || 10,
     dailyProgress,
+    adventureHistory: Array.isArray(profile.adventureHistory) ? profile.adventureHistory : [],
     examProgress: profile.examProgress && typeof profile.examProgress === 'object'
       ? profile.examProgress
       : {},
@@ -230,6 +231,20 @@ export function getProfileBadges(profile) {
       icon: '🏅',
       unlocked: p.history.length >= 1,
     },
+    {
+      id: 'first_adventure',
+      title: 'Macera Kaşifi',
+      desc: 'İlk macera durağını tamamladın',
+      icon: '🚀',
+      unlocked: (p.adventureHistory || []).length >= 1,
+    },
+    {
+      id: 'adventure_expert',
+      title: 'Yolculuk Ustası',
+      desc: '10 macera görevini tamamladın',
+      icon: '🗺️',
+      unlocked: (p.adventureHistory || []).length >= 10,
+    },
   ];
 }
 
@@ -337,6 +352,10 @@ export const storageService = {
       stats: createInitialStats(),
       history: [],
       mistakes: [],
+      adventureHistory: [],
+      adventureStep: 1,
+      adventureStars: {},
+      adventureClaimedSteps: [],
       createdAt: new Date().toISOString(),
     });
     store.profiles.push(newProfile);

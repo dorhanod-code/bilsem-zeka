@@ -215,6 +215,15 @@ export function AdventureMap({
   const dailyDone = Math.min(3, dailyState.count || 0);
   const canClaimDailyGift = dailyDone >= 3 && !dailyState.giftClaimed;
 
+  const weekStart = new Date();
+  weekStart.setHours(0, 0, 0, 0);
+  weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+  const weeklyHistory = (profile.adventureHistory || []).filter((attempt) =>
+    attempt.date && new Date(attempt.date) >= weekStart
+  );
+  const weeklyGoal = 3;
+  const weeklyProgress = Math.min(weeklyGoal, weeklyHistory.length);
+
   const pathData = buildSmoothPath(ADVENTURE_NODES);
 
   const scrollToStep = (stepNum, behavior = 'smooth') => {
@@ -288,6 +297,25 @@ export function AdventureMap({
       {/* SOL SÜTUN: KOKPİT KONTROL PANELİ                  */}
       {/* ================================================= */}
       <div className="lg:col-span-5 space-y-3.5">
+        <div className="bg-white rounded-3xl p-4 border-2 border-violet-200 flex items-center gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-violet-100 text-violet-700 flex items-center justify-center text-xl">
+            📅
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-extrabold text-slate-900">Haftalık Macera</h3>
+              <span className="text-xs font-black text-violet-700">
+                {weeklyProgress}/{weeklyGoal} görev
+              </span>
+            </div>
+            <div className="h-2.5 mt-2 bg-violet-100 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-violet-600 rounded-full"
+                style={{ width: `${Math.round((weeklyProgress / weeklyGoal) * 100)}%` }}
+              />
+            </div>
+          </div>
+        </div>
         {/* 1. SIRADAKİ GÖREV / TEK TIKLA DEVAM ET KARTI */}
         <div className="bg-white rounded-3xl p-4 sm:p-5 shadow-sm border-2 border-lime-300 space-y-3.5">
           <div className="flex items-start justify-between gap-2">
@@ -319,7 +347,7 @@ export function AdventureMap({
                 ) : (
                   <>
                     <span>
-                      <strong>Matris Sv.{activeNode.level}</strong> • {activeNode.questionCount} soru
+                      <strong>Karma görev • Sv.{activeNode.level}</strong> • {activeNode.questionCount} soru
                     </span>
                     <strong className="text-amber-600 shrink-0">
                       {activeNode.isFinal ? '🎁 Final Sandığı' : `+${activeNode.bonusStars} ⭐`}
