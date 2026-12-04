@@ -1,4 +1,5 @@
 export const STARTER_AVATARS = [
+  { emoji: '🐱', name: 'Bilsem Kedisi' },
   { emoji: '🦊', name: 'Tilki' },
   { emoji: '🦉', name: 'Baykuş' },
   { emoji: '🦁', name: 'Aslan' },

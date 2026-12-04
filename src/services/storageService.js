@@ -342,7 +342,7 @@ export const storageService = {
     writeStore(store);
   },
 
-  createProfile({ name, grade, avatar = '🦊' }) {
+  createProfile({ name, grade,   avatar = '🐱' }) {
     const store = readStore();
     const g = Number(grade);
     const newProfile = normalizeProfile({

@@ -31,6 +31,7 @@ import {
 import { getRankInfo, getProfileBadges } from '../services/storageService';
 import { AdventureMap } from './AdventureMap';
 import { AnimatedAvatar } from './AnimatedAvatar';
+import { voiceService } from '../services/voiceService';
 
 export function HomeHub({
   activeProfile,
@@ -53,6 +54,9 @@ export function HomeHub({
   onEquipAvatar,
 }) {
   const [avatarMotion, setAvatarMotion] = useState('welcome');
+  const [showCatWelcome, setShowCatWelcome] = useState(
+    activeProfile.avatar === '🐱'
+  );
   const previousStarsRef = useRef(activeProfile.stars);
   const rank = getRankInfo(activeProfile.stars);
   const badges = getProfileBadges(activeProfile);
@@ -96,6 +100,23 @@ export function HomeHub({
     }
     previousStarsRef.current = activeProfile.stars;
   }, [activeProfile.stars]);
+
+  const welcomeText = `Merhaba ${activeProfile.name}! Ben Bilsem kedin. Matris, şifreleme, parça bütün ve oyunlarla zekanı geliştirebilirsin. Macera yolundan başlayabilirsin.`;
+
+  useEffect(() => {
+    if (!showCatWelcome || !activeProfile.voiceEnabled) return;
+
+    const key = `bilsem_cat_welcome_${activeProfile.id}`;
+    if (sessionStorage.getItem(key) === 'shown') return;
+
+    const timer = window.setTimeout(() => {
+      sessionStorage.setItem(key, 'shown');
+      setAvatarMotion('welcome');
+      voiceService.speak(welcomeText, { rate: 0.88 });
+    }, 650);
+
+    return () => window.clearTimeout(timer);
+  }, [activeProfile.id, activeProfile.voiceEnabled, showCatWelcome, welcomeText]);
 
   const tabs = [
     { id: 'adventure', label: 'Macera', icon: Map },
@@ -202,6 +223,38 @@ export function HomeHub({
             </button>
           </div>
         </div>
+
+        {showCatWelcome && activeProfile.avatar === '🐱' && (
+          <div className="relative bg-white border-2 border-violet-200 rounded-3xl p-3.5 sm:p-4 shadow-sm flex items-center gap-3">
+            <AnimatedAvatar emoji="🐱" motion="welcome" size="lg" className="bg-violet-50 shrink-0" />
+            <div className="flex-1 min-w-0">
+              <div className="text-xs font-black text-violet-600 mb-1">BİLSEM Kedisi</div>
+              <p className="text-sm sm:text-base font-bold text-slate-800 leading-snug">
+                Merhaba {activeProfile.name}! Matris, şifreleme, parça–bütün ve eğlenceli atölye oyunlarıyla bugün zekânı geliştirebilirsin.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setAvatarMotion('welcome');
+                  if (activeProfile.voiceEnabled) {
+                    voiceService.speak(welcomeText, { rate: 0.88 });
+                  }
+                }}
+                className="mt-2 px-3 py-1.5 rounded-xl bg-violet-100 text-violet-700 text-xs font-black cursor-pointer"
+              >
+                Tekrar anlat
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowCatWelcome(false)}
+              className="absolute top-2 right-2 w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 font-bold cursor-pointer"
+              aria-label="Kedi sohbetini kapat"
+            >
+              ×
+            </button>
+          </div>
+        )}
 
         {/* 4 Sekmeli Ana Menü */}
         <div className="bg-white p-1.5 rounded-3xl shadow-sm border border-slate-200 grid grid-cols-4 gap-1.5">

@@ -17,6 +17,7 @@ import {
   COUPON_EMOJIS,
   getCouponTemplate,
 } from '../config/rewards';
+import { AnimatedAvatar } from './AnimatedAvatar';
 
 export function RewardWalletModal({
   profile,
@@ -326,7 +327,11 @@ export function RewardWalletModal({
                             : 'bg-white border-slate-200 hover:border-indigo-300'
                         }`}
                       >
-                        <span className="text-2xl">{av.emoji}</span>
+                        {av.emoji === '🐱' ? (
+                          <AnimatedAvatar emoji="🐱" size="sm" />
+                        ) : (
+                          <span className="text-2xl">{av.emoji}</span>
+                        )}
                         <span className="text-[11px] font-bold text-slate-600">{av.name}</span>
                       </button>
                     );

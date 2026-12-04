@@ -36,6 +36,7 @@ import { RewardWalletModal } from './components/RewardWalletModal';
 import { ChestRevealModal } from './components/ChestRevealModal';
 import { AuditCenterModal } from './components/AuditCenterModal';
 import { FlagQuestionButton } from './components/FlagQuestionButton';
+import { AnimatedAvatar } from './components/AnimatedAvatar';
 
 const SymmetryGame = lazy(() =>
   import('./components/SymmetryGame').then((module) => ({ default: module.SymmetryGame }))
@@ -53,7 +54,7 @@ const PartWholeGame = lazy(() =>
   import('./components/PartWholeGame').then((module) => ({ default: module.PartWholeGame }))
 );
 
-const AVATARS = ['🦊', '🦉', '🦁', '🐼', '🚀', '🦄'];
+const AVATARS = ['🐱', '🦊', '🦉', '🦁', '🐼', '🚀', '🦄'];
 const TOUR_LENGTH = 10;
 const EXAM_LENGTH = 10;
 
@@ -233,7 +234,7 @@ export default function App() {
   // Yeni profil formu
   const [newName, setNewName] = useState('');
   const [newGrade, setNewGrade] = useState(1);
-  const [newAvatar, setNewAvatar] = useState('🦊');
+  const [newAvatar, setNewAvatar] = useState('🐱');
 
   // Matris & Macera Turu durumu
   const [activeAdventureNode, setActiveAdventureNode] = useState(null);
@@ -329,6 +330,15 @@ export default function App() {
     refreshProfiles();
     setActiveProfile(created);
     setScreen('home');
+    if (created.avatar === '🐱' && created.voiceEnabled) {
+      sessionStorage.setItem(`bilsem_cat_welcome_${created.id}`, 'shown');
+      window.setTimeout(() => {
+        voiceService.speak(
+          `Merhaba ${created.name}! Ben Bilsem kedin. Matris, şifreleme, parça bütün ve eğlenceli oyunlarla bugün zekanı geliştirebilirsin.`,
+          { rate: 0.88 }
+        );
+      }, 700);
+    }
   };
 
   const handleSelectProfile = (profile) => {
@@ -336,6 +346,15 @@ export default function App() {
     storageService.setActiveProfile(profile.id);
     refreshProfiles();
     setScreen('home');
+    if (profile.avatar === '🐱' && profile.voiceEnabled) {
+      sessionStorage.setItem(`bilsem_cat_welcome_${profile.id}`, 'shown');
+      window.setTimeout(() => {
+        voiceService.speak(
+          `Tekrar hoş geldin ${profile.name}! Bilsem kedin bugün seninle matris, şifreleme, parça bütün ve atölye oyunlarını keşfedebilir.`,
+          { rate: 0.88 }
+        );
+      }, 700);
+    }
   };
 
   const handleDeleteProfile = (e, id) => {
@@ -822,7 +841,7 @@ export default function App() {
                   className="flex items-center justify-between p-4 rounded-2xl border-2 border-slate-200 hover:border-indigo-500 hover:bg-indigo-50/40 transition text-left cursor-pointer"
                 >
                   <div className="flex items-center gap-3">
-                    <span className="text-3xl">{p.avatar}</span>
+                    <AnimatedAvatar emoji={p.avatar} size="sm" />
                     <div>
                       <div className="font-bold text-slate-900">{p.name}</div>
                       <div className="text-xs text-slate-500">
@@ -888,7 +907,9 @@ export default function App() {
                       newAvatar === av ? 'border-indigo-600 bg-indigo-50 scale-105' : 'border-slate-200'
                     }`}
                   >
-                    {av}
+                    {av === '🐱' ? (
+                      <AnimatedAvatar emoji={av} size="sm" motion="idle" />
+                    ) : av}
                   </button>
                 ))}
               </div>
