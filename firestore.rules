@@ -2,9 +2,22 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    function ownsUserDoc(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function validUserDoc() {
+      return request.resource.data.keys().hasAll(['profiles', 'activeProfileId', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['profiles', 'activeProfileId', 'updatedAt'])
+        && request.resource.data.profiles is list
+        && (request.resource.data.activeProfileId == null
+          || request.resource.data.activeProfileId is string)
+        && request.resource.data.updatedAt is int;
+    }
+
     match /bilsem_data/{userId} {
-      allow read, write: if request.auth != null
-        && request.auth.uid == userId;
+      allow read: if ownsUserDoc(userId);
+      allow create, update: if ownsUserDoc(userId) && validUserDoc();
     }
 
     match /{document=**} {

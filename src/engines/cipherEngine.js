@@ -41,6 +41,7 @@ const SYMBOL_THEMES = [
   { name: 'Şekiller', items: ['🔷', '🔺', '🟠', '🟣', '🟩', '💎'] },
   { name: 'Taşıtlar', items: ['🚗', '🚂', '✈️', '⛵', '🚁', '🚲'] },
 ];
+export const CIPHER_SYMBOLS = SYMBOL_THEMES.flatMap((theme) => theme.items);
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E'];
 
@@ -480,6 +481,63 @@ function makeLevel4Question(grade, theme, roundIdx, optionsCount) {
   };
 }
 
+function makeGradeOneReverseQuestion(theme, optionsCount) {
+  const symbols = shuffle(theme.items).slice(0, 4);
+  const digits = pickDigits(symbols.length);
+  const symbolDigits = new Map(symbols.map((symbol, index) => [symbol, digits[index]]));
+  const targetSymbols = shuffle(symbols).slice(0, 3);
+  const forwardDigits = targetSymbols.map((symbol) => symbolDigits.get(symbol));
+  const correctDigits = [...forwardDigits].reverse();
+  const { options, correctOptionId } = buildDigitOptions(correctDigits, digits, optionsCount);
+  const legend = symbols.map((symbol, index) => ({ symbol, digit: digits[index] }));
+
+  return {
+    signature: `L4_G1_REV|${theme.name}|${correctDigits.join('')}`,
+    variant: 'reverse_legend',
+    promptText: 'Sözlükten sayıları bul ve hedef şifreyi sondan başa oku.',
+    voiceText: 'Sözlükten sayıları bul ve hedef şifreyi sondan başa oku.',
+    legend,
+    target: { type: 'symbols', values: targetSymbols },
+    options,
+    correctOptionId,
+    explanation: `Sözlükteki sayıların normal sırası ${forwardDigits.join(' ')}; tersten okunuşu ${correctDigits.join(' ')} olur.`,
+  };
+}
+
+function makeGradeOneMachineQuestion(theme, optionsCount) {
+  const symbols = shuffle(theme.items).slice(0, 4);
+  const baseDigits = pickDigits(symbols.length, 1, 8);
+  const symbolDigits = new Map(symbols.map((symbol, index) => [symbol, baseDigits[index]]));
+  const exampleSymbols = symbols.slice(0, 3);
+  const exampleDigits = exampleSymbols.map((symbol) => symbolDigits.get(symbol) + 1);
+  let targetSymbols = shuffle(symbols).slice(0, 3);
+  if (targetSymbols.join('|') === exampleSymbols.join('|')) {
+    targetSymbols = [...targetSymbols].reverse();
+  }
+  const correctDigits = targetSymbols.map((symbol) => symbolDigits.get(symbol) + 1);
+  const { options, correctOptionId } = buildDigitOptions(
+    correctDigits,
+    baseDigits.map((digit) => digit + 1),
+    optionsCount
+  );
+  const legend = symbols.map((symbol, index) => ({ symbol, digit: baseDigits[index] }));
+
+  return {
+    signature: `L5_G1_PLUS1|${theme.name}|${correctDigits.join('')}`,
+    variant: 'single_step_machine',
+    promptText: 'Örnekteki gibi makine her sayıyı 1 artırıyor. Hedef şifreyi çöz.',
+    voiceText: 'Örnekte makine her sayıyı 1 artırıyor. Hedef şifreyi çöz.',
+    legend,
+    machineExample: { symbols: exampleSymbols, digits: exampleDigits },
+    target: { type: 'symbols', values: targetSymbols },
+    options,
+    correctOptionId,
+    explanation: `Hedef sembollerin sözlük karşılığı ${targetSymbols
+      .map((symbol) => symbolDigits.get(symbol))
+      .join(' ')}. Her sayıyı 1 artırınca ${correctDigits.join(' ')} olur.`,
+  };
+}
+
 // SEVİYE 5: Usta Kriptograf (Karışık satırdan YENİ hedef çözme + Makine/Ters)
 function makeLevel5Question(grade, theme, roundIdx, optionsCount) {
   if (roundIdx % 3 === 2) {
@@ -517,6 +575,23 @@ function makeLevel5Question(grade, theme, roundIdx, optionsCount) {
   };
 }
 
+function makeQuestionForLevel(level, grade, theme, roundIndex, optionsCount) {
+  if (grade === 1 && level === 3) {
+    return makeLevel2Question(grade, theme, roundIndex, optionsCount);
+  }
+  if (grade === 1 && level === 4) {
+    return makeGradeOneReverseQuestion(theme, optionsCount);
+  }
+  if (grade === 1 && level === 5) {
+    return makeGradeOneMachineQuestion(theme, optionsCount);
+  }
+  if (level === 1) return makeLevel1Question(grade, theme, roundIndex, optionsCount);
+  if (level === 2) return makeLevel2Question(grade, theme, roundIndex, optionsCount);
+  if (level === 3) return makeLevel3Question(grade, theme, roundIndex, optionsCount);
+  if (level === 4) return makeLevel4Question(grade, theme, roundIndex, optionsCount);
+  return makeLevel5Question(grade, theme, roundIndex, optionsCount);
+}
+
 export function generateCipherTour(grade = 1, level = 1, count = 10) {
   const optionsCount = GRADE_RULES[grade]?.optionsCount || 4;
   const questions = [];
@@ -528,12 +603,7 @@ export function generateCipherTour(grade = 1, level = 1, count = 10) {
     let chosen = null;
 
     for (let attempt = 0; attempt < 40; attempt += 1) {
-      let candidate;
-      if (level === 1) candidate = makeLevel1Question(grade, theme, i + attempt, optionsCount);
-      else if (level === 2) candidate = makeLevel2Question(grade, theme, i + attempt, optionsCount);
-      else if (level === 3) candidate = makeLevel3Question(grade, theme, i + attempt, optionsCount);
-      else if (level === 4) candidate = makeLevel4Question(grade, theme, i + attempt, optionsCount);
-      else candidate = makeLevel5Question(grade, theme, i + attempt, optionsCount);
+      const candidate = makeQuestionForLevel(level, grade, theme, i + attempt, optionsCount);
 
       if (!usedSignatures.has(candidate.signature)) {
         usedSignatures.add(candidate.signature);
@@ -543,7 +613,7 @@ export function generateCipherTour(grade = 1, level = 1, count = 10) {
     }
 
     if (!chosen) {
-      chosen = makeLevel1Question(grade, theme, i, optionsCount);
+      chosen = makeQuestionForLevel(level, grade, theme, i + 40, optionsCount);
     }
 
     questions.push({

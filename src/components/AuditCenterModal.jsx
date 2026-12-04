@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   X,
   ShieldCheck,
@@ -18,19 +18,38 @@ import {
 import { generateMatrixQuestion } from '../engines/matrixEngine';
 import { generateCipherTour } from '../engines/cipherEngine';
 import { generateSymmetryTour, SYMMETRY_COLORS } from '../engines/symmetryEngine';
+import { generatePartWholeTour } from '../engines/partWholeEngine';
+import { makeLogicQuestion } from '../engines/logicEngine';
+import { CipherSymbol, CipherSymbolStrip, CipherText } from './CipherSymbol';
 import { ShapeSvg } from './ShapeSvg';
 import { storageService } from '../services/storageService';
+import { createQuestionFlag } from '../services/flaggedQuestionService';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 const MODULE_META = [
   { id: 'matrix', label: 'Matris ve Örüntü', emoji: '🧩' },
   { id: 'cipher', label: 'Şifreleme ve Kodlama', emoji: '🔐' },
+  { id: 'part_whole', label: 'Parça – Bütün', emoji: '🧱' },
   { id: 'symmetry', label: 'Simetri Aynası', emoji: '🪞' },
+  { id: 'analogy', label: 'Benzeşim', emoji: '🔗' },
+  { id: 'number_sequence', label: 'Sayı Dizisi', emoji: '🔢' },
+  { id: 'verbal_antonym', label: 'Eş – Zıt Anlam', emoji: '📖' },
+  { id: 'memory', label: 'Kısa Süreli Bellek', emoji: '🧠' },
+  { id: 'spatial', label: 'Küp ve Perspektif', emoji: '🧊' },
+  { id: 'shadow_reflection', label: 'Gölge ve Yansıma', emoji: '🪞' },
 ];
 
 const MODULE_LABELS = {
   matrix: 'Matris ve Örüntü',
   cipher: 'Şifreleme ve Kodlama',
+  part_whole: 'Parça – Bütün',
   symmetry: 'Simetri Aynası',
+  analogy: 'Benzeşim',
+  number_sequence: 'Sayı Dizisi ve Mantık',
+  verbal_antonym: 'Eş – Zıt Anlam',
+  memory: 'Kısa Süreli Bellek',
+  spatial: 'Küp ve Perspektif',
+  shadow_reflection: 'Gölge ve Yansıma',
 };
 
 function generatePreviewSample(moduleId, grade, level) {
@@ -40,7 +59,13 @@ function generatePreviewSample(moduleId, grade, level) {
   if (moduleId === 'cipher') {
     return generateCipherTour(grade, level, 1)[0];
   }
-  return generateSymmetryTour(grade, level, 1)[0];
+  if (moduleId === 'symmetry') {
+    return generateSymmetryTour(grade, level, 1)[0];
+  }
+  if (moduleId === 'part_whole') {
+    return generatePartWholeTour(grade, level, 1)[0];
+  }
+  return makeLogicQuestion(moduleId, grade, Date.now() % 100, level);
 }
 
 function buildDiagnosticText(item) {
@@ -52,7 +77,7 @@ function buildDiagnosticText(item) {
     `Soru: ${item.promptText}`,
     item.correctOptionId ? `Doğru Şık: ${item.correctOptionId}` : null,
     `Açıklama: ${item.explanation}`,
-    `Teknik Veri: ${JSON.stringify(item.snapshot)}`,
+    `Teknik Özet: ${item.summary || JSON.stringify(item.snapshot || {})}`,
   ]
     .filter(Boolean)
     .join('\n');
@@ -150,7 +175,7 @@ function CipherPreview({ question, showAnswer }) {
                 key={i}
                 className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 flex items-center gap-1.5 font-extrabold"
               >
-                <span className="text-lg">{pair.symbol}</span>
+                <CipherSymbol symbol={pair.symbol} size={24} />
                 <span className="text-slate-400">=</span>
                 <span className="text-indigo-700">{pair.digit}</span>
               </div>
@@ -160,8 +185,11 @@ function CipherPreview({ question, showAnswer }) {
 
         {question.machineExample && (
           <div className="bg-indigo-50 border border-indigo-200 rounded-xl px-3 py-2 text-center text-xs font-extrabold text-indigo-900">
-            Makine Örneği: {question.machineExample.symbols.join(' ')} →{' '}
-            {question.machineExample.digits.join(' ')}
+            <div className="flex items-center justify-center gap-2">
+              <CipherSymbolStrip symbols={question.machineExample.symbols} size="sm" />
+              <span>→</span>
+              <span>{question.machineExample.digits.join(' ')}</span>
+            </div>
           </div>
         )}
 
@@ -172,7 +200,7 @@ function CipherPreview({ question, showAnswer }) {
                 key={idx}
                 className="flex items-center justify-center gap-3 bg-white border border-slate-200 rounded-xl px-3 py-1.5 font-bold"
               >
-                <span>{row.symbols.join(' ')}</span>
+                <CipherSymbolStrip symbols={row.symbols} size="sm" />
                 <ArrowRight size={14} className="text-slate-400" />
                 <span className="text-indigo-700">{row.digits.join(' ')}</span>
               </div>
@@ -192,7 +220,7 @@ function CipherPreview({ question, showAnswer }) {
                       : 'bg-white border-slate-200'
                   }`}
                 >
-                  {row.join(' ')}
+                  <CipherSymbolStrip symbols={row} size="sm" />
                 </div>
               ))}
             </div>
@@ -210,7 +238,11 @@ function CipherPreview({ question, showAnswer }) {
         )}
 
         <div className="text-center pt-1 border-t border-slate-200 font-extrabold text-amber-800">
-          Hedef: {question.target?.values?.join(' ')} → ?
+          <div className="flex items-center justify-center gap-2 flex-wrap">
+            <span>Hedef:</span>
+            <CipherSymbolStrip symbols={question.target?.values || []} size="sm" />
+            <span>→ ?</span>
+          </div>
         </div>
       </div>
 
@@ -324,15 +356,78 @@ function SymmetryPreview({ puzzle, showAnswer }) {
   );
 }
 
+function PartWholePreview({ question, showAnswer }) {
+  const { gridSize, grid } = question.visualData;
+  return (
+    <div className="space-y-3">
+      <div
+        className="grid gap-2 max-w-xs mx-auto"
+        style={{ gridTemplateColumns: `repeat(${gridSize}, minmax(0, 1fr))` }}
+      >
+        {grid.flat().map((cell, index) => (
+          <div key={index} className="aspect-square rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center">
+            {cell ? <ShapeSvg {...cell} size={gridSize === 2 ? 72 : 54} /> : <span className="text-2xl font-black text-indigo-500">?</span>}
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        {question.options.map((option) => (
+          <div
+            key={option.id}
+            className={`p-2 rounded-xl border-2 flex justify-center ${
+              showAnswer && option.id === question.correctOptionId
+                ? 'bg-emerald-50 border-emerald-500'
+                : 'bg-white border-slate-200'
+            }`}
+          >
+            <ShapeSvg kind="quad" slices={option.slices} color={option.color} size={54} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LogicPreview({ question, showAnswer }) {
+  return (
+    <div className="space-y-2">
+      {question.category === 'memory' && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-center font-bold text-rose-900">
+          Gösterilecek dizi: {question.questionData.sequence.join(' → ')}
+        </div>
+      )}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {question.options.map((option) => (
+          <div
+            key={option.id}
+            className={`rounded-xl border-2 px-3 py-2.5 font-bold ${
+              showAnswer && option.id === question.correctOptionId
+                ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
+                : 'bg-white border-slate-200 text-slate-700'
+            }`}
+          >
+            <span className="mr-2 text-xs text-slate-400">{option.id}</span>
+            {option.value}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
+  useEscapeKey(onClose);
   const [mathChallenge] = useState(() => {
-    const a = [6, 7, 8, 9][Math.floor(Math.random() * 4)];
-    const b = [4, 6, 7, 8][Math.floor(Math.random() * 4)];
-    return { a, b, answer: a * b };
+    const a = Math.floor(Math.random() * 30) + 20;
+    const b = Math.floor(Math.random() * 30) + 20;
+    return { a, b, answer: a + b };
   });
   const [pinInput, setPinInput] = useState('');
+  const [challengeAccepted, setChallengeAccepted] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
   const [pinError, setPinError] = useState(false);
+  const [holdProgress, setHoldProgress] = useState(false);
+  const holdTimerRef = useRef(null);
 
   const [tab, setTab] = useState('preview'); // 'preview' | 'flags' | 'calibration'
   const [previewModule, setPreviewModule] = useState('matrix');
@@ -345,21 +440,52 @@ export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
   const [previewFlagged, setPreviewFlagged] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
 
-  useEffect(() => {
-    setSample(generatePreviewSample(previewModule, previewGrade, previewLevel));
+  useEffect(() => () => window.clearTimeout(holdTimerRef.current), []);
+
+  const updatePreviewSettings = (updates) => {
+    const nextModule = updates.module ?? previewModule;
+    const nextGrade = updates.grade ?? previewGrade;
+    const nextLevel = updates.level ?? previewLevel;
+    if (updates.module !== undefined) setPreviewModule(nextModule);
+    if (updates.grade !== undefined) setPreviewGrade(nextGrade);
+    if (updates.level !== undefined) setPreviewLevel(nextLevel);
+    setSample(generatePreviewSample(nextModule, nextGrade, nextLevel));
     setPreviewFlagged(false);
-  }, [previewModule, previewGrade, previewLevel]);
+  };
 
   const flaggedList = Array.isArray(profile?.flaggedQuestions) ? profile.flaggedQuestions : [];
 
   const handleUnlock = (e) => {
     e.preventDefault();
     if (Number(pinInput.trim()) === mathChallenge.answer) {
-      setUnlocked(true);
+      setChallengeAccepted(true);
       setPinError(false);
     } else {
       setPinError(true);
+      setChallengeAccepted(false);
     }
+  };
+
+  const beginUnlockHold = (event) => {
+    if (!challengeAccepted || holdTimerRef.current) return;
+    if (event.type === 'keydown') {
+      if (event.repeat || !['Enter', ' '].includes(event.key)) return;
+      event.preventDefault();
+    }
+    setHoldProgress(true);
+    holdTimerRef.current = window.setTimeout(() => {
+      holdTimerRef.current = null;
+      setHoldProgress(false);
+      setUnlocked(true);
+    }, 1500);
+  };
+
+  const cancelUnlockHold = () => {
+    if (holdTimerRef.current) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    setHoldProgress(false);
   };
 
   const handleRegenerate = () => {
@@ -371,19 +497,13 @@ export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
     if (!sample) return;
     const latest = storageService.getActiveProfile() || profile;
     const prev = Array.isArray(latest.flaggedQuestions) ? latest.flaggedQuestions : [];
-    const entry = {
-      id: `flg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      createdAt: new Date().toLocaleString('tr-TR'),
+    const entry = createQuestionFlag({
+      question: sample,
       category: previewModule,
       grade: previewGrade,
       level: previewLevel,
       reason: 'Veli önizlemesinde işaretlendi',
-      note: '',
-      promptText: sample.promptText || '',
-      explanation: sample.explanation || '',
-      correctOptionId: sample.correctOptionId || null,
-      snapshot: sample,
-    };
+    });
     storageService.updateProfileSettings(latest.id, {
       flaggedQuestions: [entry, ...prev].slice(0, 30),
     });
@@ -453,14 +573,15 @@ export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white w-full max-w-2xl max-h-[90vh] rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+      <div role="dialog" aria-modal="true" aria-labelledby="audit-modal-title" className="bg-white w-full max-w-2xl max-h-[90vh] rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
         {/* Başlık */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-          <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+          <h2 id="audit-modal-title" className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
             <Search size={20} className="text-indigo-600" /> Veli Denetim ve Soru İnceleme Merkezi
           </h2>
           <button
             onClick={onClose}
+            aria-label="Denetim merkezini kapat"
             className="p-2 rounded-xl hover:bg-slate-100 text-slate-500 cursor-pointer"
           >
             <X size={20} />
@@ -475,11 +596,11 @@ export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
             <div>
               <h3 className="font-extrabold text-slate-900">Veli Denetim Kilidi</h3>
               <p className="text-xs text-slate-500 mt-1">
-                Soru cevaplarını önizlemek ve işaretli kayıtları görmek için işlemi çözün:
+                İşlemi çözün, ardından açma düğmesini 1,5 saniye basılı tutun:
               </p>
             </div>
             <div className="text-2xl font-black text-indigo-700 bg-indigo-50 py-3 rounded-2xl">
-              {mathChallenge.a} × {mathChallenge.b} = ?
+              {mathChallenge.a} + {mathChallenge.b} = ?
             </div>
             <input
               type="number"
@@ -487,6 +608,7 @@ export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
               onChange={(e) => {
                 setPinInput(e.target.value);
                 setPinError(false);
+                setChallengeAccepted(false);
               }}
               placeholder="Sonucu yazın..."
               className="w-full px-4 py-3 rounded-xl border border-slate-300 text-center font-bold text-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -499,7 +621,21 @@ export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
               type="submit"
               className="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer"
             >
-              Denetim Merkezini Aç
+              İşlemi Doğrula
+            </button>
+            <button
+              type="button"
+              disabled={!challengeAccepted}
+              aria-pressed={holdProgress}
+              onPointerDown={beginUnlockHold}
+              onPointerUp={cancelUnlockHold}
+              onPointerLeave={cancelUnlockHold}
+              onPointerCancel={cancelUnlockHold}
+              onKeyDown={beginUnlockHold}
+              onKeyUp={cancelUnlockHold}
+              className="w-full py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 text-white font-bold cursor-pointer disabled:cursor-not-allowed touch-none select-none"
+            >
+              {holdProgress ? 'Basılı tutun…' : 'Denetim merkezini açmak için basılı tut'}
             </button>
           </form>
         ) : (
@@ -546,11 +682,13 @@ export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
               {tab === 'preview' && (
                 <div className="space-y-3.5">
                   <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 space-y-2.5">
-                    <div className="grid grid-cols-3 gap-1.5">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                       {MODULE_META.map((m) => (
                         <button
                           key={m.id}
-                          onClick={() => setPreviewModule(m.id)}
+                          onClick={() => updatePreviewSettings({ module: m.id })}
+                          aria-label={m.label}
+                          title={m.label}
                           className={`py-2 px-2 rounded-xl text-xs font-extrabold border-2 transition cursor-pointer ${
                             previewModule === m.id
                               ? 'bg-indigo-600 text-white border-indigo-600'
@@ -567,7 +705,7 @@ export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
                         {[1, 2, 3, 4].map((g) => (
                           <button
                             key={g}
-                            onClick={() => setPreviewGrade(g)}
+                            onClick={() => updatePreviewSettings({ grade: g })}
                             className={`px-2.5 py-1 rounded-lg text-xs font-extrabold cursor-pointer ${
                               previewGrade === g
                                 ? 'bg-slate-900 text-white'
@@ -583,7 +721,7 @@ export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
                         {[1, 2, 3, 4, 5].map((lvl) => (
                           <button
                             key={lvl}
-                            onClick={() => setPreviewLevel(lvl)}
+                            onClick={() => updatePreviewSettings({ level: lvl })}
                             className={`px-2.5 py-1 rounded-lg text-xs font-extrabold cursor-pointer ${
                               previewLevel === lvl
                                 ? 'bg-amber-500 text-white'
@@ -646,6 +784,12 @@ export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
                       {previewModule === 'symmetry' && (
                         <SymmetryPreview puzzle={sample} showAnswer={showAnswer} />
                       )}
+                      {previewModule === 'part_whole' && (
+                        <PartWholePreview question={sample} showAnswer={showAnswer} />
+                      )}
+                      {['analogy', 'number_sequence', 'verbal_antonym', 'memory', 'spatial', 'shadow_reflection'].includes(previewModule) && (
+                        <LogicPreview question={sample} showAnswer={showAnswer} />
+                      )}
 
                       {showAnswer && (
                         <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-0.5">
@@ -655,7 +799,11 @@ export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
                               ? `Doğru Cevap: ${sample.correctOptionId} şıkkı`
                               : 'Çözüm Kuralı'}
                           </div>
-                          <p>{sample.explanation}</p>
+                          <p>
+                            {previewModule === 'cipher'
+                              ? <CipherText text={sample.explanation} />
+                              : sample.explanation}
+                          </p>
                         </div>
                       )}
                     </div>

@@ -3,6 +3,13 @@ import { signInAnonymously } from 'firebase/auth';
 import { CATEGORIES, GRADE_RULES } from '../config/gradeRules';
 import { auth, db } from './firebase';
 import { updateAdaptiveProgress } from './adaptiveLearning';
+import {
+  BACKUP_FORMAT,
+  BACKUP_VERSION,
+  MAX_BACKUP_PROFILES,
+  validateBackupPayload,
+} from './backupService';
+import { normalizeQuestionFlag } from './flaggedQuestionService';
 
 const STORAGE_KEY = 'bilsem_zeka_v1_data';
 const CLOUD_COLLECTION = 'bilsem_data';
@@ -104,7 +111,9 @@ function normalizeProfile(profile) {
     stars: profile.stars || 0,
     dailyGoal: profile.dailyGoal || 10,
     dailyProgress,
-    adventureHistory: Array.isArray(profile.adventureHistory) ? profile.adventureHistory : [],
+    adventureHistory: Array.isArray(profile.adventureHistory)
+      ? profile.adventureHistory.slice(0, 50)
+      : [],
     examProgress: profile.examProgress && typeof profile.examProgress === 'object'
       ? profile.examProgress
       : {},
@@ -117,8 +126,11 @@ function normalizeProfile(profile) {
       typeof profile.soundVolume === 'number'
         ? Math.max(0, Math.min(1, profile.soundVolume))
         : 0.7,
-    history: Array.isArray(profile.history) ? profile.history : [],
-    mistakes: Array.isArray(profile.mistakes) ? profile.mistakes : [],
+    history: Array.isArray(profile.history) ? profile.history.slice(0, 15) : [],
+    mistakes: Array.isArray(profile.mistakes) ? profile.mistakes.slice(0, MAX_MISTAKES) : [],
+    flaggedQuestions: Array.isArray(profile.flaggedQuestions)
+      ? profile.flaggedQuestions.map(normalizeQuestionFlag).filter(Boolean).slice(0, 30)
+      : [],
   };
 }
 
@@ -344,6 +356,30 @@ export const storageService = {
     return store.profiles.find((p) => p.id === store.activeProfileId) || null;
   },
 
+  createBackup() {
+    const store = readStore();
+    return validateBackupPayload({
+      format: BACKUP_FORMAT,
+      version: BACKUP_VERSION,
+      exportedAt: new Date().toISOString(),
+      profiles: store.profiles,
+      activeProfileId: store.activeProfileId,
+    });
+  },
+
+  restoreBackup(payload) {
+    const backup = validateBackupPayload(payload);
+    const profiles = backup.profiles.map(normalizeProfile).filter(Boolean);
+    if (profiles.length !== backup.profiles.length) {
+      throw new Error('Yedekte geri yüklenemeyen profil verisi var.');
+    }
+    const activeProfileId = profiles.some((profile) => profile.id === backup.activeProfileId)
+      ? backup.activeProfileId
+      : profiles[0].id;
+    writeStore({ profiles, activeProfileId });
+    return profiles;
+  },
+
   setActiveProfile(profileId) {
     const store = readStore();
     store.activeProfileId = profileId;
@@ -352,6 +388,9 @@ export const storageService = {
 
   createProfile({ name, grade,   avatar = '🐱' }) {
     const store = readStore();
+    if (store.profiles.length >= MAX_BACKUP_PROFILES) {
+      throw new Error(`En fazla ${MAX_BACKUP_PROFILES} öğrenci profili oluşturulabilir.`);
+    }
     const g = Number(grade);
     const newProfile = normalizeProfile({
       id: `usr_${Date.now()}`,

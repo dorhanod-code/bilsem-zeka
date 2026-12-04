@@ -1,8 +1,17 @@
 import { useState } from 'react';
-import { X, Shield, RotateCcw, TrendingUp, Clock, Award } from 'lucide-react';
+import { X, Shield, RotateCcw, TrendingUp, Clock, Award, Download, Upload } from 'lucide-react';
 import { CATEGORIES } from '../config/gradeRules';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
-export function ParentModal({ profile, onClose, onUpdateSettings, onResetStats }) {
+export function ParentModal({
+  profile,
+  onClose,
+  onUpdateSettings,
+  onResetStats,
+  onExportBackup,
+  onImportBackup,
+}) {
+  useEscapeKey(onClose);
   const [challenge] = useState(() => {
     const a = Math.floor(Math.random() * 5) + 4; // 4..8
     const b = Math.floor(Math.random() * 6) + 3; // 3..8
@@ -12,6 +21,7 @@ export function ParentModal({ profile, onClose, onUpdateSettings, onResetStats }
   const [unlocked, setUnlocked] = useState(false);
   const [error, setError] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [backupStatus, setBackupStatus] = useState('');
 
   const handleUnlock = (e) => {
     e.preventDefault();
@@ -21,6 +31,44 @@ export function ParentModal({ profile, onClose, onUpdateSettings, onResetStats }
     } else {
       setError(true);
       setInput('');
+    }
+  };
+
+  const handleExportBackup = () => {
+    try {
+      const backup = onExportBackup();
+      const blob = new Blob([JSON.stringify(backup)], {
+        type: 'application/json',
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `bilsem-zeka-yedek-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setBackupStatus('Yedek dosyası indirildi.');
+    } catch (backupError) {
+      setBackupStatus(backupError.message || 'Yedek oluşturulamadı.');
+    }
+  };
+
+  const handleImportBackup = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      if (file.size > 1_000_000) {
+        throw new Error('Yedek dosyası 1 MB sınırını aşıyor.');
+      }
+      if (!window.confirm('İçe aktarma mevcut profillerin ve ilerlemenin yerini alır. Önce mevcut verinizi yedeklediniz mi?')) {
+        return;
+      }
+      const backup = JSON.parse(await file.text());
+      onImportBackup(backup);
+      setBackupStatus('Yedek başarıyla geri yüklendi.');
+    } catch (backupError) {
+      setBackupStatus(backupError.message || 'Yedek geri yüklenemedi.');
+    } finally {
+      event.target.value = '';
     }
   };
 
@@ -42,14 +90,14 @@ export function ParentModal({ profile, onClose, onUpdateSettings, onResetStats }
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl shadow-xl border border-slate-200 p-6">
+      <div role="dialog" aria-modal="true" aria-labelledby="parent-modal-title" className="bg-white w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl shadow-xl border border-slate-200 p-6">
         <div className="flex items-center justify-between pb-4 border-b border-slate-100">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center">
               <Shield size={20} />
             </div>
             <div>
-              <h2 className="text-lg font-extrabold text-slate-900">Veli Analiz Paneli</h2>
+              <h2 id="parent-modal-title" className="text-lg font-extrabold text-slate-900">Veli Analiz Paneli</h2>
               <p className="text-xs text-slate-500">
                 {profile.name} • {profile.grade}. Sınıf
               </p>
@@ -57,6 +105,7 @@ export function ParentModal({ profile, onClose, onUpdateSettings, onResetStats }
           </div>
           <button
             onClick={onClose}
+            aria-label="Veli panelini kapat"
             className="p-2 rounded-xl hover:bg-slate-100 text-slate-500 cursor-pointer"
           >
             <X size={20} />
@@ -216,6 +265,38 @@ export function ParentModal({ profile, onClose, onUpdateSettings, onResetStats }
 
             {/* Hızlı Ayarlar */}
             <div className="border-t border-slate-100 pt-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="font-bold text-sm text-slate-800">Profil Yedeği</div>
+                  <div className="text-xs text-slate-500">
+                    Profilleri başka cihaza taşımak için JSON yedeği alın.
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={handleExportBackup}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold"
+                  >
+                    <Download size={14} /> Yedeği İndir
+                  </button>
+                  <label className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white text-slate-700 border border-slate-200 text-xs font-bold cursor-pointer">
+                    <Upload size={14} /> Yedeği Yükle
+                    <input
+                      type="file"
+                      accept="application/json,.json"
+                      onChange={handleImportBackup}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+                {backupStatus && (
+                  <p role="status" className="w-full text-xs font-semibold text-slate-600">
+                    {backupStatus}
+                  </p>
+                )}
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="font-bold text-sm text-slate-800">Ses Seviyesi</div>

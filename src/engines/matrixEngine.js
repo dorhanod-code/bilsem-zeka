@@ -65,6 +65,13 @@ function pickN(arr, n) {
   return shuffle(arr).slice(0, n);
 }
 
+function makeLatinPattern() {
+  const rows = shuffle([0, 1, 2]);
+  const columns = shuffle([0, 1, 2]);
+  const step = pick([1, 2]);
+  return (row, column) => (rows[row] + step * columns[column]) % 3;
+}
+
 function normalizeCell(cell) {
   return {
     shape: cell.shape || 'circle',
@@ -309,8 +316,9 @@ function genLevel1(grade) {
   if (mode === 'latin_shape') {
     const shapes3 = pickN(SHAPES, 3);
     const col = pick(COLORS);
+    const pattern = makeLatinPattern();
     const grid = [0, 1, 2].map((r) =>
-      [0, 1, 2].map((c) => ({ shape: shapes3[(r + c) % 3], color: col }))
+      [0, 1, 2].map((c) => ({ shape: shapes3[pattern(r, c)], color: col }))
     );
     return finalizeGridQuestion({
       grid,
@@ -324,8 +332,9 @@ function genLevel1(grade) {
   if (mode === 'latin_color') {
     const sh = pick(SHAPES);
     const colors3 = pickN(COLORS, 3);
+    const pattern = makeLatinPattern();
     const grid = [0, 1, 2].map((r) =>
-      [0, 1, 2].map((c) => ({ shape: sh, color: colors3[(r + c) % 3] }))
+      [0, 1, 2].map((c) => ({ shape: sh, color: colors3[pattern(r, c)] }))
     );
     return finalizeGridQuestion({
       grid,
@@ -528,8 +537,13 @@ function genLevel3(grade) {
   if (mode === 'shape_color') {
     const shapes3 = pickN(SHAPES, 3);
     const colors3 = pickN(COLORS, 3);
+    const shapePattern = makeLatinPattern();
+    const colorPattern = makeLatinPattern();
     const grid = [0, 1, 2].map((r) =>
-      [0, 1, 2].map((c) => ({ shape: shapes3[(r + c) % 3], color: colors3[(r + 2 * c) % 3] }))
+      [0, 1, 2].map((c) => ({
+        shape: shapes3[shapePattern(r, c)],
+        color: colors3[colorPattern(r, c)],
+      }))
     );
     return finalizeGridQuestion({
       grid,
@@ -544,10 +558,11 @@ function genLevel3(grade) {
     const sh = pick(DIR_SHAPES);
     const colors3 = pickN(COLORS, 3);
     const start = pick(ROTATIONS);
+    const pattern = makeLatinPattern();
     const grid = [0, 1, 2].map((r) =>
       [0, 1, 2].map((c) => ({
         shape: sh,
-        color: colors3[(r + c) % 3],
+        color: colors3[pattern(r, c)],
         rotation: start + c * 90,
       }))
     );
@@ -563,10 +578,11 @@ function genLevel3(grade) {
   if (mode === 'count_color') {
     const shapes3 = pickN(['circle', 'square', 'triangle', 'star'], 3);
     const colors3 = pickN(COLORS, 3);
+    const pattern = makeLatinPattern();
     const grid = [0, 1, 2].map((r) =>
       [0, 1, 2].map((c) => ({
         shape: shapes3[r],
-        color: colors3[(r + c) % 3],
+        color: colors3[pattern(r, c)],
         count: c + 1,
       }))
     );
@@ -653,11 +669,13 @@ function genLevel4(grade) {
     const outer3 = shuffle(OUTER_SHAPES);
     const inner3 = pickN(INNER_SHAPES, 3);
     const [oc, ic] = pickN(COLORS, 2);
+    const outerPattern = makeLatinPattern();
+    const innerPattern = makeLatinPattern();
     const grid = [0, 1, 2].map((r) =>
       [0, 1, 2].map((c) => ({
-        shape: outer3[(r + c) % 3],
+        shape: outer3[outerPattern(r, c)],
         color: oc,
-        innerShape: inner3[(r + 2 * c) % 3],
+        innerShape: inner3[innerPattern(r, c)],
         innerColor: ic,
       }))
     );
@@ -679,9 +697,10 @@ function genLevel4(grade) {
   if (mode === 'size_shape_3x3') {
     const shapes3 = pickN(SHAPES, 3);
     const colors3 = pickN(COLORS, 3);
+    const pattern = makeLatinPattern();
     const grid = [0, 1, 2].map((r) =>
       [0, 1, 2].map((c) => ({
-        shape: shapes3[(r + c) % 3],
+        shape: shapes3[pattern(r, c)],
         color: colors3[r],
         scale: SCALES[c],
       }))
@@ -698,9 +717,10 @@ function genLevel4(grade) {
   if (mode === 'count_shape_3x3') {
     const shapes3 = pickN(['circle', 'square', 'triangle', 'star'], 3);
     const col = pick(COLORS);
+    const pattern = makeLatinPattern();
     const grid = [0, 1, 2].map((r) =>
       [0, 1, 2].map((c) => ({
-        shape: shapes3[(r + c) % 3],
+        shape: shapes3[pattern(r, c)],
         color: col,
         count: r + 1,
       }))
@@ -771,10 +791,12 @@ function genLevel5(grade) {
   if (mode === 'triple_scf') {
     const shapes3 = pickN(SHAPES, 3);
     const colors3 = pickN(COLORS, 3);
+    const shapePattern = makeLatinPattern();
+    const colorPattern = makeLatinPattern();
     const grid = [0, 1, 2].map((r) =>
       [0, 1, 2].map((c) => ({
-        shape: shapes3[(r + c) % 3],
-        color: colors3[(r + 2 * c) % 3],
+        shape: shapes3[shapePattern(r, c)],
+        color: colors3[colorPattern(r, c)],
         fill: FILLS[c],
       }))
     );
@@ -791,10 +813,11 @@ function genLevel5(grade) {
     const sh = pick(DIR_SHAPES);
     const colors3 = pickN(COLORS, 3);
     const start = pick(ROTATIONS);
+    const pattern = makeLatinPattern();
     const grid = [0, 1, 2].map((r) =>
       [0, 1, 2].map((c) => ({
         shape: sh,
-        color: colors3[(r + 2 * c) % 3],
+        color: colors3[pattern(r, c)],
         fill: FILLS[r],
         rotation: start + (r + c) * 90,
       }))
@@ -814,11 +837,13 @@ function genLevel5(grade) {
     const colors4 = pickN(COLORS, 4);
     const outerColors = colors4.slice(0, 3);
     const innerCol = colors4[3];
+    const outerPattern = makeLatinPattern();
+    const innerPattern = makeLatinPattern();
     const grid = [0, 1, 2].map((r) =>
       [0, 1, 2].map((c) => ({
-        shape: outer3[(r + c) % 3],
+        shape: outer3[outerPattern(r, c)],
         color: outerColors[r],
-        innerShape: inner3[(r + 2 * c) % 3],
+        innerShape: inner3[innerPattern(r, c)],
         innerColor: innerCol,
       }))
     );
@@ -840,10 +865,11 @@ function genLevel5(grade) {
 
   const shapes3 = pickN(['circle', 'square', 'triangle', 'star'], 3);
   const colors3 = pickN(COLORS, 3);
+  const pattern = makeLatinPattern();
   const grid = [0, 1, 2].map((r) =>
     [0, 1, 2].map((c) => ({
       shape: shapes3[r],
-      color: colors3[(r + c) % 3],
+      color: colors3[pattern(r, c)],
       fill: FILLS[r],
       count: c + 1,
     }))

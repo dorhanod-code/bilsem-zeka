@@ -551,6 +551,71 @@ async function auditPartWhole(GRADE_RULES) {
   return report;
 }
 
+async function auditLogic(GRADE_RULES) {
+  const url = resolveEnginePath('src/engines/logicEngine.js');
+  if (!url) return null;
+
+  const { makeLogicQuestion } = await import(url);
+  const categories = [
+    'analogy',
+    'number_sequence',
+    'verbal_antonym',
+    'memory',
+    'spatial',
+    'shadow_reflection',
+  ];
+  const report = createReport('Mantık, Bellek ve Sözel Modüller (logicEngine.js)');
+
+  for (const grade of GRADES) {
+    const signatures = new Set();
+    for (const level of LEVELS) {
+      for (const category of categories) {
+        for (let index = 0; index < 3; index += 1) {
+          const loc = `Sınıf ${grade} Sv.${level} ${category} ${index + 1}`;
+          try {
+            const question = makeLogicQuestion(category, grade, index + level * 3, level);
+            report.tested += 1;
+            report.crossTourTotal += 1;
+
+            if (question.options.length !== GRADE_RULES[grade].optionsCount) {
+              addError(report, `${loc}: Beklenen şık sayısı ${GRADE_RULES[grade].optionsCount}, bulunan ${question.options.length}.`);
+            }
+            if (new Set(question.options.map((option) => option.value)).size !== question.options.length) {
+              addError(report, `${loc}: Yinelenen seçenek bulundu.`);
+            }
+            if (question.options.filter((option) => option.id === question.correctOptionId).length !== 1) {
+              addError(report, `${loc}: Doğru cevap seçeneklerde tam bir kez bulunmuyor.`);
+            }
+            if (!question.promptText?.trim() || !question.explanation?.trim()) {
+              addError(report, `${loc}: Soru metni veya açıklama boş.`);
+            }
+            if (
+              category === 'memory' &&
+              question.promptText.includes(question.questionData.sequence.join(' → '))
+            ) {
+              addError(report, `${loc}: Bellek dizisi soru metninde cevaplama öncesi gösteriliyor.`);
+            }
+
+            signatures.add(
+              `${category}|${question.promptText}|${canonicalize(question.options.map((option) => option.value))}`
+            );
+          } catch (error) {
+            addError(report, `${loc}: Üretim hatası: ${error.message}`);
+          }
+        }
+      }
+    }
+
+    report.crossTourUnique += signatures.size;
+    report.gradeProfiles[grade] = {
+      categories: categories.length,
+      options: GRADE_RULES[grade].optionsCount,
+    };
+  }
+
+  return report;
+}
+
 async function main() {
   const rulesUrl = resolveEnginePath('src/config/gradeRules.js');
   if (!rulesUrl) {
@@ -568,6 +633,7 @@ async function main() {
     await auditSymmetry(),
     await auditWorkshop(),
     await auditPartWhole(GRADE_RULES),
+    await auditLogic(GRADE_RULES),
   ].filter(Boolean);
 
   results.forEach(printReport);

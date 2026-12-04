@@ -18,6 +18,7 @@ import {
   getCouponTemplate,
 } from '../config/rewards';
 import { AnimatedAvatar } from './AnimatedAvatar';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 export function RewardWalletModal({
   profile,
@@ -26,6 +27,7 @@ export function RewardWalletModal({
   onRedeemCoupon,
   onSaveCustomCoupons,
 }) {
+  useEscapeKey(onClose);
   const [tab, setTab] = useState('coupons');
   const [confirmRedeemId, setConfirmRedeemId] = useState(null);
 
@@ -81,14 +83,15 @@ export function RewardWalletModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white w-full max-w-xl max-h-[88vh] rounded-3xl shadow-xl border border-slate-200 flex flex-col overflow-hidden">
+      <div role="dialog" aria-modal="true" aria-labelledby="wallet-modal-title" className="bg-white w-full max-w-xl max-h-[88vh] rounded-3xl shadow-xl border border-slate-200 flex flex-col overflow-hidden">
         {/* Başlık */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-          <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+          <h2 id="wallet-modal-title" className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
             <Gift className="text-amber-500" /> Hediye Cüzdanı & Avatarlar
           </h2>
           <button
             onClick={onClose}
+            aria-label="Hediye cüzdanını kapat"
             className="p-2 rounded-xl hover:bg-slate-100 text-slate-500 cursor-pointer"
           >
             <X size={20} />

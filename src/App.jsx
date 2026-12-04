@@ -249,6 +249,7 @@ export default function App() {
   const [newName, setNewName] = useState('');
   const [newGrade, setNewGrade] = useState(1);
   const [newAvatar, setNewAvatar] = useState('🐱');
+  const [profileCreateError, setProfileCreateError] = useState('');
 
   // Matris & Macera Turu durumu
   const [activeAdventureNode, setActiveAdventureNode] = useState(null);
@@ -334,11 +335,18 @@ export default function App() {
   const handleCreateProfile = (e) => {
     e.preventDefault();
     if (!newName.trim()) return;
-    const created = storageService.createProfile({
-      name: newName,
-      grade: newGrade,
-      avatar: newAvatar,
-    });
+    let created;
+    try {
+      created = storageService.createProfile({
+        name: newName,
+        grade: newGrade,
+        avatar: newAvatar,
+      });
+    } catch (error) {
+      setProfileCreateError(error.message || 'Profil oluşturulamadı.');
+      return;
+    }
+    setProfileCreateError('');
     soundService.playClick();
     setNewName('');
     refreshProfiles();
@@ -896,11 +904,17 @@ export default function App() {
             <input
               type="text"
               value={newName}
-              onChange={(e) => setNewName(e.target.value)}
+              onChange={(e) => {
+                setNewName(e.target.value);
+                setProfileCreateError('');
+              }}
               placeholder="Öğrencinin adı..."
               className="w-full px-4 py-3 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-lg"
               required
             />
+            {profileCreateError && (
+              <p role="alert" className="text-sm font-bold text-red-600">{profileCreateError}</p>
+            )}
 
             <div>
               <label className="block text-sm font-medium text-slate-600 mb-2">Sınıf Seçimi</label>
@@ -1060,6 +1074,11 @@ export default function App() {
           <ParentModal
             profile={activeProfile}
             onClose={() => setShowParent(false)}
+            onExportBackup={() => storageService.createBackup()}
+            onImportBackup={(backup) => {
+              storageService.restoreBackup(backup);
+              refreshProfiles();
+            }}
             onUpdateSettings={(updates) => {
               storageService.updateProfileSettings(activeProfile.id, updates);
               refreshProfiles();

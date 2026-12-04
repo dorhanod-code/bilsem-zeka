@@ -23,6 +23,7 @@ const cipherUrl = pathToFileURL(path.join(root, 'src/engines/cipherEngine.js')).
 const symmetryUrl = pathToFileURL(path.join(root, 'src/engines/symmetryEngine.js')).href;
 const workshopUrl = pathToFileURL(path.join(root, 'src/engines/workshopEngine.js')).href;
 const partWholeUrl = pathToFileURL(path.join(root, 'src/engines/partWholeEngine.js')).href;
+const logicUrl = pathToFileURL(path.join(root, 'src/engines/logicEngine.js')).href;
 
 test('matrix tours contain unique valid answers', async () => {
   const { generateMatrixTour } = await import(matrixUrl);
@@ -39,6 +40,38 @@ test('matrix tours contain unique valid answers', async () => {
   }
 });
 
+test('matrix Latin-square rules remain valid with randomized row and column patterns', async () => {
+  const { generateMatrixQuestion } = await import(matrixUrl);
+  for (const grade of [2, 3, 4]) {
+    const patterns = new Set();
+    for (let index = 0; index < 100; index += 1) {
+      const question = generateMatrixQuestion(grade, 1);
+      if (question.visualData.layout !== 'grid') continue;
+
+      const answer = question.options.find((option) => option.id === question.correctOptionId).visualData;
+      const grid = question.visualData.grid.map((row) =>
+        row.map((cell) => cell || answer)
+      );
+      const lines = [
+        ...grid,
+        ...[0, 1, 2].map((column) => grid.map((row) => row[column])),
+      ];
+      for (const line of lines) {
+        const uniqueShapes = new Set(line.map((cell) => cell.shape)).size;
+        const uniqueColors = new Set(line.map((cell) => cell.color)).size;
+        assert.equal(uniqueShapes === 3 || uniqueColors === 3, true);
+      }
+      const shapeValues = [...new Set(grid.flat().map((cell) => cell.shape))];
+      const colorValues = [...new Set(grid.flat().map((cell) => cell.color))];
+      const getPattern = (field, values) => grid
+        .map((row) => row.map((cell) => values.indexOf(cell[field])).join(''))
+        .join('/');
+      patterns.add(`${getPattern('shape', shapeValues)}|${getPattern('color', colorValues)}`);
+    }
+    assert.equal(patterns.size > 1, true);
+  }
+});
+
 test('cipher tours contain valid shuffled options', async () => {
   const { generateCipherTour } = await import(cipherUrl);
   for (const grade of [1, 2, 3, 4]) {
@@ -48,6 +81,26 @@ test('cipher tours contain valid shuffled options', async () => {
       tour.forEach((q) => {
         assert.equal(q.options.some((option) => option.id === q.correctOptionId), true);
         assert.equal(q.options.length, grade <= 2 ? 4 : 5);
+        if (level > 1) assert.notEqual(q.variant, 'legend');
+        if (grade === 1 && level === 3) assert.equal(q.variant, 'clue_rows');
+        if (grade === 1 && level === 4) {
+          assert.equal(q.variant, 'reverse_legend');
+          const symbolDigits = new Map(q.legend.map(({ symbol, digit }) => [symbol, digit]));
+          const expected = [...q.target.values].reverse().map((symbol) => symbolDigits.get(symbol));
+          assert.deepEqual(
+            q.options.find((option) => option.id === q.correctOptionId).values,
+            expected
+          );
+        }
+        if (grade === 1 && level === 5) {
+          assert.equal(q.variant, 'single_step_machine');
+          const symbolDigits = new Map(q.legend.map(({ symbol, digit }) => [symbol, digit]));
+          const expected = q.target.values.map((symbol) => symbolDigits.get(symbol) + 1);
+          assert.deepEqual(
+            q.options.find((option) => option.id === q.correctOptionId).values,
+            expected
+          );
+        }
       });
     }
   }
@@ -118,4 +171,39 @@ test('part-whole tours contain unique valid visual answers', async () => {
       });
     }
   }
+});
+
+test('logic questions have one unique correct option at every grade and difficulty', async () => {
+  const { makeLogicQuestion } = await import(logicUrl);
+  const categories = [
+    'analogy',
+    'number_sequence',
+    'verbal_antonym',
+    'memory',
+    'spatial',
+    'shadow_reflection',
+  ];
+
+  for (const grade of [1, 2, 3, 4]) {
+    for (let difficulty = 1; difficulty <= 5; difficulty += 1) {
+      categories.forEach((category, index) => {
+        const question = makeLogicQuestion(category, grade, index + difficulty, difficulty);
+        assert.equal(question.options.length, grade <= 2 ? 4 : 5);
+        assert.equal(new Set(question.options.map((option) => option.value)).size, question.options.length);
+        assert.equal(question.options.filter((option) => option.id === question.correctOptionId).length, 1);
+        assert.equal(question.promptText.length > 0, true);
+        assert.equal(question.explanation.length > 0, true);
+        assert.equal(question.difficulty, difficulty);
+      });
+    }
+  }
+});
+
+test('logic memory prompts do not reveal the sequence before the recall phase', async () => {
+  const { makeLogicQuestion } = await import(logicUrl);
+  const question = makeLogicQuestion('memory', 2, 4);
+
+  assert.equal(question.questionData.sequence.length, 3);
+  assert.equal(question.promptText.includes(question.questionData.sequence.join(' → ')), false);
+  assert.equal(question.options.filter((option) => option.id === question.correctOptionId).length, 1);
 });

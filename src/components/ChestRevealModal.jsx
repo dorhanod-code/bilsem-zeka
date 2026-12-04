@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Sparkles, Star, Ticket, Check, X } from 'lucide-react';
 import { soundService } from '../services/soundService';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 const CONFETTI_PIECES = [
   { left: '8%', color: '#f59e0b', delay: '0ms' },
@@ -24,6 +25,7 @@ export function ChestRevealModal({
   onClose,
   soundEnabled = true,
 }) {
+  useEscapeKey(onClose, Boolean(reward));
   const [phase, setPhase] = useState(alreadyOpened ? 'opened' : 'closed');
   const [equipped, setEquipped] = useState(
     Boolean(reward?.avatar && currentAvatar === reward.avatar.emoji)
@@ -77,7 +79,7 @@ export function ChestRevealModal({
         }
       `}</style>
 
-      <div className="relative bg-white w-full max-w-md rounded-3xl shadow-2xl border-2 border-amber-200 p-6 sm:p-7 text-center overflow-hidden">
+      <div role="dialog" aria-modal="true" aria-labelledby="chest-modal-title" className="relative bg-white w-full max-w-md rounded-3xl shadow-2xl border-2 border-amber-200 p-6 sm:p-7 text-center overflow-hidden">
         {phase === 'opened' && (
           <div className="pointer-events-none absolute inset-x-0 top-0 h-56 overflow-hidden">
             {CONFETTI_PIECES.map((c, idx) => (
@@ -96,6 +98,7 @@ export function ChestRevealModal({
 
         <button
           onClick={onClose}
+          aria-label="Ödül penceresini kapat"
           className="absolute top-4 right-4 p-2 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer z-10"
         >
           <X size={20} />
@@ -107,7 +110,7 @@ export function ChestRevealModal({
               <Sparkles size={14} /> Sürpriz Ödül Hazır!
             </span>
 
-            <h3 className="text-2xl font-black text-slate-900">{reward.boxTitle}</h3>
+            <h3 id="chest-modal-title" className="text-2xl font-black text-slate-900">{reward.boxTitle}</h3>
 
             <button
               onClick={handleOpenClick}
@@ -140,7 +143,7 @@ export function ChestRevealModal({
             <div className="text-5xl">{boxEmoji}</div>
 
             <div>
-              <h3 className="text-2xl font-black text-slate-900">
+              <h3 id="chest-modal-title" className="text-2xl font-black text-slate-900">
                 {alreadyOpened ? `${reward.boxTitle} Ödülü` : 'Tebrikler! Sandık Açıldı!'}
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">

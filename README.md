@@ -19,6 +19,8 @@ npm run build
 npm run preview
 ```
 
+`npm run denetle` 1–4. sınıf düzeylerinde matris, şifreleme, simetri, atölye, parça–bütün ve mantık/bellek soru üretimini kontrol eder.
+
 ## Mimari
 
 - `src/components`: profil, ana ekran, oyun ve veli bileşenleri
@@ -36,6 +38,10 @@ firebase deploy --only firestore:rules
 ```
 
 Veri yolu `bilsem_data/{anonymousUserId}` biçimindedir. Yerel veriler çevrim içi olduğunda yalnızca kullanılan anonim kullanıcıya yazılır.
+
+Veli Paneli'nden JSON yedeği indirip başka cihazdaki uygulamaya yükleyebilirsiniz. İçe aktarma mevcut profillerin yerine geçer; önce mevcut veriyi yedekleyin. Anonim oturum cihazlar arasında otomatik kimlik kurtarma sağlamaz.
+
+Windows'ta paylaşım arşivi oluşturmak için `npm run export:zip` komutunu kullanın. Arşiv `.git`, `node_modules`, `dist`, geçici Firebase dosyaları, `.env` ve servis hesabı anahtarlarını dışarıda bırakır. Arşivi paylaşmadan önce içeriğini yine de kontrol edin.
 
 ## Uyarlanabilir Macera
 

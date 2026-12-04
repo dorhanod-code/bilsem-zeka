@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { DAILY_GIFT_AVATAR, getRewardForStep } from '../config/rewards';
 import { ChestRevealModal } from './ChestRevealModal';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 export const ADVENTURE_NODES = [
   { step: 1, x: 190, y: 175, type: 'mission', zone: 'Roket Vadisi', title: 'İlk Keşif', level: 1, questionCount: 5, minCorrect: 4, bonusStars: 20 },
@@ -175,6 +176,7 @@ export function AdventureMap({
   const [selectedNode, setSelectedNode] = useState(null);
   const [activeReveal, setActiveReveal] = useState(null);
   const mapScrollRef = useRef(null);
+  useEscapeKey(() => setSelectedNode(null), Boolean(selectedNode));
 
   const currentStep = profile.adventureStep || 1;
   const completedSteps = Math.min(ADVENTURE_NODES.length, Math.max(0, currentStep - 1));
@@ -713,16 +715,17 @@ export function AdventureMap({
       {/* Durak Görev Onay Penceresi */}
       {selectedNode && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-sm rounded-3xl shadow-xl border border-slate-200 p-6 space-y-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="adventure-node-title" className="bg-white w-full max-w-sm rounded-3xl shadow-xl border border-slate-200 p-6 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <span className="inline-block px-2.5 py-0.5 rounded-full bg-lime-100 text-lime-800 text-xs font-extrabold mb-1">
                   {selectedNode.zone} • Durak {selectedNode.step}
                 </span>
-                <h3 className="text-xl font-extrabold text-slate-900">{selectedNode.title}</h3>
+                <h3 id="adventure-node-title" className="text-xl font-extrabold text-slate-900">{selectedNode.title}</h3>
               </div>
               <button
                 onClick={() => setSelectedNode(null)}
+                aria-label="Durak penceresini kapat"
                 className="p-2 rounded-xl hover:bg-slate-100 text-slate-500 cursor-pointer"
               >
                 <X size={20} />

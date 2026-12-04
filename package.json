@@ -9,6 +9,7 @@
     "denetle": "node scripts/auditEngines.mjs",
     "test": "node --test scripts/*.test.mjs",
     "lint": "oxlint",
+    "export:zip": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/export-source.ps1",
     "preview": "vite preview"
   },
   "dependencies": {

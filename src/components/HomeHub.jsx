@@ -19,6 +19,7 @@ import {
   Flag,
   Map,
   Gift,
+  MoreHorizontal,
 } from 'lucide-react';
 import { GRADE_RULES } from '../config/gradeRules';
 import {
@@ -180,6 +181,7 @@ export function HomeHub({
             <button
               onClick={onToggleVoice}
               title={activeProfile.voiceEnabled ? 'Ses ve Efektler Açık' : 'Ses ve Efektler Kapalı'}
+              aria-label={activeProfile.voiceEnabled ? 'Sesi kapat' : 'Sesi aç'}
               className={`p-2.5 rounded-2xl border transition cursor-pointer ${
                 activeProfile.voiceEnabled
                   ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
@@ -189,38 +191,67 @@ export function HomeHub({
               {activeProfile.voiceEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}
             </button>
 
-            <button
-              onClick={onOpenBadges}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold text-sm cursor-pointer"
-            >
-              <Award size={17} /> Rozetler ({unlockedCount}/{badges.length})
-            </button>
+            <div className="hidden sm:flex items-center gap-2">
+              <button
+                onClick={onOpenBadges}
+                aria-label={`Rozetler, ${unlockedCount}/${badges.length} açık`}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold text-sm cursor-pointer"
+              >
+                <Award size={17} /> Rozetler ({unlockedCount}/{badges.length})
+              </button>
 
-            <button
-              onClick={onOpenAudit}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-sm cursor-pointer"
-            >
-              <Flag size={16} /> Denetim
-              {flaggedCount > 0 && (
-                <span className="px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-black">
-                  {flaggedCount}
-                </span>
-              )}
-            </button>
+              <button
+                onClick={onOpenAudit}
+                aria-label={`Denetim merkezi${flaggedCount > 0 ? `, ${flaggedCount} işaretli soru` : ''}`}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-sm cursor-pointer"
+              >
+                <Flag size={16} /> Denetim
+                {flaggedCount > 0 && (
+                  <span className="px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-black">
+                    {flaggedCount}
+                  </span>
+                )}
+              </button>
 
-            <button
-              onClick={onOpenParent}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm cursor-pointer"
-            >
-              <ShieldCheck size={16} /> Veli Paneli
-            </button>
+              <button
+                onClick={onOpenParent}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm cursor-pointer"
+              >
+                <ShieldCheck size={16} /> Veli Paneli
+              </button>
 
-            <button
-              onClick={onSwitchProfile}
-              className="px-3.5 py-2 rounded-2xl border border-slate-200 text-slate-600 hover:bg-slate-100 font-semibold text-sm cursor-pointer"
+              <button
+                onClick={onSwitchProfile}
+                className="px-3.5 py-2 rounded-2xl border border-slate-200 text-slate-600 hover:bg-slate-100 font-semibold text-sm cursor-pointer"
+              >
+                Değiştir
+              </button>
+            </div>
+
+            <details
+              className="relative sm:hidden"
+              onClick={(event) => {
+                if (event.target.closest('button')) event.currentTarget.open = false;
+              }}
             >
-              Değiştir
-            </button>
+              <summary className="list-none flex items-center gap-1 px-3 py-2 rounded-2xl bg-slate-100 text-slate-700 font-bold text-sm cursor-pointer">
+                <MoreHorizontal size={18} /> Menü
+              </summary>
+              <div className="absolute right-0 top-full z-30 mt-2 w-52 p-2 rounded-2xl bg-white border border-slate-200 shadow-xl space-y-1">
+                <button onClick={onOpenBadges} className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-purple-50 text-sm font-bold text-purple-800">
+                  <Award size={16} className="inline mr-2" /> Rozetler ({unlockedCount}/{badges.length})
+                </button>
+                <button onClick={onOpenAudit} className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-indigo-50 text-sm font-bold text-indigo-800">
+                  <Flag size={16} className="inline mr-2" /> Denetim {flaggedCount > 0 ? `(${flaggedCount})` : ''}
+                </button>
+                <button onClick={onOpenParent} className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-100 text-sm font-bold text-slate-800">
+                  <ShieldCheck size={16} className="inline mr-2" /> Veli Paneli
+                </button>
+                <button onClick={onSwitchProfile} className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-100 text-sm font-bold text-slate-700">
+                  Profili Değiştir
+                </button>
+              </div>
+            </details>
           </div>
         </div>
 

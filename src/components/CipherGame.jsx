@@ -17,29 +17,12 @@ import { storageService } from '../services/storageService';
 import { soundService } from '../services/soundService';
 import { voiceService } from '../services/voiceService';
 import { FlagQuestionButton } from './FlagQuestionButton';
+import { CipherSymbol, CipherSymbolStrip, CipherText } from './CipherSymbol';
 
 const TOUR_COUNT = 10;
 
 function SymbolStrip({ items, size = 'md' }) {
-  const boxCls =
-    size === 'sm'
-      ? 'w-9 h-9 text-lg rounded-lg'
-      : size === 'lg'
-      ? 'w-12 h-12 sm:w-14 sm:h-14 text-2xl sm:text-3xl rounded-2xl'
-      : 'w-10 h-10 text-xl rounded-xl';
-
-  return (
-    <div className="flex items-center justify-center gap-1.5 flex-wrap">
-      {items.map((sym, i) => (
-        <span
-          key={i}
-          className={`${boxCls} bg-slate-50 border border-slate-200 flex items-center justify-center shadow-2xs`}
-        >
-          {sym}
-        </span>
-      ))}
-    </div>
-  );
+  return <CipherSymbolStrip symbols={items} size={size} />;
 }
 
 function DigitStrip({ items, size = 'md', highlight = false }) {
@@ -348,7 +331,7 @@ export function CipherGame({
                         key={i}
                         className="flex flex-col items-center bg-slate-50 border-2 border-slate-200 rounded-2xl px-3.5 py-2 min-w-[66px]"
                       >
-                        <span className="text-2xl">{pair.symbol}</span>
+                        <CipherSymbol symbol={pair.symbol} size={32} />
                         <span className="text-xs text-slate-400 font-bold my-0.5">↓</span>
                         <span className="text-lg font-black text-indigo-700">{pair.digit}</span>
                       </div>
@@ -528,7 +511,7 @@ export function CipherGame({
                       : `Doğru Cevap: ${currentQ.correctOptionId} şıkkı`}
                   </div>
                   <p className="text-xs sm:text-sm text-slate-700 mt-0.5">
-                    {currentQ.explanation}
+                    <CipherText text={currentQ.explanation} />
                   </p>
                 </div>
               </div>

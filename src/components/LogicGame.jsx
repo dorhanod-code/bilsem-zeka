@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, Volume2 } from 'lucide-react';
 import { GRADE_RULES } from '../config/gradeRules';
+import { generateLogicTour } from '../engines/logicEngine';
 import { storageService } from '../services/storageService';
 import { soundService } from '../services/soundService';
 import { voiceService } from '../services/voiceService';
@@ -32,124 +33,37 @@ const MODULES = {
   },
 };
 
-function shuffle(values) {
-  return [...values].sort(() => Math.random() - 0.5);
-}
-
-function makeQuestion(category, grade, index) {
-  const optionCount = GRADE_RULES[grade]?.optionsCount || 4;
-  let promptText;
-  let answer;
-  let options;
-  let explanation;
-
-  if (category === 'memory') {
-    const symbols = ['kırmızı yıldız', 'mavi daire', 'yeşil kare', 'turuncu üçgen'];
-    const order = shuffle(symbols).slice(0, grade >= 3 ? 4 : 3);
-    answer = order[index % order.length];
-    promptText = `Hatırla: ${order.join(' → ')}. Bu dizideki öğelerden biri hangisidir?`;
-    explanation = `Doğru öğe dizideki “${answer}”dır.`;
-  } else if (category === 'spatial') {
-    const views = ['ön yüz', 'arka yüz', 'sol yüz', 'sağ yüz'];
-    answer = views[index % views.length];
-    promptText = `Bir küpün işaretli yüzüne bakıyoruz. “Ön yüz” hariç hangi bakış olamaz?`;
-    explanation = `Küpün farklı açılarda görünen yüzlerinden biri "${answer}"dir.`;
-  } else if (category === 'shadow_reflection') {
-    const choices = ['doğru yansıma', 'dikey ters', 'yatay ters', '90° dönmüş'];
-    answer = choices[index % 2];
-    promptText = 'Şekil yatay eksene göre yansıtılıyor. Hangi görünüm doğru olabilir?';
-    explanation = `Yatay yansımada üst-alt yön değişir; doğru seçenek "${answer}".`;
-  } else if (category === 'number_sequence') {
-    const start = grade <= 2 ? 2 : 5;
-    const step = [1, 2, 3, 4, 5][index % 5];
-    const sequence = Array.from({ length: 5 }, (_, i) => start + i * step);
-    answer = start + 5 * step;
-    promptText = `Sayı dizisindeki kuralı bul: ${sequence.join(', ')}, ?`;
-    explanation = `Dizi her adımda ${step} artıyor; sıradaki sayı ${answer}.`;
-  } else if (category === 'verbal_antonym') {
-    const pairs = [
-      ['sıcak', 'soğuk'], ['büyük', 'küçük'], ['hızlı', 'yavaş'],
-      ['gündüz', 'gece'], ['açık', 'kapalı'], ['kolay', 'zor'],
-    ];
-    const [word, expected] = pairs[index % pairs.length];
-    answer = expected;
-    promptText = `"${word}" kelimesinin zıt anlamlısı hangisi?`;
-    explanation = `"${word}" kelimesinin zıt anlamlısı "${expected}".`;
-  } else {
-    const pairs = [
-      ['kuş', 'uçmak', 'balık', ' yüzmek'],
-      ['kalem', 'yazmak', 'beyzbol sopası', 'vurmak'],
-      ['güneş', 'aydınlık', 'lamba', 'ışık'],
-    ];
-    const [left, relation, right, relationAnswer] = pairs[index % pairs.length];
-    answer = relationAnswer.trim();
-    promptText = `${left} --> ${relation}. ${right} --> ?`;
-    explanation = `${relationAnswer.trim()} ilişkili sonucu tamamlar.`;
-  }
-
-  if (category === 'number_sequence') {
-    const wrong = shuffle([
-      answer - step,
-      answer + step,
-      answer - 2 * step,
-      answer + 2 * step,
-    ]).slice(0, optionCount - 1);
-    options = shuffle([answer, ...wrong]);
-  } else if (category === 'memory') {
-    const pool = ['kırmızı yıldız', 'mavi daire', 'yeşil kare', 'turuncu üçgen'];
-    options = shuffle([answer, ...shuffle(pool.filter((item) => item !== answer)).slice(0, optionCount - 1)]);
-  } else if (category === 'spatial') {
-    const pool = ['ön yüz', 'arka yüz', 'sol yüz', 'sağ yüz', 'üst yüz'];
-    options = shuffle([answer, ...shuffle(pool.filter((item) => item !== answer)).slice(0, optionCount - 1)]);
-  } else if (category === 'shadow_reflection') {
-    const pool = ['doğru yansıma', 'dikey ters', 'yatay ters', '90° dönmüş'];
-    options = shuffle([answer, ...shuffle(pool.filter((item) => item !== answer)).slice(0, optionCount - 1)]);
-  } else if (category === 'verbal_antonym') {
-    const pool = ['yüksek', 'sert', 'uzak', 'sessiz', 'parlak', 'geniş', 'yakın', 'boş'];
-    options = shuffle([answer, ...shuffle(pool.filter((item) => item !== answer)).slice(0, optionCount - 1)]);
-  } else {
-    const pool = ['koşmak', 'yüzmek', 'vurmak', 'ışık', 'dinlemek', 'çizmek'];
-    options = shuffle([answer, ...shuffle(pool.filter((item) => item !== answer)).slice(0, optionCount - 1)]);
-  }
-
-  const letters = ['A', 'B', 'C', 'D', 'E'];
-  let correctOptionId = 'A';
-  const formattedOptions = options.map((value, i) => {
-    const id = letters[i];
-    if (value === answer) correctOptionId = id;
-    return { id, value };
-  });
-
-  return {
-    id: `logic_${category}_${grade}_${index}_${Date.now()}`,
-    category,
-    grade,
-    level: 1,
-    promptText,
-    voiceText: promptText,
-    explanation,
-    options: formattedOptions,
-    correctOptionId,
-  };
-}
-
 export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
   const [questions] = useState(() =>
-    Array.from({ length: 10 }, (_, i) => makeQuestion(category, profile.grade, i))
+    generateLogicTour(category, profile.grade, 10)
   );
   const [index, setIndex] = useState(0);
   const [selectedId, setSelectedId] = useState(null);
   const [correctCount, setCorrectCount] = useState(0);
-  const startRef = useRef(Date.now());
+  const [hiddenMemoryIndex, setHiddenMemoryIndex] = useState(-1);
+  const startRef = useRef(0);
   const [summary, setSummary] = useState(null);
   const meta = MODULES[category];
 
-  useEffect(() => () => voiceService.stop(), []);
+  useEffect(() => {
+    startRef.current = Date.now();
+    return () => voiceService.stop();
+  }, []);
 
   const current = questions[index];
 
+  useEffect(() => {
+    if (category !== 'memory' || !current) return undefined;
+
+    const durationMs = (GRADE_RULES[profile.grade]?.memory?.showDurationSec || 4) * 1000;
+    const timer = window.setTimeout(() => setHiddenMemoryIndex(index), durationMs);
+    return () => window.clearTimeout(timer);
+  }, [category, current, index, profile.grade]);
+
+  const showMemorySequence = category === 'memory' && hiddenMemoryIndex !== index;
+
   const handleAnswer = (optionId) => {
-    if (!current || selectedId) return;
+    if (!current || selectedId || (category === 'memory' && showMemorySequence)) return;
     setSelectedId(optionId);
     const isCorrect = optionId === current.correctOptionId;
     if (isCorrect) setCorrectCount((count) => count + 1);
@@ -223,6 +137,13 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
         </div>
 
         <div className="bg-white rounded-3xl border border-slate-200 p-6 text-center">
+          {category === 'memory' && (
+            <div className="mb-3 rounded-xl bg-rose-50 border border-rose-200 p-3 font-bold text-rose-900">
+              {showMemorySequence
+                ? current.questionData.sequence.join(' → ')
+                : 'Dizi gizlendi. Hatırladığın öğeyi seç.'}
+            </div>
+          )}
           <p className="text-xl font-extrabold text-slate-900">{current.promptText}</p>
         </div>
 
@@ -230,7 +151,7 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
           {current.options.map((option) => (
             <button
               key={option.id}
-              disabled={selectedId !== null}
+              disabled={selectedId !== null || (category === 'memory' && showMemorySequence)}
               onClick={() => handleAnswer(option.id)}
               className={`min-h-20 rounded-2xl border-2 text-lg font-black ${
                 selectedId && option.id === current.correctOptionId
