@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import {
   Volume2,
   VolumeX,
@@ -27,15 +27,24 @@ import {
   generateMatrixTour,
   generateMiniExamQuestions,
 } from './engines/matrixEngine';
+import { generateCipherTour } from './engines/cipherEngine';
 import { ShapeSvg } from './components/ShapeSvg';
 import { ParentModal } from './components/ParentModal';
 import { HomeHub } from './components/HomeHub';
 import { RewardWalletModal } from './components/RewardWalletModal';
 import { ChestRevealModal } from './components/ChestRevealModal';
-import { SymmetryGame } from './components/SymmetryGame';
-import { CipherGame } from './components/CipherGame';
 import { AuditCenterModal } from './components/AuditCenterModal';
 import { FlagQuestionButton } from './components/FlagQuestionButton';
+
+const SymmetryGame = lazy(() =>
+  import('./components/SymmetryGame').then((module) => ({ default: module.SymmetryGame }))
+);
+const CipherGame = lazy(() =>
+  import('./components/CipherGame').then((module) => ({ default: module.CipherGame }))
+);
+const LogicGame = lazy(() =>
+  import('./components/LogicGame').then((module) => ({ default: module.LogicGame }))
+);
 
 const AVATARS = ['🦊', '🦉', '🦁', '🐼', '🚀', '🦄'];
 const TOUR_LENGTH = 10;
@@ -63,13 +72,25 @@ function buildNextAdventureDaily(profile) {
 
 function buildExamBatch(grade, count) {
   const questions = [];
-  let remaining = count;
-  while (remaining > 0) {
-    const chunk = Math.min(10, remaining);
+  const matrixCount = Math.ceil(count * 0.65);
+  const cipherCount = count - matrixCount;
+
+  for (let chunkStart = 0; chunkStart < matrixCount; chunkStart += 10) {
+    const chunk = Math.min(10, matrixCount - chunkStart);
     questions.push(...generateMiniExamQuestions(grade, chunk));
-    remaining -= chunk;
   }
-  return questions.sort((a, b) => (a.difficulty || 1) - (b.difficulty || 1));
+
+  let cipherGenerated = 0;
+  for (let level = 1; level <= 5 && cipherGenerated < cipherCount; level += 1) {
+    const levelCount = Math.min(
+      Math.ceil(cipherCount / 5),
+      cipherCount - cipherGenerated
+    );
+    questions.push(...generateCipherTour(grade, level, levelCount));
+    cipherGenerated += levelCount;
+  }
+
+  return questions.sort((a, b) => (a.difficulty || a.level || 1) - (b.difficulty || b.level || 1));
 }
 
 function QuestionBoard({ visualData, accent = 'indigo' }) {
@@ -544,7 +565,10 @@ export default function App() {
 
     setMistakeSelectedId(optId);
     const q = currentItem.question;
-    const isCorrect = optId === q.correctOptionId;
+    const isCorrect =
+      q.category === 'symmetry'
+        ? optId === 'reviewed'
+        : optId === q.correctOptionId;
 
     if (isCorrect) {
       storageService.resolveMistake(activeProfile.id, currentItem.id);
@@ -635,7 +659,11 @@ export default function App() {
       setExamTimeLeft(rule.timePerQuestionSec);
       questionStartRef.current = Date.now();
     } else {
-      const summary = storageService.recordExamResult(activeProfile.id, { results: nextResults });
+      const summary = storageService.recordExamResult(activeProfile.id, {
+        results: nextResults,
+        examNumber: activeExamMeta.number,
+        examTitle: activeExamMeta.title,
+      });
       setExamResults(nextResults);
       setExamSummary(summary);
       refreshProfiles();
@@ -778,6 +806,12 @@ export default function App() {
           onOpenTestModule={(modId) => {
             if (modId === 'matrix') openMatrixLevels();
             else if (modId === 'cipher') setScreen('game_cipher');
+            else if (modId === 'analogy') setScreen('game_analogy');
+            else if (modId === 'number_sequence') setScreen('game_number_sequence');
+            else if (modId === 'verbal_antonym') setScreen('game_verbal_antonym');
+            else if (modId === 'memory') setScreen('game_memory');
+            else if (modId === 'spatial') setScreen('game_spatial');
+            else if (modId === 'shadow_reflection') setScreen('game_shadow_reflection');
           }}
           onOpenWorkshopGame={(gameId) => {
             if (gameId === 'symmetry') setScreen('game_symmetry');
@@ -859,6 +893,7 @@ export default function App() {
   }
 if (screen === 'game_symmetry') {
     return (
+      <Suspense fallback={<div className="min-h-screen bg-slate-50 grid place-items-center font-bold">Oyun yükleniyor...</div>}>
       <SymmetryGame
         profile={activeProfile}
         onBack={() => {
@@ -868,10 +903,12 @@ if (screen === 'game_symmetry') {
         onProfileUpdated={refreshProfiles}
         onToggleVoice={handleToggleVoice}
       />
+      </Suspense>
     );
   }
   if (screen === 'game_cipher') {
     return (
+      <Suspense fallback={<div className="min-h-screen bg-slate-50 grid place-items-center font-bold">Oyun yükleniyor...</div>}>
       <CipherGame
         profile={activeProfile}
         onBack={() => {
@@ -881,6 +918,30 @@ if (screen === 'game_symmetry') {
         onProfileUpdated={refreshProfiles}
         onToggleVoice={handleToggleVoice}
       />
+      </Suspense>
+    );
+  }
+  if (
+    screen === 'game_analogy' ||
+    screen === 'game_number_sequence' ||
+    screen === 'game_verbal_antonym' ||
+    screen === 'game_memory' ||
+    screen === 'game_spatial' ||
+    screen === 'game_shadow_reflection'
+  ) {
+    const category = screen.replace('game_', '');
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-slate-50 grid place-items-center font-bold">Modül yükleniyor...</div>}>
+      <LogicGame
+        profile={activeProfile}
+        category={category}
+        onBack={() => {
+          setHomeTab('tests');
+          setScreen('home');
+        }}
+        onProfileUpdated={refreshProfiles}
+      />
+      </Suspense>
     );
   }
   // ==========================================
@@ -1265,7 +1326,10 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
   if (screen === 'review_mistakes' && mistakeQueue[mistakeIdx]) {
     const q = mistakeQueue[mistakeIdx].question;
     const isAnswered = mistakeSelectedId !== null;
-    const isCorrect = mistakeSelectedId === q.correctOptionId;
+    const isCorrect =
+      q.category === 'symmetry'
+        ? mistakeSelectedId === 'reviewed'
+        : mistakeSelectedId === q.correctOptionId;
 
     return (
       <div className="min-h-screen bg-rose-50/40 p-4 flex flex-col items-center">
@@ -1294,7 +1358,7 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
           <div className="flex items-center justify-between gap-3 bg-rose-50 border border-rose-200 px-5 py-3.5 rounded-2xl">
             <p className="font-bold text-rose-950 text-base sm:text-lg">{q.promptText}</p>
             <button
-              onClick={() => voiceService.speak(q.voiceText)}
+              onClick={() => voiceService.speak(q.voiceText || q.promptText)}
               title="Soruyu Sesli Oku"
               className="p-3 rounded-xl bg-rose-600 text-white hover:bg-rose-700 shrink-0 cursor-pointer"
             >
@@ -1302,40 +1366,83 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
             </button>
           </div>
 
-          <QuestionBoard visualData={q.visualData} accent="rose" />
-
-          <div
-            className={`grid gap-3 ${
-              q.options.length === 5 ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-4'
-            }`}
-          >
-            {q.options.map((opt) => {
-              let btnStyle = 'bg-white border-slate-200 hover:border-rose-400 hover:bg-rose-50/30';
-              if (isAnswered) {
-                if (opt.id === q.correctOptionId) {
-                  btnStyle = 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-200';
-                } else if (opt.id === mistakeSelectedId) {
-                  btnStyle = 'bg-red-50 border-red-500 ring-2 ring-red-200';
-                } else {
-                  btnStyle = 'bg-white border-slate-200 opacity-50';
-                }
-              }
-
-              return (
+          {q.category === 'symmetry' ? (
+            <div className="bg-white border border-slate-200 rounded-3xl p-5 space-y-4">
+              <p className="text-sm text-slate-600 text-center">
+                Ayna eksenini ve kaynak deseni incele, sonra doğru yansıma kuralını uygulamaya hazır olduğunu işaretle.
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3 text-center">
+                  <div className="text-xs font-bold text-slate-500 mb-1">Kaynak</div>
+                  <div className="text-2xl">{q.source?.flat().filter(Boolean).length || 0} boyalı kare</div>
+                </div>
+                <div className="rounded-2xl bg-indigo-50 border border-indigo-200 p-3 text-center">
+                  <div className="text-xs font-bold text-indigo-600 mb-1">Ayna Ekseni</div>
+                  <div className="text-base font-black text-indigo-900">
+                    {q.axis === 'vertical' ? 'Dikey' : q.axis === 'horizontal' ? 'Yatay' : 'Çapraz'}
+                  </div>
+                </div>
+              </div>
+              {!isAnswered ? (
                 <button
-                  key={opt.id}
-                  disabled={isAnswered}
-                  onClick={() => handleMistakeAnswer(opt.id)}
-                  className={`relative p-4 rounded-2xl border-2 flex flex-col items-center justify-center gap-2 transition cursor-pointer ${btnStyle}`}
+                  onClick={() => handleMistakeAnswer('reviewed')}
+                  className="w-full py-3.5 rounded-2xl bg-rose-600 text-white font-extrabold cursor-pointer"
                 >
-                  <span className="absolute top-2 left-2.5 text-xs font-extrabold text-slate-400">
-                    {opt.id}
-                  </span>
-                  <ShapeSvg {...opt.visualData} size={64} />
+                  Açıklamayı İnceledim
                 </button>
-              );
-            })}
-          </div>
+              ) : null}
+            </div>
+          ) : q.visualData ? (
+            <QuestionBoard visualData={q.visualData} accent="rose" />
+          ) : null}
+
+          {q.options?.length > 0 && (
+            <div
+              className={`grid gap-3 ${
+                q.options.length === 5 ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-4'
+              }`}
+            >
+              {q.options.map((opt) => {
+                let btnStyle = 'bg-white border-slate-200 hover:border-rose-400 hover:bg-rose-50/30';
+                if (isAnswered) {
+                  if (opt.id === q.correctOptionId) {
+                    btnStyle = 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-200';
+                  } else if (opt.id === mistakeSelectedId) {
+                    btnStyle = 'bg-red-50 border-red-500 ring-2 ring-red-200';
+                  } else {
+                    btnStyle = 'bg-white border-slate-200 opacity-50';
+                  }
+                }
+
+                return (
+                  <button
+                    key={opt.id}
+                    disabled={isAnswered}
+                    onClick={() => handleMistakeAnswer(opt.id)}
+                    className={`relative p-4 rounded-2xl border-2 flex flex-col items-center justify-center gap-2 transition cursor-pointer ${btnStyle}`}
+                  >
+                    <span className="absolute top-2 left-2.5 text-xs font-extrabold text-slate-400">
+                      {opt.id}
+                    </span>
+                    {opt.visualData ? (
+                      <ShapeSvg {...opt.visualData} size={64} />
+                    ) : (
+                      <div className="flex items-center justify-center gap-1.5 pt-3 flex-wrap">
+                        {(opt.values || []).map((value, index) => (
+                          <span
+                            key={`${value}-${index}`}
+                            className="min-w-9 h-9 px-2 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center font-black text-slate-800"
+                          >
+                            {value}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {isAnswered && (
             <div
@@ -1429,7 +1536,7 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
             </button>
 
             <div className="font-extrabold text-slate-800 text-sm sm:text-base">
-              {activeExamMeta.title}: {examIndex + 1} / {examQuestions.length} • Sv. {currentQ.difficulty}
+              {activeExamMeta.title}: {examIndex + 1} / {examQuestions.length} • Sv. {currentQ.difficulty || currentQ.level || 1}
             </div>
 
             <div
@@ -1448,7 +1555,36 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
             />
           </div>
 
-          <QuestionBoard visualData={currentQ.visualData} accent="indigo" />
+          {currentQ.category === 'cipher' ? (
+            <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200 space-y-5">
+              <p className="text-center font-extrabold text-slate-800">{currentQ.promptText}</p>
+              {currentQ.legend?.length > 0 && (
+                <div className="flex flex-wrap justify-center gap-2">
+                  {currentQ.legend.map((item) => (
+                    <div
+                      key={`${item.symbol}-${item.digit}`}
+                      className="min-w-14 px-2 py-2 rounded-xl bg-amber-50 border border-amber-200 text-center"
+                    >
+                      <div className="text-xl">{item.symbol}</div>
+                      <div className="text-sm font-black text-amber-800">= {item.digit}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {(currentQ.target?.values || []).map((value, index) => (
+                  <span
+                    key={`${value}-${index}`}
+                    className="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-xl font-black text-indigo-800"
+                  >
+                    {value}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <QuestionBoard visualData={currentQ.visualData} accent="indigo" />
+          )}
 
           <div
             className={`grid gap-3 ${
@@ -1464,7 +1600,20 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
                 <span className="absolute top-2 left-2.5 text-xs font-extrabold text-slate-400">
                   {opt.id}
                 </span>
-                <ShapeSvg {...opt.visualData} size={64} />
+                {opt.visualData ? (
+                  <ShapeSvg {...opt.visualData} size={64} />
+                ) : (
+                  <div className="flex items-center justify-center gap-1.5 pt-3 flex-wrap">
+                    {(opt.values || []).map((value, index) => (
+                      <span
+                        key={`${value}-${index}`}
+                        className="min-w-9 h-9 px-2 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center font-black text-slate-800"
+                      >
+                        {value}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </button>
             ))}
           </div>

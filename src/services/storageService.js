@@ -1,11 +1,36 @@
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { signInAnonymously } from 'firebase/auth';
 import { CATEGORIES, GRADE_RULES } from '../config/gradeRules';
-import { db } from './firebase';
+import { auth, db } from './firebase';
 
 const STORAGE_KEY = 'bilsem_zeka_v1_data';
 const CLOUD_COLLECTION = 'bilsem_data';
-const CLOUD_DOC_ID = 'main_store';
 const MAX_MISTAKES = 25;
+let cloudReadyPromise = null;
+let cloudUserId = null;
+
+function ensureCloudSession() {
+  if (cloudReadyPromise) return cloudReadyPromise;
+  if (auth.currentUser) {
+    cloudUserId = auth.currentUser.uid;
+    cloudReadyPromise = Promise.resolve(cloudUserId);
+  } else {
+    cloudReadyPromise = signInAnonymously(auth)
+      .then((credential) => {
+        cloudUserId = credential.user.uid;
+        return cloudUserId;
+      })
+      .catch((err) => {
+        console.warn('Bulut oturumu başlatılamadı:', err);
+        return null;
+      });
+  }
+  return cloudReadyPromise;
+}
+
+function getCloudDocRef(userId) {
+  return doc(db, CLOUD_COLLECTION, userId);
+}
 
 function getTodayStr() {
   const d = new Date();
@@ -71,6 +96,9 @@ function normalizeProfile(profile) {
     stars: profile.stars || 0,
     dailyGoal: profile.dailyGoal || 10,
     dailyProgress,
+    examProgress: profile.examProgress && typeof profile.examProgress === 'object'
+      ? profile.examProgress
+      : {},
     dayStreak: profile.dayStreak || 0,
     lastActiveDate: profile.lastActiveDate || null,
     currentCorrectStreak: profile.currentCorrectStreak || 0,
@@ -101,15 +129,18 @@ function writeLocalOnly(data) {
 
 function pushToCloud(data) {
   try {
-    const cleanPayload = JSON.parse(
-      JSON.stringify({
-        profiles: data.profiles || [],
-        activeProfileId: data.activeProfileId || null,
-        updatedAt: Date.now(),
-      })
-    );
-    setDoc(doc(db, CLOUD_COLLECTION, CLOUD_DOC_ID), cleanPayload).catch((err) => {
-      console.warn('Bulut kayıt hatası:', err);
+    ensureCloudSession().then((userId) => {
+      if (!userId) return;
+      const cleanPayload = JSON.parse(
+        JSON.stringify({
+          profiles: data.profiles || [],
+          activeProfileId: data.activeProfileId || null,
+          updatedAt: Date.now(),
+        })
+      );
+      setDoc(getCloudDocRef(userId), cleanPayload).catch((err) => {
+        console.warn('Bulut kayıt hatası:', err);
+      });
     });
   } catch (err) {
     console.warn('Bulut veri hazırlık hatası:', err);
@@ -224,48 +255,53 @@ function bumpDailyActivity(profile, addedQuestions = 1) {
 export const storageService = {
   subscribeCloud(onSync) {
     try {
-      const ref = doc(db, CLOUD_COLLECTION, CLOUD_DOC_ID);
-      return onSnapshot(
-        ref,
-        (snap) => {
-          if (snap.metadata.hasPendingWrites) return;
+      let unsubscribeCloud = () => {};
+      ensureCloudSession().then((userId) => {
+        if (!userId) return;
+        const ref = getCloudDocRef(userId);
+        unsubscribeCloud = onSnapshot(
+          ref,
+          (snap) => {
+            if (snap.metadata.hasPendingWrites) return;
 
-          if (snap.exists()) {
-            const cloud = snap.data();
-            const cloudProfiles = Array.isArray(cloud.profiles)
-              ? cloud.profiles.map(normalizeProfile).filter(Boolean)
-              : [];
+            if (snap.exists()) {
+              const cloud = snap.data();
+              const cloudProfiles = Array.isArray(cloud.profiles)
+                ? cloud.profiles.map(normalizeProfile).filter(Boolean)
+                : [];
 
-            const local = readStore();
-            const validLocalActive = cloudProfiles.some((p) => p.id === local.activeProfileId)
-              ? local.activeProfileId
-              : null;
+              const local = readStore();
+              const validLocalActive = cloudProfiles.some((p) => p.id === local.activeProfileId)
+                ? local.activeProfileId
+                : null;
 
-            const nextActiveId =
-              validLocalActive ||
-              (cloudProfiles.some((p) => p.id === cloud.activeProfileId)
-                ? cloud.activeProfileId
-                : cloudProfiles[0]?.id || null);
+              const nextActiveId =
+                validLocalActive ||
+                (cloudProfiles.some((p) => p.id === cloud.activeProfileId)
+                  ? cloud.activeProfileId
+                  : cloudProfiles[0]?.id || null);
 
-            writeLocalOnly({
-              profiles: cloudProfiles,
-              activeProfileId: nextActiveId,
-            });
+              writeLocalOnly({
+                profiles: cloudProfiles,
+                activeProfileId: nextActiveId,
+              });
 
-            if (typeof onSync === 'function') {
-              onSync();
+              if (typeof onSync === 'function') {
+                onSync();
+              }
+            } else {
+              const local = readStore();
+              if (local.profiles.length > 0) {
+                pushToCloud(local);
+              }
             }
-          } else {
-            const local = readStore();
-            if (local.profiles.length > 0) {
-              pushToCloud(local);
-            }
+          },
+          (err) => {
+            console.warn('Bulut dinleme hatası:', err);
           }
-        },
-        (err) => {
-          console.warn('Bulut dinleme hatası:', err);
-        }
-      );
+        );
+      });
+      return () => unsubscribeCloud();
     } catch (err) {
       console.warn('Bulut bağlantısı başlatılamadı:', err);
       return () => {};
@@ -428,7 +464,7 @@ export const storageService = {
     return profile;
   },
 
-  recordExamResult(profileId, { results }) {
+  recordExamResult(profileId, { results, examNumber = null, examTitle = null }) {
     const store = readStore();
     const profile = store.profiles.find((p) => p.id === profileId);
     if (!profile) return null;
@@ -457,16 +493,36 @@ export const storageService = {
 
     const summary = {
       id: `exam_${Date.now()}`,
+      examNumber,
+      examTitle,
       date: new Date().toLocaleDateString('tr-TR'),
       grade: profile.grade,
       total: results.length,
       correct: correctCount,
-      accuracy: Math.round((correctCount / results.length) * 100),
-      avgTimeSec: Number((totalTimeMs / results.length / 1000).toFixed(1)),
+      accuracy: results.length > 0 ? Math.round((correctCount / results.length) * 100) : 0,
+      avgTimeSec: results.length > 0
+        ? Number((totalTimeMs / results.length / 1000).toFixed(1))
+        : 0,
       earnedStars,
     };
 
     profile.history = [summary, ...profile.history].slice(0, 15);
+    if (examNumber !== null) {
+      const previous = profile.examProgress?.[examNumber] || {};
+      profile.examProgress = {
+        ...(profile.examProgress || {}),
+        [examNumber]: {
+          completed: true,
+          attempts: (previous.attempts || 0) + 1,
+          bestAccuracy: Math.max(previous.bestAccuracy || 0, summary.accuracy),
+          bestAvgTimeSec:
+            previous.bestAvgTimeSec === undefined
+              ? summary.avgTimeSec
+              : Math.min(previous.bestAvgTimeSec, summary.avgTimeSec),
+          lastAttemptAt: new Date().toISOString(),
+        },
+      };
+    }
     writeStore(store);
     return summary;
   },

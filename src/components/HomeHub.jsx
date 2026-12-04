@@ -64,8 +64,24 @@ export function HomeHub({
     (sum, s) => sum + (s?.solved || 0),
     0
   );
-  const completedExamsCount = activeProfile.history?.length || 0;
-  const unlockedExamsCount = Math.min(EXAM_SERIES.length, completedExamsCount + 1);
+  const examProgress = activeProfile.examProgress || {};
+  const completedExamNumbers = new Set(
+    Object.entries(examProgress)
+      .filter(([, value]) => value?.completed)
+      .map(([number]) => Number(number))
+  );
+  (activeProfile.history || []).forEach((attempt) => {
+    if (attempt.examNumber !== null && attempt.examNumber !== undefined) {
+      completedExamNumbers.add(Number(attempt.examNumber));
+    }
+  });
+  let highestConsecutiveExam = 0;
+  for (let number = 1; number <= EXAM_SERIES.length; number += 1) {
+    if (!completedExamNumbers.has(number)) break;
+    highestConsecutiveExam = number;
+  }
+  const completedExamsCount = completedExamNumbers.size;
+  const unlockedExamsCount = Math.min(EXAM_SERIES.length, highestConsecutiveExam + 1);
 
   const tabs = [
     { id: 'adventure', label: 'Macera', icon: Map },
@@ -473,7 +489,7 @@ export function HomeHub({
               <div className="space-y-2.5">
                 {EXAM_SERIES.map((exam) => {
                   const isUnlocked = exam.number <= unlockedExamsCount;
-                  const isCompleted = exam.number <= completedExamsCount;
+                  const isCompleted = completedExamNumbers.has(exam.number);
 
                   return (
                     <div

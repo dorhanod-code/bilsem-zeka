@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, Shield, RotateCcw, TrendingUp, Clock, Award, CheckCircle2 } from 'lucide-react';
+import { X, Shield, RotateCcw, TrendingUp, Clock, Award } from 'lucide-react';
 import { CATEGORIES } from '../config/gradeRules';
 
 export function ParentModal({ profile, onClose, onUpdateSettings, onResetStats }) {
@@ -118,6 +118,30 @@ export function ParentModal({ profile, onClose, onUpdateSettings, onResetStats }
                   Şu an öne çıkan alan: <strong>{strongest.label}</strong> (%{strongest.accuracy} doğruluk,
                   ortalama {strongest.avgSec} sn/soru).
                 </span>
+              </div>
+            )}
+
+            {profile.history.length > 0 && (
+              <div className="p-4 rounded-2xl border border-slate-200">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="font-bold text-slate-800 text-sm">Deneme Başarı Eğrisi</h3>
+                  <span className="text-xs font-bold text-slate-500">Son {Math.min(8, profile.history.length)} deneme</span>
+                </div>
+                <div className="h-32 flex items-end gap-2">
+                  {[...profile.history].slice(0, 8).reverse().map((attempt) => (
+                    <div key={attempt.id} className="flex-1 h-full flex flex-col justify-end items-center gap-1">
+                      <span className="text-xs font-black text-emerald-700">%{attempt.accuracy}</span>
+                      <div
+                        className="w-full max-w-10 rounded-t-lg bg-gradient-to-t from-indigo-600 to-indigo-400"
+                        style={{ height: `${Math.max(8, attempt.accuracy)}%` }}
+                        title={`${attempt.correct}/${attempt.total} doğru`}
+                      />
+                      <span className="text-[10px] font-bold text-slate-400">
+                        {attempt.examNumber ? `D${attempt.examNumber}` : attempt.date?.slice(0, 5)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 

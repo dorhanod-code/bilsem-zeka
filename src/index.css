@@ -1,5 +1,24 @@
 @import "tailwindcss";
 
+button,
+input,
+[role='button'] {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+input:focus-visible,
+[role='button']:focus-visible {
+  outline: 3px solid #6366f1;
+  outline-offset: 3px;
+}
+
+@media (max-width: 640px) {
+  button {
+    min-height: 44px;
+  }
+}
+
 body {
   user-select: none;
   -webkit-tap-highlight-color: transparent;

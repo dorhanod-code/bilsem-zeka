@@ -124,7 +124,7 @@ export function CipherGame({
       category: 'cipher',
       isCorrect,
       responseTimeMs: elapsed,
-      question: null,
+      question: currentQ,
     });
     onProfileUpdated();
 

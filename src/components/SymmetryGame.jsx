@@ -145,7 +145,18 @@ export function SymmetryGame({
       category: 'symmetry',
       isCorrect: allMatch,
       responseTimeMs: elapsed,
-      question: null,
+      question: {
+        id: currentPuzzle.id,
+        category: 'symmetry',
+        grade: profile.grade,
+        level,
+        promptText: currentPuzzle.promptText,
+        explanation: currentPuzzle.explanation,
+        axis: currentPuzzle.axis,
+        source: currentPuzzle.source,
+        solution: currentPuzzle.solution,
+        correctOptionId: 'symmetry_solution',
+      },
     });
     onProfileUpdated();
 
