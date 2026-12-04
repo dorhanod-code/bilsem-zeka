@@ -39,6 +39,7 @@ export function HomeHub({
   onOpenParent,
   onSwitchProfile,
   onOpenMatrixLevels,
+  onOpenWorkshopGame,
   onStartExam,
   onStartMistakeReview,
   onStartAdventureNode,
@@ -356,7 +357,6 @@ export function HomeHub({
             </div>
           </div>
         )}
-
         {/* SEKME 3: EĞLENCELİ ATÖLYE */}
         {homeTab === 'workshop' && (
           <div className="space-y-4">
@@ -373,33 +373,66 @@ export function HomeHub({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {WORKSHOP_GAMES.map((game) => (
-                <div
-                  key={game.id}
-                  className="bg-white p-5 rounded-3xl border-2 border-orange-200/90 shadow-xs flex items-center gap-4 opacity-90"
-                >
+              {WORKSHOP_GAMES.map((game) => {
+                const stat = activeProfile.stats?.[game.id] || { solved: 0, unlockedLevel: 1 };
+
+                if (game.active) {
+                  return (
+                    <button
+                      key={game.id}
+                      onClick={() => onOpenWorkshopGame && onOpenWorkshopGame(game.id)}
+                      className="bg-white p-5 rounded-3xl border-2 border-orange-300 hover:border-orange-500 hover:shadow-md transition text-left flex items-center gap-4 cursor-pointer group"
+                    >
+                      <div
+                        className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${game.accent} text-3xl flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition`}
+                      >
+                        {game.emoji}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="font-black text-orange-600 text-sm sm:text-base tracking-tight">
+                            {game.title}
+                          </h3>
+                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold shrink-0">
+                            Aktif • Sv. {stat.unlockedLevel || 1}/5
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600 mt-1 leading-relaxed">{game.desc}</p>
+                        <div className="text-[11px] font-bold text-orange-600 mt-2">
+                          Oyna → {stat.solved > 0 ? `(${stat.solved} bulmaca çözüldü)` : ''}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                }
+
+                return (
                   <div
-                    className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${game.accent} text-3xl flex items-center justify-center shrink-0 shadow-xs`}
+                    key={game.id}
+                    className="bg-white p-5 rounded-3xl border-2 border-orange-200/70 shadow-xs flex items-center gap-4 opacity-75"
                   >
-                    {game.emoji}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="font-black text-orange-600 text-sm sm:text-base tracking-tight">
-                        {game.title}
-                      </h3>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[11px] font-bold shrink-0">
-                        <Lock size={10} /> Yakında
-                      </span>
+                    <div
+                      className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${game.accent} text-3xl flex items-center justify-center shrink-0 shadow-xs opacity-75`}
+                    >
+                      {game.emoji}
                     </div>
-                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">{game.desc}</p>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-black text-orange-600 text-sm sm:text-base tracking-tight">
+                          {game.title}
+                        </h3>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[11px] font-bold shrink-0">
+                          <Lock size={10} /> Yakında
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-1 leading-relaxed">{game.desc}</p>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
-
         {/* SEKME 4: DENEMELER & UZMANLIK */}
         {homeTab === 'exams' && (
           <div className="space-y-6">

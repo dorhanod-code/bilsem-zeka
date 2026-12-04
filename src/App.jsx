@@ -32,6 +32,7 @@ import { ParentModal } from './components/ParentModal';
 import { HomeHub } from './components/HomeHub';
 import { RewardWalletModal } from './components/RewardWalletModal';
 import { ChestRevealModal } from './components/ChestRevealModal';
+import { SymmetryGame } from './components/SymmetryGame';
 
 const AVATARS = ['🦊', '🦉', '🦁', '🐼', '🚀', '🦄'];
 const TOUR_LENGTH = 10;
@@ -769,6 +770,9 @@ export default function App() {
           onOpenParent={() => setShowParent(true)}
           onSwitchProfile={() => setScreen('profiles')}
           onOpenMatrixLevels={openMatrixLevels}
+          onOpenWorkshopGame={(gameId) => {
+            if (gameId === 'symmetry') setScreen('game_symmetry');
+          }}
           onStartExam={(exam) => startMiniExam(exam)}
           onStartMistakeReview={startMistakeReview}
           onStartAdventureNode={startAdventureNode}
@@ -838,7 +842,19 @@ export default function App() {
       </>
     );
   }
-
+if (screen === 'game_symmetry') {
+    return (
+      <SymmetryGame
+        profile={activeProfile}
+        onBack={() => {
+          setHomeTab('workshop');
+          setScreen('home');
+        }}
+        onProfileUpdated={refreshProfiles}
+        onToggleVoice={handleToggleVoice}
+      />
+    );
+  }
   // ==========================================
   // EKRAN 3: MATRİS SEVİYE SEÇİM EKRANI
   // ==========================================

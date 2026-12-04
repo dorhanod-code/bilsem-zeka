@@ -89,7 +89,7 @@ export const WORKSHOP_GAMES = [
     title: 'SİMETRİ AYNASI',
     desc: 'Deseni inceleyip aynadaki görünümü kareleri boyayarak kendin oluştur.',
     emoji: '🪞',
-    active: false,
+    active: true,
     accent: 'from-amber-400 to-orange-500',
   },
   {
