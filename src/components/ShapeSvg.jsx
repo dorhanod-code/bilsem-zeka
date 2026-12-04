@@ -188,15 +188,16 @@ export function ShapeSvg({
   }
 
   if (kind === 'paper_fold') {
-    const x = 20 + (cut?.column || 0) * 30;
-    const y = 20 + (cut?.row || 0) * 30;
+    const x = 40 + (cut?.column || 0) * 20;
+    const y = 40 + (cut?.row || 0) * 20;
     return (
       <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="Katlanmış kâğıt ve delik" className="select-none">
         <title>Katlanmış kâğıt ve delik</title>
-        <rect x="20" y="20" width="60" height="60" rx="3" fill="#f8fafc" stroke="#64748b" strokeWidth="2" />
-        <path d="M50 20V80M20 50H80" stroke="#94a3b8" strokeWidth="2" strokeDasharray="4 3" />
-        <circle cx={x + 15} cy={y + 15} r="5" fill="#fda4af" stroke="#be123c" strokeWidth="2" />
-        <path d="M14 50H5M5 50l5-5M5 50l5 5" stroke="#4f46e5" strokeWidth="2" fill="none" />
+        <rect x="25" y="35" width="40" height="40" rx="3" fill="#e2e8f0" stroke="#94a3b8" strokeWidth="1.5" />
+        <rect x="30" y="30" width="40" height="40" rx="3" fill="#f8fafc" stroke="#475569" strokeWidth="2" />
+        <path d="M70 30V70M30 70H70" stroke="#6366f1" strokeWidth="2" strokeDasharray="4 3" />
+        <circle cx={x} cy={y} r="5" fill="#fda4af" stroke="#be123c" strokeWidth="2" />
+        <path d="M78 52h14m0 0-5-5m5 5-5 5" stroke="#4f46e5" strokeWidth="2" fill="none" />
       </svg>
     );
   }

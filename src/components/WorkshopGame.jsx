@@ -104,13 +104,38 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
   const [memoryVisible, setMemoryVisible] = useState(false);
   const [constellationStep, setConstellationStep] = useState(-1);
   const [rhythmPlaying, setRhythmPlaying] = useState(false);
+  const [rhythmError, setRhythmError] = useState('');
   const [summary, setSummary] = useState(null);
   const roundStartRef = useRef(0);
+  const timeoutIdsRef = useRef(new Set());
+  const audioContextRef = useRef(null);
   const roundCount = 5;
 
-  useEffect(() => () => voiceService.stop(), []);
+  const clearScheduledTimeouts = () => {
+    timeoutIdsRef.current.forEach((timeoutId) => window.clearTimeout(timeoutId));
+    timeoutIdsRef.current.clear();
+  };
+
+  const scheduleTimeout = (callback, delay) => {
+    const timeoutId = window.setTimeout(() => {
+      timeoutIdsRef.current.delete(timeoutId);
+      callback();
+    }, delay);
+    timeoutIdsRef.current.add(timeoutId);
+  };
+
+  useEffect(() => () => {
+    voiceService.stop();
+    clearScheduledTimeouts();
+    const context = audioContextRef.current;
+    if (context && context.state !== 'closed') {
+      context.close().catch((error) => console.warn('Atölye sesi kapatılamadı:', error));
+    }
+  }, []);
 
   const setupRound = (lvl, index) => {
+    clearScheduledTimeouts();
+    setRhythmPlaying(false);
     const next = makeWorkshopRound(gameId, profile.grade, lvl, index);
     setRound(next);
     setSelected([]);
@@ -119,6 +144,7 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
     setIsChecked(false);
     setShowHint(false);
     setConstellationStep(-1);
+    setRhythmError('');
     setMemoryVisible(
       gameId === 'memory_wheel' ||
       gameId === 'constellation' ||
@@ -129,15 +155,15 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
     if (gameId === 'memory_wheel') {
       const gradeDuration =
         profile.grade === 1 ? 3000 : profile.grade === 2 ? 2500 : profile.grade === 3 ? 2200 : 1900;
-      window.setTimeout(() => setMemoryVisible(false), gradeDuration + lvl * 200);
+      scheduleTimeout(() => setMemoryVisible(false), gradeDuration + lvl * 200);
     } else if (gameId === 'rotate_look') {
-      window.setTimeout(() => setMemoryVisible(false), profile.grade <= 2 ? 4000 : 3000);
+      scheduleTimeout(() => setMemoryVisible(false), profile.grade <= 2 ? 4000 : 3000);
     } else if (gameId === 'constellation') {
       const duration = profile.grade <= 2 ? 900 : 700;
       next.sequence.forEach((_, step) => {
-        window.setTimeout(() => setConstellationStep(step), step * duration);
+        scheduleTimeout(() => setConstellationStep(step), step * duration);
       });
-      window.setTimeout(
+      scheduleTimeout(
         () => {
           setConstellationStep(-1);
           setMemoryVisible(false);
@@ -219,27 +245,41 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
     }
   };
 
-  const playRhythm = () => {
+  const playRhythm = async () => {
     if (!round || rhythmPlaying) return;
+    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextConstructor) {
+      setRhythmError('Bu tarayıcı sesli ritim çalmayı desteklemiyor.');
+      return;
+    }
     setRhythmPlaying(true);
-    const frequencies = { A: 261.63, B: 329.63, C: 392, D: 523.25 };
-    const context = new (window.AudioContext || window.webkitAudioContext)();
-    round.sequence.forEach((tone, index) => {
-      window.setTimeout(() => {
-        const oscillator = context.createOscillator();
-        const gain = context.createGain();
-        oscillator.frequency.value = frequencies[tone];
-        oscillator.type = 'sine';
-        gain.gain.value = 0.12;
-        oscillator.connect(gain);
-        gain.connect(context.destination);
-        oscillator.start();
-        oscillator.stop(context.currentTime + 0.28);
-        if (index === round.sequence.length - 1) {
-          window.setTimeout(() => setRhythmPlaying(false), 350);
-        }
-      }, index * 520);
-    });
+    setRhythmError('');
+    try {
+      const context =
+        audioContextRef.current && audioContextRef.current.state !== 'closed'
+          ? audioContextRef.current
+          : new AudioContextConstructor();
+      audioContextRef.current = context;
+      await context.resume();
+      const frequencies = { A: 261.63, B: 329.63, C: 392, D: 523.25 };
+      round.sequence.forEach((tone, index) => {
+        scheduleTimeout(() => {
+          const oscillator = context.createOscillator();
+          const gain = context.createGain();
+          oscillator.frequency.value = frequencies[tone];
+          oscillator.type = 'sine';
+          gain.gain.value = 0.12;
+          oscillator.connect(gain);
+          gain.connect(context.destination);
+          oscillator.start();
+          oscillator.stop(context.currentTime + 0.28);
+        }, index * 520);
+      });
+      scheduleTimeout(() => setRhythmPlaying(false), round.sequence.length * 520 + 350);
+    } catch (error) {
+      setRhythmPlaying(false);
+      setRhythmError(`Sesli ritim başlatılamadı: ${error.message || 'bilinmeyen hata'}`);
+    }
   };
 
   if (!meta) return null;
@@ -459,6 +499,7 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
               >
                 <Volume2 size={18} /> {rhythmPlaying ? 'Dinle...' : 'Ritmi Çal'}
               </button>
+              {rhythmError && <p role="alert" className="text-center text-sm font-bold text-rose-700">{rhythmError}</p>}
               <div className="grid grid-cols-4 gap-2">
                 {round.tones.map((tone) => (
                   <button

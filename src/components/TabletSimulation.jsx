@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EyeOff, Timer, ArrowRight, CheckCircle2, Home, RotateCcw } from 'lucide-react';
 import { ShapeSvg } from './ShapeSvg';
-import { CipherSymbol, CipherSymbolStrip } from './CipherSymbol';
+import { CipherSymbolStrip } from './CipherSymbol';
+import { CipherQuestionBoard } from './CipherQuestionBoard';
 import { voiceService } from '../services/voiceService';
 import {
   generateTabletSimulationQuestions,
@@ -48,45 +49,14 @@ function VisualBoard({ visualData, compact = false, blankMark = true }) {
   );
 }
 
-function CipherPrompt({ question, showPrompt = true }) {
-  return (
-    <div className="space-y-4">
-      {showPrompt && <p className="text-center font-extrabold text-slate-800">{question.promptText}</p>}
-      {question.legend?.length > 0 && (
-        <div className="flex flex-wrap justify-center gap-2">
-          {question.legend.map((item, index) => (
-            <div key={`${item.symbol}-${index}`} className="min-w-14 px-2 py-2 rounded-xl bg-amber-50 border border-amber-200 text-center">
-              <CipherSymbol symbol={item.symbol} size={30} />
-              <div className="text-sm font-black text-amber-800">= {item.digit}</div>
-            </div>
-          ))}
-        </div>
-      )}
-      {question.machineExample && (
-        <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl bg-indigo-50 p-2">
-          <CipherSymbolStrip symbols={question.machineExample.symbols} size="sm" />
-          <ArrowRight size={16} className="text-indigo-500" />
-          <span className="font-black text-indigo-800">{question.machineExample.digits.join(' ')}</span>
-        </div>
-      )}
-      <div className="flex items-center justify-center gap-2 flex-wrap">
-        {question.target?.type === 'symbols'
-          ? <CipherSymbolStrip symbols={question.target.values} size="md" />
-          : (question.target?.values || []).map((value, index) => (
-              <span key={index} className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center font-black">{value}</span>
-            ))}
-        <ArrowRight size={18} className="text-indigo-400" />
-        <span className="w-10 h-10 rounded-xl border-2 border-dashed border-indigo-400 bg-indigo-50 text-indigo-600 text-xl font-black flex items-center justify-center">?</span>
-      </div>
-    </div>
-  );
-}
-
 function AnswerContent({ question, option }) {
   if (question.category === 'memory') {
     return <VisualBoard visualData={option.visualData} compact blankMark={false} />;
   }
   if (question.category === 'matrix') {
+    if (option.visualData?.shape) {
+      return <ShapeSvg {...option.visualData} size={54} />;
+    }
     return <VisualBoard visualData={option.visualData} compact />;
   }
   if (option.type === 'symbols') {
@@ -406,7 +376,7 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
                 : <EyeOff size={48} className="text-slate-300" aria-label="Desen gizlendi" />}
             </div>
           ) : currentQuestion.category === 'cipher' ? (
-            <CipherPrompt question={currentQuestion} showPrompt={!isFirstGrade} />
+            <CipherQuestionBoard question={currentQuestion} compact showPrompt={!isFirstGrade} />
           ) : (
             <>
               {!isFirstGrade && <p className="text-center font-extrabold text-slate-800">{currentQuestion.promptText}</p>}

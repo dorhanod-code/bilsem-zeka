@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, CheckCircle2, Volume2 } from 'lucide-react';
 import { GRADE_RULES } from '../config/gradeRules';
 import { generateLogicTour } from '../engines/logicEngine';
 import { ShapeSvg } from './ShapeSvg';
+import { FlagQuestionButton } from './FlagQuestionButton';
 import { storageService } from '../services/storageService';
 import { soundService } from '../services/soundService';
 import { voiceService } from '../services/voiceService';
@@ -35,8 +36,9 @@ const MODULES = {
 };
 
 export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
+  const [level] = useState(() => profile.stats?.[category]?.unlockedLevel || 1);
   const [questions] = useState(() =>
-    generateLogicTour(category, profile.grade, 10)
+    generateLogicTour(category, profile.grade, 10, level)
   );
   const [index, setIndex] = useState(0);
   const [selectedId, setSelectedId] = useState(null);
@@ -90,7 +92,7 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
     } else {
       const result = storageService.recordTourCompletion(profile.id, {
         category,
-        level: 1,
+        level,
         correct: correctCount,
         total: questions.length,
       });
@@ -124,13 +126,24 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
           <button onClick={onBack} className="flex items-center gap-2 font-bold text-slate-600">
             <ArrowLeft size={18} /> Testler
           </button>
-          <div className="font-black text-slate-900">{meta.title}</div>
-          <button
-            onClick={() => profile.voiceEnabled && voiceService.speak(current.voiceText)}
-            className="p-2 rounded-xl bg-indigo-50 text-indigo-700"
-          >
-            <Volume2 size={18} />
-          </button>
+          <div className="font-black text-slate-900 text-center">{meta.title} • Sv. {level}</div>
+          <div className="flex items-center gap-1">
+            <FlagQuestionButton
+              profile={profile}
+              category={category}
+              grade={profile.grade}
+              level={level}
+              question={current}
+              onSaved={onProfileUpdated}
+            />
+            <button
+              onClick={() => profile.voiceEnabled && voiceService.speak(current.voiceText)}
+              aria-label="Soruyu sesli oku"
+              className="p-2 rounded-xl bg-indigo-50 text-indigo-700"
+            >
+              <Volume2 size={18} />
+            </button>
+          </div>
         </div>
 
         <div className="h-2 bg-slate-200 rounded-full overflow-hidden">
@@ -176,9 +189,14 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
         </div>
 
         {selectedId && (
-          <button onClick={handleNext} className="w-full py-3.5 rounded-2xl bg-indigo-600 text-white font-bold flex justify-center gap-2">
-            {index + 1 < questions.length ? 'Sonraki Soru' : 'Özeti Gör'} <ArrowRight size={18} />
-          </button>
+          <div className="space-y-3">
+            <div className="rounded-2xl border border-indigo-100 bg-indigo-50 p-4 text-sm text-indigo-950">
+              <strong>Açıklama:</strong> {current.explanation}
+            </div>
+            <button onClick={handleNext} className="w-full py-3.5 rounded-2xl bg-indigo-600 text-white font-bold flex justify-center gap-2">
+              {index + 1 < questions.length ? 'Sonraki Soru' : 'Özeti Gör'} <ArrowRight size={18} />
+            </button>
+          </div>
         )}
       </div>
     </div>

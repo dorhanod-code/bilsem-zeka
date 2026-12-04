@@ -27,6 +27,7 @@ const logicUrl = pathToFileURL(path.join(root, 'src/engines/logicEngine.js')).hr
 const tabletSimulationUrl = pathToFileURL(path.join(root, 'src/engines/tabletSimulationEngine.js')).href;
 const adaptiveLearningUrl = pathToFileURL(path.join(root, 'src/services/adaptiveLearning.js')).href;
 const parentPinUrl = pathToFileURL(path.join(root, 'src/services/parentPinService.js')).href;
+const firestoreSerializationUrl = pathToFileURL(path.join(root, 'src/services/firestoreSerialization.js')).href;
 
 test('matrix tours contain unique valid answers', async () => {
   const { generateMatrixTour } = await import(matrixUrl);
@@ -231,11 +232,19 @@ test('logic questions have one unique correct option at every grade and difficul
 
 test('logic memory prompts do not reveal the sequence before the recall phase', async () => {
   const { makeLogicQuestion } = await import(logicUrl);
-  const question = makeLogicQuestion('memory', 2, 4);
-
-  assert.equal(question.questionData.sequence.length, 3);
-  assert.equal(question.promptText.includes(question.questionData.sequence.join(' → ')), false);
-  assert.equal(question.options.filter((option) => option.id === question.correctOptionId).length, 1);
+  for (const grade of [1, 2, 3, 4]) {
+    for (let difficulty = 1; difficulty <= 5; difficulty += 1) {
+      const question = makeLogicQuestion('memory', grade, 4, difficulty);
+      const sequence = question.questionData.sequence;
+      assert.equal(sequence.length, (grade <= 2 ? 3 : 4) + (difficulty >= 4 ? 1 : 0));
+      assert.equal(question.promptText.includes(sequence.join(' → ')), false);
+      assert.equal(question.options.filter((option) => sequence.includes(option.value)).length, 1);
+      assert.equal(
+        question.options.find((option) => option.id === question.correctOptionId).value,
+        sequence[4 % sequence.length]
+      );
+    }
+  }
 });
 
 test('spatial logic includes valid cube-count, side-view, and paper-fold questions', async () => {
@@ -248,6 +257,13 @@ test('spatial logic includes valid cube-count, side-view, and paper-fold questio
     const total = cubeCount.visualData.stacks.flat().reduce((sum, height) => sum + height, 0);
     assert.equal(cubeCount.questionData.mode, 'cube_stack_count');
     assert.equal(cubeCount.options.find((option) => option.id === cubeCount.correctOptionId).value, total);
+    cubeCount.visualData.stacks.forEach((row, rowIndex) => {
+      row.forEach((height, columnIndex) => {
+        assert.equal(height >= 1, true);
+        if (rowIndex > 0) assert.equal(height <= cubeCount.visualData.stacks[rowIndex - 1][columnIndex], true);
+        if (columnIndex > 0) assert.equal(height <= row[columnIndex - 1], true);
+      });
+    });
 
     const cubeView = makeLogicQuestion('spatial', grade, 2, 3, random);
     const expectedProjection = cubeView.visualData.stacks.map((row) => Math.max(...row));
@@ -272,6 +288,7 @@ test('spatial logic includes valid cube-count, side-view, and paper-fold questio
     );
     assert.equal(new Set(fold.options.map((option) => option.value)).size, optionCount);
     assert.equal(fold.options.length, optionCount);
+    fold.options.forEach((option) => assert.equal(option.visualData.holes.length, 4));
   }
 });
 
@@ -320,6 +337,36 @@ test('parent PIN credentials are salted, validated, and verified', async () => {
   assert.equal(await verifyParentPin('4826', credential), true);
   assert.equal(await verifyParentPin('4827', credential), false);
   await assert.rejects(() => createParentPinCredential('123'), /4 rakamdan/);
+});
+
+test('Firestore serialization round-trips nested visual arrays without nested array values', async () => {
+  const { decodeFirestoreData, encodeFirestoreData } = await import(firestoreSerializationUrl);
+  const source = {
+    question: {
+      visualData: {
+        grid: [[{ shape: 'circle' }, null], [null, { shape: 'star' }]],
+        stacks: [[3, 2], [1, 1]],
+        holes: [[0, 0], [3, 3]],
+      },
+      options: [{ values: [1, 2] }, { values: [3, 4] }],
+    },
+  };
+  const encoded = encodeFirestoreData(source);
+
+  const assertNoNestedArrays = (value) => {
+    if (Array.isArray(value)) {
+      value.forEach((item) => {
+        assert.equal(Array.isArray(item), false);
+        assertNoNestedArrays(item);
+      });
+    } else if (value && typeof value === 'object') {
+      Object.values(value).forEach(assertNoNestedArrays);
+    }
+  };
+
+  assertNoNestedArrays(encoded);
+  assert.doesNotThrow(() => JSON.stringify(encoded));
+  assert.deepEqual(decodeFirestoreData(encoded), source);
 });
 
 test('tablet simulations cover all areas, progress in difficulty, and use grade-specific rules', async () => {

@@ -14,6 +14,7 @@ import {
   Timer,
   Play,
   X,
+  EyeOff,
   RotateCcw,
   Gift,
 } from 'lucide-react';
@@ -34,6 +35,7 @@ import { generatePartWholeTour } from './engines/partWholeEngine';
 import { makeLogicQuestion } from './engines/logicEngine';
 import { ShapeSvg } from './components/ShapeSvg';
 import { CipherSymbolStrip } from './components/CipherSymbol';
+import { CipherQuestionBoard } from './components/CipherQuestionBoard';
 import { ParentModal } from './components/ParentModal';
 import { HomeHub } from './components/HomeHub';
 import { RewardWalletModal } from './components/RewardWalletModal';
@@ -1305,7 +1307,8 @@ if (screen === 'game_symmetry') {
               return (
                 <div
                   key={lvl.level}
-className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 flex flex-col sm:flex-row items-center justify-between gap-3 ${                    isUnlocked
+                  className={`p-3.5 sm:p-4 rounded-2xl border-2 flex flex-col sm:flex-row items-center justify-between gap-3 ${
+                    isUnlocked
                       ? 'bg-white border-indigo-200 hover:border-indigo-400 shadow-xs'
                       : 'bg-slate-100/70 border-dashed border-slate-200 opacity-70'
                   }`}
@@ -1461,24 +1464,8 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
               </div>
             </div>
           ) : question.category === 'cipher' ? (
-            <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200 space-y-4">
-              {question.legend?.length > 0 && (
-                <div className="flex flex-wrap justify-center gap-2">
-                  {question.legend.map((item) => (
-                    <div key={`${item.symbol}-${item.digit}`} className="min-w-14 px-2 py-2 rounded-xl bg-amber-50 border border-amber-200 text-center">
-                      <div className="text-xl">{item.symbol}</div>
-                      <div className="text-sm font-black text-amber-800">= {item.digit}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
-              <div className="flex flex-wrap justify-center gap-2">
-                {(question.target?.values || []).map((value, index) => (
-                  <span key={`${value}-${index}`} className="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-xl font-black text-indigo-800">
-                    {value}
-                  </span>
-                ))}
-              </div>
+            <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200">
+              <CipherQuestionBoard question={question} showPrompt={false} />
             </div>
           ) : question.category === 'part_whole' ? (
             <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200">
@@ -1530,6 +1517,8 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
                   </span>
                   {opt.visualData ? (
                     <ShapeSvg {...opt.visualData} size={64} />
+                  ) : opt.type === 'symbols' ? (
+                    <CipherSymbolStrip symbols={opt.values || []} size="sm" />
                   ) : opt.kind === 'quad' ? (
                     <ShapeSvg kind="quad" slices={opt.slices} color={opt.color} size={72} />
                   ) : (
@@ -1836,6 +1825,14 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
                 </div>
               )}
             </div>
+          ) : q.category === 'memory' ? (
+            <div className="bg-white border border-rose-200 rounded-3xl p-5 min-h-24 flex items-center justify-center">
+              <EyeOff size={36} className="text-slate-300" aria-label="Desen gizlendi" />
+            </div>
+          ) : q.category === 'cipher' ? (
+            <div className="bg-white border border-slate-200 rounded-3xl p-5">
+              <CipherQuestionBoard question={q} showPrompt={false} />
+            </div>
           ) : q.visualData?.kind ? (
             <div className="bg-white border border-slate-200 rounded-3xl p-4 flex justify-center">
               <ShapeSvg {...q.visualData} size={220} />
@@ -2021,31 +2018,8 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
           </div>
 
           {currentQ.category === 'cipher' ? (
-            <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200 space-y-5">
-              <p className="text-center font-extrabold text-slate-800">{currentQ.promptText}</p>
-              {currentQ.legend?.length > 0 && (
-                <div className="flex flex-wrap justify-center gap-2">
-                  {currentQ.legend.map((item) => (
-                    <div
-                      key={`${item.symbol}-${item.digit}`}
-                      className="min-w-14 px-2 py-2 rounded-xl bg-amber-50 border border-amber-200 text-center"
-                    >
-                      <div className="text-xl">{item.symbol}</div>
-                      <div className="text-sm font-black text-amber-800">= {item.digit}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                {(currentQ.target?.values || []).map((value, index) => (
-                  <span
-                    key={`${value}-${index}`}
-                    className="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-xl font-black text-indigo-800"
-                  >
-                    {value}
-                  </span>
-                ))}
-              </div>
+            <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200">
+              <CipherQuestionBoard question={currentQ} />
             </div>
           ) : currentQ.category === 'part_whole' ? (
             <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200 space-y-5">
@@ -2088,6 +2062,10 @@ className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 fle
                 </span>
                 {opt.visualData ? (
                   <ShapeSvg {...opt.visualData} size={64} />
+                ) : opt.type === 'symbols' ? (
+                  <CipherSymbolStrip symbols={opt.values || []} size="sm" />
+                ) : opt.kind === 'quad' ? (
+                  <ShapeSvg kind="quad" slices={opt.slices} color={opt.color} size={72} />
                 ) : (
                   <div className="flex items-center justify-center gap-1.5 pt-3 flex-wrap">
                     {(opt.values || []).map((value, index) => (

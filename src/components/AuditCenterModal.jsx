@@ -24,6 +24,7 @@ import { CipherSymbol, CipherSymbolStrip, CipherText } from './CipherSymbol';
 import { ShapeSvg } from './ShapeSvg';
 import { storageService } from '../services/storageService';
 import { createQuestionFlag } from '../services/flaggedQuestionService';
+import { verifyParentPin } from '../services/parentPinService';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 
 const MODULE_META = [
@@ -430,9 +431,10 @@ export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
     return { a, b, answer: a + b };
   });
   const [pinInput, setPinInput] = useState('');
+  const hasParentPin = Boolean(profile?.parentPinHash && profile?.parentPinSalt);
   const [challengeAccepted, setChallengeAccepted] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
-  const [pinError, setPinError] = useState(false);
+  const [pinError, setPinError] = useState('');
   const [holdProgress, setHoldProgress] = useState(false);
   const holdTimerRef = useRef(null);
 
@@ -462,13 +464,31 @@ export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
 
   const flaggedList = Array.isArray(profile?.flaggedQuestions) ? profile.flaggedQuestions : [];
 
-  const handleUnlock = (e) => {
+  const handleUnlock = async (e) => {
     e.preventDefault();
+    if (hasParentPin) {
+      try {
+        const valid = await verifyParentPin(pinInput, profile);
+        if (!valid) {
+          setPinError('PIN yanlış. Tekrar deneyin.');
+          setPinInput('');
+          return;
+        }
+        setUnlocked(true);
+        setPinInput('');
+        setPinError('');
+      } catch (error) {
+        setPinError(error.message || 'PIN doğrulanamadı.');
+        setPinInput('');
+      }
+      return;
+    }
+
     if (Number(pinInput.trim()) === mathChallenge.answer) {
       setChallengeAccepted(true);
-      setPinError(false);
+      setPinError('');
     } else {
-      setPinError(true);
+      setPinError('Yanlış sonuç, tekrar deneyin.');
       setChallengeAccepted(false);
     }
   };
@@ -603,34 +623,39 @@ export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
             <div>
               <h3 className="font-extrabold text-slate-900">Veli Denetim Kilidi</h3>
               <p className="text-xs text-slate-500 mt-1">
-                İşlemi çözün, ardından açma düğmesini 1,5 saniye basılı tutun:
+                {hasParentPin
+                  ? 'Veli Paneli’nde belirlediğiniz 4 haneli PIN’i girin.'
+                  : 'İşlemi çözün, ardından açma düğmesini 1,5 saniye basılı tutun:'}
               </p>
             </div>
-            <div className="text-2xl font-black text-indigo-700 bg-indigo-50 py-3 rounded-2xl">
-              {mathChallenge.a} + {mathChallenge.b} = ?
-            </div>
+            {!hasParentPin && (
+              <div className="text-2xl font-black text-indigo-700 bg-indigo-50 py-3 rounded-2xl">
+                {mathChallenge.a} + {mathChallenge.b} = ?
+              </div>
+            )}
             <input
-              type="number"
+              type={hasParentPin ? 'password' : 'number'}
+              inputMode={hasParentPin ? 'numeric' : 'decimal'}
+              pattern={hasParentPin ? '[0-9]{4}' : undefined}
+              maxLength={hasParentPin ? 4 : undefined}
               value={pinInput}
               onChange={(e) => {
                 setPinInput(e.target.value);
-                setPinError(false);
+                setPinError('');
                 setChallengeAccepted(false);
               }}
-              placeholder="Sonucu yazın..."
+              placeholder={hasParentPin ? '4 haneli PIN' : 'Sonucu yazın...'}
               className="w-full px-4 py-3 rounded-xl border border-slate-300 text-center font-bold text-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
               required
             />
-            {pinError && (
-              <p className="text-xs font-bold text-red-600">Yanlış sonuç, tekrar deneyin.</p>
-            )}
+            {pinError && <p className="text-xs font-bold text-red-600">{pinError}</p>}
             <button
               type="submit"
               className="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer"
             >
-              İşlemi Doğrula
+              {hasParentPin ? 'PIN’i Doğrula' : 'İşlemi Doğrula'}
             </button>
-            <button
+            {!hasParentPin && <button
               type="button"
               disabled={!challengeAccepted}
               aria-pressed={holdProgress}
@@ -643,7 +668,7 @@ export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
               className="w-full py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 text-white font-bold cursor-pointer disabled:cursor-not-allowed touch-none select-none"
             >
               {holdProgress ? 'Basılı tutun…' : 'Denetim merkezini açmak için basılı tut'}
-            </button>
+            </button>}
           </form>
         ) : (
           <>

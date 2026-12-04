@@ -10,8 +10,11 @@ service cloud.firestore {
       return request.resource.data.keys().hasAll(['profiles', 'activeProfileId', 'updatedAt'])
         && request.resource.data.keys().hasOnly(['profiles', 'activeProfileId', 'updatedAt'])
         && request.resource.data.profiles is list
-        && (request.resource.data.activeProfileId == null
-          || request.resource.data.activeProfileId is string)
+        && request.resource.data.profiles.size() <= 20
+        && ((request.resource.data.profiles.size() == 0
+              && request.resource.data.activeProfileId == null)
+          || (request.resource.data.profiles.size() > 0
+              && request.resource.data.activeProfileId is string))
         && request.resource.data.updatedAt is int;
     }
 

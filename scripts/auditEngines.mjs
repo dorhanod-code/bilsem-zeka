@@ -605,12 +605,21 @@ async function auditLogic(GRADE_RULES) {
             ) {
               addError(report, `${loc}: Bellek dizisi soru metninde cevaplama öncesi gösteriliyor.`);
             }
+            if (
+              category === 'memory' &&
+              question.options.filter((option) => question.questionData.sequence.includes(option.value)).length !== 1
+            ) {
+              addError(report, `${loc}: Bellek şıklarında dizide bulunan birden fazla öğe var.`);
+            }
             if (category === 'spatial') {
               const correctOption = question.options.find((option) => option.id === question.correctOptionId);
               if (question.questionData.mode === 'cube_stack_count') {
                 const total = question.visualData.stacks.flat().reduce((sum, height) => sum + height, 0);
                 if (total !== question.questionData.total || Number(correctOption?.value) !== total) {
                   addError(report, `${loc}: Küp sayısı veya doğru seçenek toplamla uyuşmuyor.`);
+                }
+                if (question.visualData.stacks.flat().some((height) => height < 1)) {
+                  addError(report, `${loc}: Küp yığınında görünmeyen veya belirsiz sütun var.`);
                 }
               } else if (question.questionData.mode === 'cube_right_view') {
                 const projection = question.visualData.stacks.map((row) => Math.max(...row));
@@ -627,6 +636,9 @@ async function auditLogic(GRADE_RULES) {
                 ].sort((a, b) => canonicalize(a).localeCompare(canonicalize(b)));
                 if (canonicalize(correctOption?.visualData?.holes) !== canonicalize(expectedHoles)) {
                   addError(report, `${loc}: Kâğıt katlama doğru şıkkı delik desenine uymuyor.`);
+                }
+                if (question.options.some((option) => option.visualData?.holes?.length !== 4)) {
+                  addError(report, `${loc}: Kâğıt katlama seçeneklerinin delik sayısı tutarsız.`);
                 }
               }
             }

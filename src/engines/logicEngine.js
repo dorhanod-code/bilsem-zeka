@@ -1,7 +1,20 @@
 import { GRADE_RULES } from '../config/gradeRules';
 
 const OPTION_IDS = ['A', 'B', 'C', 'D', 'E'];
-const MEMORY_SYMBOLS = ['kırmızı yıldız', 'mavi daire', 'yeşil kare', 'turuncu üçgen', 'mor kalp'];
+const MEMORY_SYMBOLS = [
+  'kırmızı yıldız',
+  'mavi daire',
+  'yeşil kare',
+  'turuncu üçgen',
+  'mor kalp',
+  'sarı elmas',
+  'pembe ay',
+  'turkuaz yıldız',
+  'turuncu daire',
+  'mor kare',
+  'mavi kalp',
+  'yeşil üçgen',
+];
 const CUBE_FACES = ['ön yüz', 'arka yüz', 'sol yüz', 'sağ yüz', 'üst yüz', 'alt yüz'];
 const ANTONYM_PAIRS = [
   ['sıcak', 'soğuk'],
@@ -81,6 +94,14 @@ function getHolePatternKey(holes) {
   return holes.map(([row, column]) => `${row},${column}`).sort().join('|');
 }
 
+function makeVisibleCubeStacks(random) {
+  const heights = shuffle(
+    Array.from({ length: 9 }, () => 1 + randomInt(3, random)),
+    random
+  ).sort((a, b) => b - a);
+  return Array.from({ length: 3 }, (_, row) => heights.slice(row * 3, row * 3 + 3));
+}
+
 function makeCubeProjectionOptions(heights, optionCount, random) {
   const correct = heights.map((row) => Math.max(...row));
   const candidates = [];
@@ -116,11 +137,7 @@ function makePaperFoldOptions(cut, optionCount) {
   const correctKey = getHolePatternKey(correct);
   const distractors = patterns.filter((pattern) => getHolePatternKey(pattern) !== correctKey);
   if (optionCount > 4) {
-    const extra = [
-      ...getUnfoldedHolePattern(0, 0),
-      ...getUnfoldedHolePattern(0, 1),
-    ];
-    distractors.push(extra);
+    distractors.push([[0, 0], [1, 1], [2, 2], [3, 3]]);
   }
   const optionVisualData = {};
   const pool = distractors.slice(0, optionCount - 1).map((holes) => {
@@ -154,7 +171,7 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
     answer = sequence[index % sequence.length];
     promptText = 'Gösterilen dizide bulunan öğe hangisidir?';
     explanation = `Doğru öğe dizideki “${answer}”dır.`;
-    pool = MEMORY_SYMBOLS;
+    pool = MEMORY_SYMBOLS.filter((symbol) => !sequence.includes(symbol));
     questionData.sequence = sequence;
   } else if (category === 'spatial') {
     const mode = index % 4;
@@ -172,10 +189,7 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
       pool = CUBE_FACES;
       questionData = { mode: 'opposite_faces', face };
     } else if (mode === 1) {
-      const stacks = Array.from({ length: 3 }, () =>
-        Array.from({ length: 3 }, () => randomInt(4, random))
-      );
-      if (stacks.flat().every((height) => height === 0)) stacks[0][0] = 1;
+      const stacks = makeVisibleCubeStacks(random);
       const total = stacks.flat().reduce((sum, height) => sum + height, 0);
       answer = total;
       promptText = 'Yığındaki bütün küpleri say. Alttaki, görünmeyen küpleri de unutma.';
@@ -186,12 +200,7 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
       visualData = { kind: 'cube_stack', stacks };
       questionData = { mode: 'cube_stack_count', total };
     } else if (mode === 2) {
-      const heights = Array.from({ length: 3 }, () =>
-        Array.from({ length: 3 }, () => randomInt(4, random))
-      );
-      heights.forEach((row) => {
-        if (row.every((height) => height === 0)) row[randomInt(3, random)] = 1;
-      });
+      const heights = makeVisibleCubeStacks(random);
       const projection = makeCubeProjectionOptions(heights, optionCount, random);
       answer = projection.answer;
       pool = projection.pool;
@@ -232,7 +241,7 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
     answer = expected;
     promptText = `“${word}” kelimesinin zıt anlamlısı hangisidir?`;
     explanation = `“${word}” kelimesinin zıt anlamlısı “${expected}”dır.`;
-    pool = ANTONYM_PAIRS.flat();
+    pool = ANTONYM_PAIRS.flat().filter((candidate) => candidate !== word);
     questionData.word = word;
   } else if (category === 'analogy') {
     const [left, relation, right, relationAnswer] = ANALOGY_PAIRS[index % ANALOGY_PAIRS.length];
