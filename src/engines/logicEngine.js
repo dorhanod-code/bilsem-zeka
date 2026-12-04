@@ -154,10 +154,21 @@ function getHolePatternKey(holes) {
   return holes.map(([row, column]) => `${row},${column}`).sort().join('|');
 }
 
-function makeVisibleCubeStacks(random) {
-  return shuffle([1, 2, 3], random).map((peak) =>
-    shuffle([peak, 1 + randomInt(peak, random), 1 + randomInt(peak, random)], random)
-  );
+function makeMonotonicCubeStacks(random) {
+  const stacks = [];
+  for (let row = 0; row < 3; row += 1) {
+    const heights = [];
+    for (let column = 0; column < 3; column += 1) {
+      const upperBound = Math.min(
+        3,
+        row > 0 ? stacks[row - 1][column] : 3,
+        column > 0 ? heights[column - 1] : 3
+      );
+      heights.push(1 + randomInt(upperBound, random));
+    }
+    stacks.push(heights);
+  }
+  return stacks;
 }
 
 function makeCubeProjectionOptions(heights, optionCount, random) {
@@ -247,7 +258,7 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
       pool = CUBE_FACES;
       questionData = { mode: 'opposite_faces', face };
     } else if (mode === 1) {
-      const stacks = makeVisibleCubeStacks(random);
+      const stacks = makeMonotonicCubeStacks(random);
       const total = stacks.flat().reduce((sum, height) => sum + height, 0);
       answer = total;
       promptText = 'Yığındaki bütün küpleri say. Alttaki, görünmeyen küpleri de unutma.';
@@ -258,7 +269,7 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
       visualData = { kind: 'cube_stack', stacks };
       questionData = { mode: 'cube_stack_count', total };
     } else if (mode === 2) {
-      const heights = makeVisibleCubeStacks(random);
+      const heights = makeMonotonicCubeStacks(random);
       const projection = makeCubeProjectionOptions(heights, optionCount, random);
       answer = projection.answer;
       pool = projection.pool;

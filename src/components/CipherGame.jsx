@@ -17,7 +17,12 @@ import { storageService } from '../services/storageService';
 import { soundService } from '../services/soundService';
 import { voiceService } from '../services/voiceService';
 import { FlagQuestionButton } from './FlagQuestionButton';
-import { CipherSymbol, CipherSymbolStrip, CipherText } from './CipherSymbol';
+import {
+  CipherSymbol,
+  CipherSymbolStrip,
+  CipherText,
+  cipherTextForSpeech,
+} from './CipherSymbol';
 
 const TOUR_COUNT = 10;
 
@@ -115,7 +120,9 @@ export function CipherGame({
       if (isCorrect) soundService.playCorrect();
       else soundService.playWrong();
       setTimeout(() => {
-        voiceService.speak(isCorrect ? 'Harika, şifreyi doğru çözdün!' : currentQ.explanation);
+        voiceService.speak(
+          isCorrect ? 'Harika, şifreyi doğru çözdün!' : cipherTextForSpeech(currentQ.explanation)
+        );
       }, 250);
     }
   };

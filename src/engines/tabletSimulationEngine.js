@@ -1,5 +1,7 @@
 import { generateCipherTour } from './cipherEngine';
 import { generateMatrixQuestion } from './matrixEngine';
+import { makeLogicQuestion } from './logicEngine';
+import { generatePartWholeTour } from './partWholeEngine';
 import { GRADE_RULES } from '../config/gradeRules';
 
 export const TABLET_SIMULATION_COUNTS = [40, 49];
@@ -21,7 +23,15 @@ export const UNOFFICIAL_CUTOFF_REFERENCES = {
   3: 42,
 };
 
-const AREAS = ['matrix', 'cipher', 'memory'];
+export const TABLET_SIMULATION_AREAS = [
+  'matrix',
+  'cipher',
+  'memory',
+  'part_whole',
+  'spatial',
+  'shadow_reflection',
+  'analogy',
+];
 const SHAPES = ['circle', 'square', 'triangle', 'diamond', 'star', 'arrow'];
 const COLORS = ['#2563eb', '#dc2626', '#16a34a', '#ea580c', '#9333ea', '#0891b2'];
 const OPTION_IDS = ['A', 'B', 'C', 'D', 'E'];
@@ -149,6 +159,47 @@ export function generateVisualMemoryQuestion(grade, level) {
   };
 }
 
+function generateVisualAnalogyQuestion(grade, level, index) {
+  const shapeA = SHAPES[index % SHAPES.length];
+  const shapeB = SHAPES[(index + 2) % SHAPES.length];
+  const distractorShape = SHAPES[(index + 3) % SHAPES.length];
+  const colorA = COLORS[(index + grade) % COLORS.length];
+  const colorB = COLORS[(index + grade + 1) % COLORS.length];
+  const resultScale = level <= 2 ? 'md' : 'lg';
+  const sequence = [
+    { shape: shapeA, color: colorA, scale: 'sm' },
+    { shape: shapeA, color: colorA, scale: resultScale },
+    { shape: shapeB, color: colorB, scale: 'sm' },
+    null,
+  ];
+  const choices = shuffle([
+    { correct: true, visualData: { shape: shapeB, color: colorB, scale: resultScale } },
+    { correct: false, visualData: { shape: shapeB, color: colorB, scale: 'sm' } },
+    { correct: false, visualData: { shape: shapeA, color: colorB, scale: 'lg' } },
+    { correct: false, visualData: { shape: distractorShape, color: colorA, scale: 'sm' } },
+  ]);
+  let correctOptionId = OPTION_IDS[0];
+  const options = choices.map((choice, optionIndex) => {
+    const id = OPTION_IDS[optionIndex];
+    if (choice.correct) correctOptionId = id;
+    return { id, visualData: choice.visualData };
+  });
+
+  return {
+    id: `tablet_visual_analogy_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    category: 'analogy',
+    grade,
+    difficulty: level,
+    level,
+    promptText: 'Şekil örüntüsündeki ilişkiyi bul ve eksik şekli seç.',
+    voiceText: 'Önce şeklin küçükten büyüğe değişimine bak. Aynı değişikliği uygula.',
+    visualData: { layout: 'sequence', sequence },
+    options,
+    correctOptionId,
+    questionData: { mode: 'visual_analogy', transformation: 'increase_size' },
+  };
+}
+
 export function generateTabletSimulationQuestions(grade, questionCount) {
   const normalizedGrade = Number(grade);
   if (!TABLET_SIMULATION_SECONDS_BY_GRADE[normalizedGrade]) {
@@ -158,9 +209,12 @@ export function generateTabletSimulationQuestions(grade, questionCount) {
     throw new RangeError('Soru sayısı 40 veya 49 olmalıdır.');
   }
 
+  const areaCounts = Object.fromEntries(TABLET_SIMULATION_AREAS.map((area) => [area, 0]));
   return Array.from({ length: questionCount }, (_, index) => {
     const level = Math.min(5, Math.floor((index * 5) / questionCount) + 1);
-    const area = AREAS[index % AREAS.length];
+    const area = TABLET_SIMULATION_AREAS[index % TABLET_SIMULATION_AREAS.length];
+    const areaIndex = areaCounts[area];
+    areaCounts[area] += 1;
 
     if (area === 'matrix') {
       return {
@@ -177,8 +231,40 @@ export function generateTabletSimulationQuestions(grade, questionCount) {
         sourceLevel: cipherLevel,
       };
     }
+    if (area === 'memory') {
+      return {
+        ...generateVisualMemoryQuestion(normalizedGrade, level),
+        simulationLevel: level,
+      };
+    }
+    if (area === 'part_whole') {
+      return {
+        ...generatePartWholeTour(normalizedGrade, level, 1)[0],
+        simulationLevel: level,
+      };
+    }
+    if (area === 'spatial') {
+      return {
+        ...makeLogicQuestion('spatial', normalizedGrade, (areaIndex % 3) + 1, level),
+        simulationLevel: level,
+      };
+    }
+    if (area === 'shadow_reflection') {
+      const question = makeLogicQuestion('shadow_reflection', normalizedGrade, areaIndex, level);
+      return {
+        ...question,
+        visualData: {
+          kind: 'reflection',
+          source: question.promptText.split(' ')[0],
+          axis: question.questionData.axis,
+        },
+        simulationLevel: level,
+      };
+    }
     return {
-      ...generateVisualMemoryQuestion(normalizedGrade, level),
+      ...(normalizedGrade === 1
+        ? generateVisualAnalogyQuestion(normalizedGrade, level, areaIndex)
+        : makeLogicQuestion('analogy', normalizedGrade, areaIndex, level)),
       simulationLevel: level,
     };
   });

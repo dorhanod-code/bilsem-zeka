@@ -49,13 +49,15 @@ Windows'ta paylaşım arşivi oluşturmak için `npm run export:zip` komutunu ku
 
 ## Tablet Simülasyonu
 
-Denemeler bölümünde 40 veya 49 soruluk tablet simülasyonu bulunur. Soru başına süre sınıfa göre 60/55/50/45 saniyedir; süre bitince sonraki soruya geçilir ve sınav sırasında doğru/yanlış bildirimi gösterilmez. Matris, şifreleme ve kısa süreli görsel bellek soruları kullanılır. Sonuçta gösterilen sınıf bazlı doğru sayısı referansları resmî MEB barajı değil, bilgilendirme amaçlı yaklaşık değerlerdir.
+Denemeler bölümünde 40 veya 49 soruluk tablet simülasyonu bulunur. Soru başına süre sınıfa göre 60/55/50/45 saniyedir; süre bitince sonraki soruya geçilir ve sınav sırasında doğru/yanlış bildirimi gösterilmez. Matris, şifreleme, görsel bellek, parça–bütün, küp/kâğıt katlama, gölge-yansıma ve benzeşim alanları kolaydan zora dağıtılır. 1. sınıf benzeşim soruları okuma gerektirmeyen görsel analojidir. Sonuçta gösterilen sınıf bazlı doğru sayısı referansları resmî MEB barajı değil, bilgilendirme amaçlı yaklaşık değerlerdir.
 
 Profil oluşturma ve ana ekranda 1–3. sınıflar “BİLSEM Sınav Düzeyi”, 4. sınıf ise “İleri Zeka & Bireysel Gelişim” olarak etiketlenir; 4. sınıf etiketi sınava girilebilirlik anlamına gelmez.
 
 ## Kurulum ve çevrim dışı kullanım
 
-Uygulama HTTPS üzerinden yayımlandığında Android Chrome'da ana ekrana yüklenebilir. Service worker uygulama kabuğunu ve aynı kaynaktan yüklenen dosyaları önbelleğe alır; ilk açılış ve soru verilerinin önceden indirilmesi için internet bağlantısı gerekir. Firebase eşitlemesi çevrim dışıyken çalışmaz; yerel kayıt ve önbelleğe alınmış uygulama kullanılabilir. Geliştirme sunucusunda service worker kaydedilmez.
+Üretim derlemesi `vite-plugin-pwa` ile web uygulama manifestini ve service worker'ı oluşturur. Workbox uygulama kabuğunu, JavaScript/CSS parçalarını ve ikonları önbelleğe alır; Rolldown React, Firebase ve ikon kitaplıklarını ayrı vendor parçalarına böler. Service worker üretimde kaydedilir ve yeni sürümleri otomatik etkinleştirir.
+
+Android tablette uygulamayı kurmak için `npm run build` ile `dist` klasörünü HTTPS destekli bir web sunucusunda yayımlayın. Android Chrome'da siteyi açıp **⋮ > Uygulamayı yükle** (veya **Ana ekrana ekle**) seçeneğini kullanın. İlk ziyaret ve uygulamanın güncellenmesi için internet gerekir. Bir kez yüklendikten sonra önbelleğe alınmış uygulama ve yerel soru üretimi çevrim dışı açılabilir; Firebase ile bulut eşitlemesi ve ilk veri indirme internet bağlantısı gerektirir. `localhost` dışındaki cihazlarda service worker için HTTPS gerekir.
 
 ## Uyarlanabilir Macera
 

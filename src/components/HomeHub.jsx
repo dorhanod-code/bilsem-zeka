@@ -585,7 +585,7 @@ export function HomeHub({
               <div>
                 <h2 className="font-extrabold text-violet-950">Tablet Simülasyonu</h2>
                 <p className="text-xs text-violet-800 mt-1">
-                  40 veya 49 soruluk süreli çalışma provası. Resmi MEB sınavı değildir.
+                  7 bilişsel alanda 40 veya 49 soruluk süreli çalışma provası. Resmi MEB sınavı değildir.
                 </p>
               </div>
               <button

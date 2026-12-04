@@ -3,6 +3,7 @@ import { EyeOff, Timer, ArrowRight, CheckCircle2, Home, RotateCcw } from 'lucide
 import { ShapeSvg } from './ShapeSvg';
 import { CipherSymbolStrip } from './CipherSymbol';
 import { CipherQuestionBoard } from './CipherQuestionBoard';
+import { PartWholeRuleExample } from './PartWholeRuleExample';
 import { voiceService } from '../services/voiceService';
 import {
   generateTabletSimulationQuestions,
@@ -25,6 +26,48 @@ function VisualBoard({ visualData, compact = false, blankMark = true }) {
         ))}
       </div>
     );
+  }
+
+  if (visualData?.layout === 'part_whole') {
+    const { gridSize = 2, grid = [], ruleExample } = visualData;
+    return (
+      <div className="space-y-3">
+        <PartWholeRuleExample example={ruleExample} />
+        <div
+          className="grid gap-2 mx-auto max-w-sm"
+          style={{ gridTemplateColumns: `repeat(${gridSize}, minmax(0, 1fr))` }}
+        >
+          {grid.flat().map((cell, index) => (
+            <div
+              key={index}
+              className="aspect-square rounded-xl border-2 border-slate-200 bg-slate-50 flex items-center justify-center"
+            >
+              {cell
+                ? <ShapeSvg {...cell} size={gridSize === 2 ? 80 : 62} />
+                : <span aria-hidden="true" className="text-3xl font-black text-indigo-500">?</span>}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (visualData?.kind) {
+    if (visualData.kind === 'reflection') {
+      return (
+        <div className="flex items-center justify-center gap-5 rounded-2xl bg-slate-50 border border-slate-200 px-8 py-5">
+          <span className="text-6xl font-black text-indigo-700" aria-label={`Ok ${visualData.source}`}>
+            {visualData.source}
+          </span>
+          <span
+            aria-hidden="true"
+            className={`${visualData.axis === 'dikey' ? 'h-20 border-l-4' : 'w-20 border-t-4'} border-dashed border-amber-500`}
+          />
+          <span aria-label="Ayna ekseni" className="sr-only">Ayna ekseni</span>
+        </div>
+      );
+    }
+    return <ShapeSvg {...visualData} size={compact ? 64 : 160} />;
   }
 
   const { gridSize = 3, grid = [] } = visualData || {};
@@ -53,14 +96,23 @@ function AnswerContent({ question, option }) {
   if (question.category === 'memory') {
     return <VisualBoard visualData={option.visualData} compact blankMark={false} />;
   }
-  if (question.category === 'matrix') {
-    if (option.visualData?.shape) {
-      return <ShapeSvg {...option.visualData} size={54} />;
+  if (option.visualData) {
+    if (option.visualData.layout) {
+      return <VisualBoard visualData={option.visualData} compact blankMark={false} />;
     }
+    return <ShapeSvg {...option.visualData} size={54} />;
+  }
+  if (question.category === 'matrix') {
     return <VisualBoard visualData={option.visualData} compact />;
   }
   if (option.type === 'symbols') {
     return <CipherSymbolStrip symbols={option.values} size="sm" />;
+  }
+  if (option.kind === 'quad') {
+    return <ShapeSvg kind="quad" slices={option.slices} color={option.color} size={58} />;
+  }
+  if (option.value !== undefined) {
+    return <span className="text-2xl font-black text-slate-800">{option.value}</span>;
   }
   return (
     <div className="flex justify-center flex-wrap gap-1.5 pt-2">
@@ -193,6 +245,10 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
       matrix: 'Eksik şekli bul ve doğru seçeneği seç.',
       cipher: 'Sembollerin sayı karşılığını bul.',
       memory: 'Desene dikkat et. Birazdan eşleşeni seçeceksin.',
+      part_whole: 'Parçaları incele ve eksik şekli bul.',
+      spatial: 'Küp yığınını veya katlanmış kâğıdı dikkatle incele.',
+      shadow_reflection: 'Oku aynada yansıt ve doğru yönü seç.',
+      analogy: 'Önce şeklin küçükten büyüğe değişimine bak. Aynı değişikliği uygula.',
     };
     voiceService.speak(instructions[currentQuestion.category] || 'Soruyu dikkatle incele.');
     return () => voiceService.stop();
@@ -206,7 +262,7 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
             <div className="text-4xl mb-2">📱</div>
             <h1 className="text-2xl font-black text-slate-900">Tablet Simülasyonu</h1>
             <p className="text-sm text-slate-600 mt-2">
-              Matris, şifreleme ve görsel bellek alanlarından kolaydan zora ilerleyen sorular.
+              Matris, şifreleme, bellek, parça-bütün, uzamsal düşünme, yansıma ve benzeşim alanlarından sorular.
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -337,6 +393,10 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
     matrix: 'Matris ve Örüntü',
     cipher: 'Şifreleme',
     memory: 'Görsel Bellek',
+    part_whole: 'Parça–Bütün',
+    spatial: 'Uzamsal Düşünme',
+    shadow_reflection: 'Gölge ve Yansıma',
+    analogy: currentQuestion.questionData?.mode === 'visual_analogy' ? 'Görsel Benzeşim' : 'Benzeşim',
   }[currentQuestion.category] || '';
 
   return (

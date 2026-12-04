@@ -527,7 +527,6 @@ export default function App() {
     setTourCategoryResults({});
     setTourTimeMs(0);
     setTourResult(null);
-    questionStartRef.current = Date.now();
     setScreen('adventure_discovery');
 
   };
@@ -1187,7 +1186,10 @@ export default function App() {
             <strong>Görev sırası:</strong> keşfet, uygula, doğru sonuca ulaş ve durakta ilerle.
           </div>
           <button
-            onClick={() => setScreen('practice_matrix')}
+            onClick={() => {
+              questionStartRef.current = Date.now();
+              setScreen('practice_matrix');
+            }}
             className="w-full py-3.5 rounded-2xl bg-lime-600 hover:bg-lime-700 text-white font-black cursor-pointer"
           >
             Göreve Başla
@@ -2050,6 +2052,7 @@ if (screen === 'game_symmetry') {
           ) : currentQ.category === 'part_whole' ? (
             <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200 space-y-5">
               <p className="text-center font-extrabold text-slate-800">{currentQ.promptText}</p>
+              <PartWholeRuleExample example={currentQ.visualData.ruleExample} />
               <div
                 className="grid gap-2 max-w-sm mx-auto"
                 style={{ gridTemplateColumns: `repeat(${currentQ.visualData.gridSize}, minmax(0, 1fr))` }}

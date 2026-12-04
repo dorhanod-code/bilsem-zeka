@@ -296,15 +296,25 @@ test('spatial logic includes valid cube-count, side-view, and paper-fold questio
         assert.equal(height >= 1, true);
         assert.equal(height <= 3, true);
       });
+      assert.equal(row[0] >= row[1] && row[1] >= row[2], true);
     });
+    for (let rowIndex = 1; rowIndex < 3; rowIndex += 1) {
+      for (let columnIndex = 0; columnIndex < 3; columnIndex += 1) {
+        assert.equal(
+          cubeCount.visualData.stacks[rowIndex - 1][columnIndex] >=
+            cubeCount.visualData.stacks[rowIndex][columnIndex],
+          true
+        );
+      }
+    }
 
     const cubeView = makeLogicQuestion('spatial', grade, 2, 3, random);
     const expectedProjection = cubeView.visualData.stacks.map((row) => Math.max(...row));
     const correctView = cubeView.options.find((option) => option.id === cubeView.correctOptionId);
     assert.equal(cubeView.questionData.mode, 'cube_right_view');
     assert.deepEqual(correctView.visualData.heights, expectedProjection);
-    assert.deepEqual(new Set(expectedProjection), new Set([1, 2, 3]));
-    assert.equal(expectedProjection.some((height, index) => index > 0 && height > expectedProjection[index - 1]), true);
+    assert.equal(expectedProjection[0] >= expectedProjection[1], true);
+    assert.equal(expectedProjection[1] >= expectedProjection[2], true);
     assert.equal(new Set(cubeView.options.map((option) => option.value)).size, optionCount);
 
     const fold = makeLogicQuestion('spatial', grade, 3, 3, random);
@@ -325,6 +335,19 @@ test('spatial logic includes valid cube-count, side-view, and paper-fold questio
     assert.equal(fold.options.length, optionCount);
     fold.options.forEach((option) => assert.equal(option.visualData.holes.length, 4));
   }
+
+  const projectionVariants = new Set();
+  for (let seed = 1; seed <= 20; seed += 1) {
+    let state = seed * 100000003;
+    const seededRandom = () => {
+      state = (state * 16807) % 2147483647;
+      return (state - 1) / 2147483646;
+    };
+    projectionVariants.add(
+      makeLogicQuestion('spatial', 3, 2, 3, seededRandom).questionData.projection.join(',')
+    );
+  }
+  assert.ok(projectionVariants.size > 1);
 });
 
 test('adaptive adventure plans prioritize skills below 70 percent while mixing active modules', async () => {
@@ -415,22 +438,34 @@ test('Firestore decoding reports malformed nested-array payloads', async () => {
 test('tablet simulations cover all areas, progress in difficulty, and use grade-specific rules', async () => {
   const {
     generateTabletSimulationQuestions,
+    TABLET_SIMULATION_AREAS,
     TABLET_SIMULATION_SECONDS_BY_GRADE,
     VISUAL_MEMORY_SECONDS_BY_GRADE,
   } = await import(tabletSimulationUrl);
 
   assert.deepEqual(TABLET_SIMULATION_SECONDS_BY_GRADE, { 1: 60, 2: 55, 3: 50, 4: 45 });
   assert.deepEqual(VISUAL_MEMORY_SECONDS_BY_GRADE, { 1: 5, 2: 5, 3: 5, 4: 4 });
+  assert.equal(TABLET_SIMULATION_AREAS.length, 7);
 
   for (const grade of [1, 2, 3, 4]) {
     for (const count of [40, 49]) {
       const questions = generateTabletSimulationQuestions(grade, count);
       assert.equal(questions.length, count);
-      assert.deepEqual(new Set(questions.map((question) => question.category)), new Set(['matrix', 'cipher', 'memory']));
+      assert.deepEqual(
+        new Set(questions.map((question) => question.category)),
+        new Set(TABLET_SIMULATION_AREAS)
+      );
       questions.forEach((question, index) => {
         const expectedLevel = Math.min(5, Math.floor((index * 5) / count) + 1);
         assert.equal(question.simulationLevel, expectedLevel);
         assert.equal(question.options.some((option) => option.id === question.correctOptionId), true);
+        assert.equal(question.options.length, grade <= 2 ? 4 : 5);
+        assert.equal(
+          new Set(question.options.map((option) => JSON.stringify(
+            option.visualData || option.values || option.value || option.slices
+          ))).size,
+          question.options.length
+        );
         if (question.category === 'cipher' && grade === 1) {
           assert.equal(question.sourceLevel <= 2, true);
         }
@@ -440,6 +475,37 @@ test('tablet simulations cover all areas, progress in difficulty, and use grade-
           assert.equal(question.options.length, optionCount);
           assert.equal(new Set(question.options.map((option) => JSON.stringify(option.visualData.grid))).size, optionCount);
           assert.equal(question.options.filter((option) => option.id === question.correctOptionId).length, 1);
+        }
+        if (question.category === 'part_whole') {
+          assert.equal(question.visualData.layout, 'part_whole');
+          assert.equal(question.visualData.grid.flat().filter((cell) => cell === null).length, 1);
+          assert.equal(
+            question.options.find((option) => option.id === question.correctOptionId).kind,
+            'quad'
+          );
+        }
+        if (question.category === 'spatial') {
+          assert.ok(['cube_stack_count', 'cube_right_view', 'paper_folding'].includes(question.questionData.mode));
+          assert.ok(question.visualData?.kind);
+        }
+        if (question.category === 'shadow_reflection') {
+          assert.equal(question.visualData.kind, 'reflection');
+          assert.ok(question.visualData.source);
+          assert.ok(['dikey', 'yatay'].includes(question.visualData.axis));
+        }
+        if (question.category === 'analogy' && grade === 1) {
+          assert.equal(question.questionData.mode, 'visual_analogy');
+          const [source, result, secondSource, missing] = question.visualData.sequence;
+          assert.equal(source.scale, 'sm');
+          assert.equal(result.scale, question.simulationLevel <= 2 ? 'md' : 'lg');
+          assert.equal(source.shape, result.shape);
+          assert.equal(source.color, result.color);
+          assert.equal(secondSource.scale, 'sm');
+          assert.equal(missing, null);
+          const correct = question.options.find((option) => option.id === question.correctOptionId);
+          assert.equal(correct.visualData.shape, secondSource.shape);
+          assert.equal(correct.visualData.color, secondSource.color);
+          assert.equal(correct.visualData.scale, result.scale);
         }
       });
     }

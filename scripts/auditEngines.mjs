@@ -669,6 +669,7 @@ async function auditTabletSimulation(GRADE_RULES) {
 
   const {
     generateTabletSimulationQuestions,
+    TABLET_SIMULATION_AREAS,
     TABLET_SIMULATION_COUNTS,
     TABLET_SIMULATION_SECONDS_BY_GRADE,
     VISUAL_MEMORY_SECONDS_BY_GRADE,
@@ -677,7 +678,7 @@ async function auditTabletSimulation(GRADE_RULES) {
   const signatures = new Set();
 
   for (const grade of GRADES) {
-    const areaCounts = { matrix: 0, cipher: 0, memory: 0 };
+    const areaCounts = Object.fromEntries(TABLET_SIMULATION_AREAS.map((area) => [area, 0]));
     for (const questionCount of TABLET_SIMULATION_COUNTS) {
       let questions;
       try {
@@ -704,16 +705,39 @@ async function auditTabletSimulation(GRADE_RULES) {
           addError(report, `${loc}: Doğru şık seçeneklerde tam bir kez bulunmuyor.`);
         }
         if (new Set((question.options || []).map((option) =>
-          canonicalize(option.visualData || option.values || option.value)
+          canonicalize(option.visualData || option.values || option.value || option.slices)
         )).size !== question.options?.length) {
           addError(report, `${loc}: Yinelenen seçenek bulundu.`);
         }
         if (question.category in areaCounts) areaCounts[question.category] += 1;
+        else addError(report, `${loc}: Tanınmayan alan “${question.category}”.`);
         if (
           question.category === 'memory' &&
           question.questionData.previewDurationSec !== VISUAL_MEMORY_SECONDS_BY_GRADE[grade]
         ) {
           addError(report, `${loc}: Görsel bellek süresi sınıf ayarıyla uyuşmuyor.`);
+        }
+        if (question.category === 'part_whole' && question.visualData?.layout !== 'part_whole') {
+          addError(report, `${loc}: Parça–Bütün görsel tahtası eksik.`);
+        }
+        if (
+          question.category === 'spatial' &&
+          !['cube_stack', 'paper_fold'].includes(question.visualData?.kind)
+        ) {
+          addError(report, `${loc}: Uzamsal soru için küp/kâğıt görseli eksik.`);
+        }
+        if (
+          question.category === 'shadow_reflection' &&
+          question.visualData?.kind !== 'reflection'
+        ) {
+          addError(report, `${loc}: Yansıma oku görseli eksik.`);
+        }
+        if (
+          question.category === 'analogy' &&
+          grade === 1 &&
+          question.questionData?.mode !== 'visual_analogy'
+        ) {
+          addError(report, `${loc}: 1. sınıf için görsel benzeşim sorusu üretilmedi.`);
         }
         signatures.add(canonicalize({
           category: question.category,
@@ -724,10 +748,13 @@ async function auditTabletSimulation(GRADE_RULES) {
         }));
       });
     }
+    TABLET_SIMULATION_AREAS.forEach((area) => {
+      if (areaCounts[area] === 0) addError(report, `Sınıf ${grade}: ${area} alanından soru üretilmedi.`);
+    });
     report.gradeProfiles[grade] = {
       questions: TABLET_SIMULATION_COUNTS.join('/'),
       secondsPerQuestion: TABLET_SIMULATION_SECONDS_BY_GRADE[grade],
-      areas: `${areaCounts.matrix}/${areaCounts.cipher}/${areaCounts.memory}`,
+      areas: TABLET_SIMULATION_AREAS.map((area) => `${area}:${areaCounts[area]}`).join(', '),
     };
   }
   report.crossTourUnique = signatures.size;
