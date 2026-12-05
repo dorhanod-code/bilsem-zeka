@@ -400,8 +400,10 @@ async function auditWorkshop() {
     'rotate_look',
     'constellation',
     'memory_wheel',
+    'auditory_memory',
     'balance_scale',
     'rhythm_repeat',
+    'melody_ear',
   ];
   const uniqueRounds = new Set();
 
@@ -435,6 +437,11 @@ async function auditWorkshop() {
                 addError(report, `Sınıf ${grade} ${gameId}: Sayı aralığı geçersiz.`);
               }
             }
+            if (gameId === 'auditory_memory') {
+              if (!Array.isArray(round.spokenItems) || round.spokenItems.length < 2 || !round.expectedAnswer) {
+                addError(report, `Sınıf ${grade} ${gameId}: İşitsel bellek dizisi veya beklenen cevap eksik.`);
+              }
+            }
             if (gameId === 'balance_scale') {
               if (!['equal', 'left', 'right'].includes(round.answer)) {
                 addError(report, `Sınıf ${grade} ${gameId}: Geçersiz terazi cevabı.`);
@@ -443,6 +450,11 @@ async function auditWorkshop() {
             if (gameId === 'rhythm_repeat') {
               if (round.sequence.length !== 3 + level) {
                 addError(report, `Sınıf ${grade} ${gameId}: Ritim uzunluğu seviye ile uyumsuz.`);
+              }
+            }
+            if (gameId === 'melody_ear') {
+              if (!Array.isArray(round.phraseA) || !round.options?.some((o) => o.id === round.answer)) {
+                addError(report, `Sınıf ${grade} ${gameId}: Melodi sorusu veya doğru seçenek geçersiz.`);
               }
             }
           } catch (err) {
@@ -580,6 +592,8 @@ async function auditLogic(GRADE_RULES) {
   const { makeLogicQuestion } = await import(url);
   const categories = [
     'analogy',
+    'visual_classification',
+    'visual_attention',
     'number_sequence',
     'verbal_antonym',
     'memory',
@@ -615,18 +629,26 @@ async function auditLogic(GRADE_RULES) {
             }
             if (category === 'memory') {
               const correct = question.options.find((option) => option.id === question.correctOptionId);
-              const isMatching = question.questionData.mode === 'shape_position'
+              const memMode = question.questionData.mode;
+              const isMatching = memMode === 'shape_position'
                 ? canonicalize(correct?.visualData?.grid) === canonicalize(question.visualData.grid)
-                : question.questionData.mode === 'color_order'
+                : memMode === 'color_order'
                   ? canonicalize(correct?.visualData?.sequence) === canonicalize(question.visualData.sequence)
-                  : correct?.visualData?.cell === question.questionData.changedIndex;
+                  : memMode === 'recall_present'
+                    ? question.visualData.sequence.some((item) => canonicalize(item) === canonicalize(correct?.visualData))
+                    : memMode === 'position_recall'
+                      ? correct?.visualData?.cell === question.questionData.targetCell
+                      : correct?.visualData?.cell === question.questionData.changedIndex;
               if (!isMatching) addError(report, `${loc}: Görsel bellek cevabı gösterilen desenle uyuşmuyor.`);
             }
             if (category === 'spatial') {
               const correctOption = question.options.find((option) => option.id === question.correctOptionId);
               if (question.questionData.mode === 'cube_stack_count') {
                 const total = question.visualData.stacks.flat().reduce((sum, height) => sum + height, 0);
-                if (total !== question.questionData.total || Number(correctOption?.value) !== total) {
+                const expectedAnswer = question.questionData.subMode === 'missing_to_prism'
+                  ? 27 - total
+                  : total;
+                if (total !== question.questionData.total || Number(correctOption?.value) !== expectedAnswer) {
                   addError(report, `${loc}: Küp sayısı veya doğru seçenek toplamla uyuşmuyor.`);
                 }
                 if (question.visualData.stacks.flat().some((height) => height < 1)) {

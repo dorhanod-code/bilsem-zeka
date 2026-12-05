@@ -10,6 +10,7 @@ const FILLS = ['solid', 'outline', 'dotted'];
 const SCALES = ['sm', 'md', 'lg'];
 const COUNTS = [1, 2, 3];
 const ROTATIONS = [0, 90, 180, 270];
+const ALL_SEGMENTS = ['top', 'right', 'bottom', 'left', 'diag1', 'diag2', 'midH', 'midV'];
 
 export const MATRIX_LEVEL_INFO = [
   {
@@ -73,6 +74,13 @@ function makeLatinPattern() {
 }
 
 function normalizeCell(cell) {
+  if (cell?.kind === 'segments') {
+    return {
+      kind: 'segments',
+      segs: [...new Set(cell.segs || [])].sort(),
+      color: cell.color || COLORS[0],
+    };
+  }
   return {
     shape: cell.shape || 'circle',
     color: cell.color || COLORS[0],
@@ -87,11 +95,66 @@ function normalizeCell(cell) {
 
 function cellKey(c) {
   const n = normalizeCell(c);
+  if (n.kind === 'segments') {
+    return `segments|${n.color}|${n.segs.join(',')}`;
+  }
   return `${n.shape}|${n.color}|${n.rotation}|${n.fill}|${n.count}|${n.scale}|${n.innerShape || '-'}|${n.innerColor || '-'}`;
+}
+
+function buildSegmentOptions(answer, optionsCount, extraCandidates = []) {
+  const used = new Set([cellKey(answer)]);
+  const distractors = [];
+  const tryAdd = (segs) => {
+    if (distractors.length >= optionsCount - 1) return;
+    const clean = [...new Set(segs)].sort();
+    if (clean.length === 0) return;
+    const cand = { kind: 'segments', segs: clean, color: answer.color };
+    const key = cellKey(cand);
+    if (!used.has(key)) {
+      used.add(key);
+      distractors.push(cand);
+    }
+  };
+
+  extraCandidates.forEach((segs) => tryAdd(segs));
+
+  // Yakın çeldiriciler: 1 çizgi ekle, 1 çizgi çıkar veya 1 çizgiyi değiştir
+  for (const seg of shuffle(ALL_SEGMENTS)) {
+    if (!answer.segs.includes(seg)) {
+      tryAdd([...answer.segs, seg]);
+      if (answer.segs.length > 1) {
+        const dropIdx = randInt(answer.segs.length);
+        tryAdd([...answer.segs.filter((_, i) => i !== dropIdx), seg]);
+      }
+    } else if (answer.segs.length > 1) {
+      tryAdd(answer.segs.filter((s) => s !== seg));
+    }
+    if (distractors.length >= optionsCount - 1) break;
+  }
+
+  let guard = 0;
+  while (distractors.length < optionsCount - 1 && guard < 40) {
+    guard += 1;
+    tryAdd(pickN(ALL_SEGMENTS, 2 + randInt(4)));
+  }
+
+  const all = shuffle([answer, ...distractors]);
+  const letters = ['A', 'B', 'C', 'D', 'E'];
+  const answerKey = cellKey(answer);
+  let correctOptionId = 'A';
+  const options = all.map((item, idx) => {
+    const id = letters[idx];
+    if (cellKey(item) === answerKey) correctOptionId = id;
+    return { id, visualData: item };
+  });
+  return { options, correctOptionId };
 }
 
 function buildOptions(answerRaw, optionsCount, hints = {}) {
   const answer = normalizeCell(answerRaw);
+  if (answer.kind === 'segments') {
+    return buildSegmentOptions(answer, optionsCount, hints.extraSegCandidates || []);
+  }
   const used = new Set([cellKey(answer)]);
   const distractors = [];
 
@@ -184,7 +247,7 @@ function buildOptions(answerRaw, optionsCount, hints = {}) {
   return { options, correctOptionId };
 }
 
-function finalizeGridQuestion({ grid, grade, difficulty, allowRandomBlank, explanation, hints }) {
+function finalizeGridQuestion({ grid, grade, difficulty, allowRandomBlank, explanation, hints, ruleType = null }) {
   const size = grid.length;
   let blankR = size - 1;
   let blankC = size - 1;
@@ -215,6 +278,7 @@ function finalizeGridQuestion({ grid, grade, difficulty, allowRandomBlank, expla
     category: 'matrix',
     grade,
     difficulty,
+    ...(ruleType ? { ruleType } : {}),
     promptText: 'Soru işareti (?) olan kutuya hangi şekil gelmelidir?',
     voiceText: 'Tablodaki kuralı bul. Soru işareti yerine hangi şekil gelmelidir?',
     visualData: {
@@ -226,6 +290,57 @@ function finalizeGridQuestion({ grid, grade, difficulty, allowRandomBlank, expla
     correctOptionId,
     explanation,
   };
+}
+
+function makeSegmentOverlayGrid(operation, grade, difficulty) {
+  const color = pick(COLORS);
+  const rows = [0, 1, 2].map(() => {
+    const shuffled = shuffle(ALL_SEGMENTS);
+    if (operation === 'xor') {
+      // 1 ortak (çakışan) çizgi + 1-2 benzersiz çizgi -> XOR'da ortak silinir, benzersizler kalır
+      const shared = shuffled.slice(0, 1 + randInt(2));
+      const onlyLeft = shuffled.slice(shared.length, shared.length + 1 + randInt(2));
+      const onlyRight = shuffled.slice(shared.length + onlyLeft.length, shared.length + onlyLeft.length + 1 + randInt(2));
+      const leftSegs = [...shared, ...onlyLeft].sort();
+      const rightSegs = [...shared, ...onlyRight].sort();
+      const resultSegs = [...onlyLeft, ...onlyRight].sort();
+      const unionSegs = [...shared, ...onlyLeft, ...onlyRight].sort();
+      return {
+        cells: [
+          { kind: 'segments', segs: leftSegs, color },
+          { kind: 'segments', segs: rightSegs, color },
+          { kind: 'segments', segs: resultSegs, color },
+        ],
+        distractors: [unionSegs, shared, leftSegs, rightSegs],
+      };
+    }
+    // Union: 1. kutu + 2. kutu çizgileri birleşir
+    const leftSegs = shuffled.slice(0, 2).sort();
+    const rightSegs = shuffled.slice(2, 4).sort();
+    const resultSegs = [...new Set([...leftSegs, ...rightSegs])].sort();
+    return {
+      cells: [
+        { kind: 'segments', segs: leftSegs, color },
+        { kind: 'segments', segs: rightSegs, color },
+        { kind: 'segments', segs: resultSegs, color },
+      ],
+      distractors: [leftSegs, rightSegs, shuffled.slice(0, 3), shuffled.slice(1, 5)],
+    };
+  });
+
+  const grid = rows.map((row) => row.cells);
+  return finalizeGridQuestion({
+    grid,
+    grade,
+    difficulty,
+    allowRandomBlank: false,
+    ruleType: operation === 'xor' ? 'segment_xor' : 'segment_union',
+    explanation:
+      operation === 'xor'
+        ? 'Her satırda ilk iki şekil üst üste konur: çakışan aynı çizgiler silinir, yalnızca farklı olan çizgiler kalır.'
+        : 'Her satırda ilk iki kutudaki çizgiler üst üste birleştirilerek üçüncü kutudaki şekil oluşturulur.',
+    hints: { extraSegCandidates: rows[2].distractors },
+  });
 }
 
 function finalizeSequenceQuestion({ sequence, grade, difficulty, explanation, hints, ruleType = null }) {
@@ -534,7 +649,10 @@ function genLevel3(grade) {
   }
 
   // 2-4. Sınıflar Seviye 3
-  const mode = pick(['shape_color', 'color_rot', 'count_color', 'seq_double']);
+  const mode = pick(['shape_color', 'color_rot', 'count_color', 'seq_double', 'segment_union']);
+  if (mode === 'segment_union') {
+    return makeSegmentOverlayGrid('union', grade, 3);
+  }
   if (mode === 'shape_color') {
     const shapes3 = pickN(SHAPES, 3);
     const colors3 = pickN(COLORS, 3);
@@ -665,7 +783,10 @@ function genLevel4(grade) {
   }
 
   // 2-4. Sınıflar Seviye 4 (Rastgele ? konumu aktif)
-  const mode = pick(['nested_3x3', 'size_shape_3x3', 'count_shape_3x3', 'seq_rot_fill', 'seq_rot_45']);
+  const mode = pick(['nested_3x3', 'size_shape_3x3', 'count_shape_3x3', 'seq_rot_fill', 'seq_rot_45', 'segment_xor']);
+  if (mode === 'segment_xor') {
+    return makeSegmentOverlayGrid('xor', grade, 4);
+  }
   if (mode === 'nested_3x3') {
     const outer3 = shuffle(OUTER_SHAPES);
     const inner3 = pickN(INNER_SHAPES, 3);
@@ -810,8 +931,11 @@ function genLevel5(grade) {
     });
   }
 
-  // 2-4. Sınıflar Seviye 5 (3 kural + rastgele ? konumu)
-  const mode = pick(['triple_scf', 'triple_rcf', 'triple_nested', 'triple_count_cf']);
+  // 2-4. Sınıflar Seviye 5 (3 kural + rastgele ? konumu + XOR çizgi matrisi)
+  const mode = pick(['triple_scf', 'triple_rcf', 'triple_nested', 'triple_count_cf', 'segment_xor']);
+  if (mode === 'segment_xor') {
+    return makeSegmentOverlayGrid('xor', grade, 5);
+  }
   if (mode === 'triple_scf') {
     const shapes3 = pickN(SHAPES, 3);
     const colors3 = pickN(COLORS, 3);

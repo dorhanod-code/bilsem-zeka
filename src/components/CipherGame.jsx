@@ -5,7 +5,6 @@ import {
   Lock,
   Play,
   Volume2,
-  VolumeX,
   CheckCircle2,
   XCircle,
   ArrowRight,
@@ -16,13 +15,21 @@ import { CIPHER_LEVEL_INFO, generateCipherTour } from '../engines/cipherEngine';
 import { storageService } from '../services/storageService';
 import { soundService } from '../services/soundService';
 import { voiceService } from '../services/voiceService';
+import { getGradeLabel } from '../config/gradeRules';
 import { FlagQuestionButton } from './FlagQuestionButton';
+import { GameHeader } from './GameHeader';
+import { useGameKeyboard } from '../hooks/useGameKeyboard';
 import {
   CipherSymbol,
   CipherSymbolStrip,
   CipherText,
   cipherTextForSpeech,
 } from './CipherSymbol';
+import {
+  useHelperAvatar,
+  useHelperAvatarSession,
+} from '../context/HelperAvatarContext';
+import { buildGuidingHint } from '../config/pedagogicalHelper';
 
 const TOUR_COUNT = 10;
 
@@ -68,9 +75,11 @@ export function CipherGame({
   const [idx, setIdx] = useState(0);
   const [selectedId, setSelectedId] = useState(null);
   const [correctCount, setCorrectCount] = useState(0);
+  const [streak, setStreak] = useState(0);
   const [totalTimeMs, setTotalTimeMs] = useState(0);
   const [summary, setSummary] = useState(null);
-  const startRef = useRef(Date.now());
+  const startRef = useRef(0);
+  const { celebrateCorrect, encourageWrong, announceSummary } = useHelperAvatar();
 
   useEffect(() => {
     return () => voiceService.stop();
@@ -78,6 +87,18 @@ export function CipherGame({
 
   const stat = profile?.stats?.cipher || { unlockedLevel: 1, levelStars: {} };
   const unlockedLevel = stat.unlockedLevel || 1;
+  const currentQ = questions[idx];
+
+  useHelperAvatarSession({
+    visible: view === 'playing' || view === 'summary',
+    mode: view === 'summary' ? 'summary' : 'practice',
+    questionKey: view === 'playing' && currentQ ? `cipher_${level}_${idx}_${currentQ.id || idx}` : '',
+    questionText: currentQ ? cipherTextForSpeech(currentQ.voiceText || currentQ.promptText || '') : '',
+    hintText: currentQ ? buildGuidingHint({ question: currentQ, category: 'cipher' }) : '',
+    category: 'cipher',
+    isAnswered: selectedId !== null,
+    autoSpeak: view === 'playing',
+  });
 
   const startLevel = (lvl) => {
     if (profile?.voiceEnabled) soundService.playClick();
@@ -87,17 +108,12 @@ export function CipherGame({
     setIdx(0);
     setSelectedId(null);
     setCorrectCount(0);
+    setStreak(0);
     setTotalTimeMs(0);
     setSummary(null);
     startRef.current = Date.now();
     setView('playing');
-
-    if (profile?.voiceEnabled && list[0]?.voiceText) {
-      voiceService.speak(list[0].voiceText);
-    }
   };
-
-  const currentQ = questions[idx];
 
   const handleSelectOption = (optId) => {
     if (selectedId || !currentQ) return;
@@ -105,7 +121,12 @@ export function CipherGame({
     const isCorrect = optId === currentQ.correctOptionId;
     const elapsed = Date.now() - startRef.current;
 
-    if (isCorrect) setCorrectCount((c) => c + 1);
+    if (isCorrect) {
+      setCorrectCount((c) => c + 1);
+      setStreak((s) => s + 1);
+    } else {
+      setStreak(0);
+    }
     setTotalTimeMs((t) => t + elapsed);
 
     storageService.recordAnswer(profile.id, {
@@ -116,18 +137,19 @@ export function CipherGame({
     });
     onProfileUpdated();
 
+    const nextStreak = isCorrect ? streak + 1 : 0;
     if (profile?.voiceEnabled) {
-      if (isCorrect) soundService.playCorrect();
+      if (isCorrect) soundService.playCorrect(nextStreak);
       else soundService.playWrong();
-      setTimeout(() => {
-        voiceService.speak(
-          isCorrect ? 'Harika, şifreyi doğru çözdün!' : cipherTextForSpeech(currentQ.explanation)
-        );
-      }, 250);
     }
+    window.setTimeout(() => {
+      if (isCorrect) celebrateCorrect(nextStreak);
+      else encourageWrong('cipher');
+    }, 220);
   };
 
   const handleNext = () => {
+    voiceService.stop();
     if (idx + 1 < questions.length) {
       const next = idx + 1;
       setIdx(next);
@@ -135,9 +157,6 @@ export function CipherGame({
       startRef.current = Date.now();
       if (profile?.voiceEnabled) {
         soundService.playClick();
-        if (questions[next]?.voiceText) {
-          voiceService.speak(questions[next].voiceText);
-        }
       }
     } else {
       const outcome = storageService.recordTourCompletion(profile.id, {
@@ -155,8 +174,26 @@ export function CipherGame({
       });
       if (profile?.voiceEnabled) soundService.playFanfare();
       setView('summary');
+      window.setTimeout(() => {
+        announceSummary({
+          areaTitle: 'Şifreleme ve Kodlama',
+          category: 'cipher',
+          correct: correctCount,
+          total: questions.length,
+          studentName: profile?.name,
+        });
+      }, 420);
     }
   };
+
+  useGameKeyboard({
+    enabled: view === 'playing' && Boolean(currentQ),
+    options: currentQ?.options || [],
+    canSelect: selectedId === null,
+    canNext: selectedId !== null,
+    onSelect: handleSelectOption,
+    onNext: handleNext,
+  });
 
   // ==========================================
   // EKRAN 1: SEVİYE SEÇİMİ
@@ -173,7 +210,7 @@ export function CipherGame({
               <ArrowLeft size={20} /> Testler
             </button>
             <div className="font-extrabold text-amber-700 flex items-center gap-1.5">
-              <KeyRound size={18} /> Şifreleme ve Kodlama • {profile.grade}. Sınıf
+              <KeyRound size={18} /> Şifreleme ve Kodlama • {getGradeLabel(profile.grade)}
             </div>
             <div className="text-xs font-bold px-2.5 py-1 rounded-xl bg-amber-50 text-amber-700">
               {TOUR_COUNT} Soru
@@ -262,53 +299,33 @@ export function CipherGame({
     const isCorrect = selectedId === currentQ.correctOptionId;
 
     return (
-      <div className="min-h-screen bg-slate-50 p-3 sm:p-4 flex flex-col items-center">
-        <div className="w-full max-w-4xl space-y-3">
-          {/* Üst Çubuk */}
-          <div className="flex items-center justify-between bg-white px-3.5 py-2.5 rounded-2xl shadow-xs border border-slate-200">
-            <button
-              onClick={() => {
-                voiceService.stop();
-                setView('levels');
-              }}
-              className="flex items-center gap-1.5 text-slate-600 hover:text-slate-900 font-bold text-sm cursor-pointer"
-            >
-              <ArrowLeft size={18} /> Seviyeler
-            </button>
-
-            <div className="font-extrabold text-slate-800 text-sm sm:text-base">
-              Şifreleme Sv. {level} • Soru {idx + 1} / {questions.length}
-            </div>
-
-            <div className="flex items-center gap-2">
+      <div className="min-h-screen bg-[#f6f8fc] p-3 sm:p-5 pb-24 sm:pb-16 flex flex-col items-center">
+        <div className="w-full max-w-4xl space-y-3.5">
+          <GameHeader
+            backLabel="Seviyeler"
+            onBack={() => {
+              voiceService.stop();
+              setView('levels');
+            }}
+            title={`Şifreleme Sv. ${level}`}
+            progressText={`Soru ${idx + 1} / ${questions.length}`}
+            progressPct={((idx + 1) / questions.length) * 100}
+            accent="amber"
+            streak={streak}
+            stars={profile.stars}
+            voiceEnabled={profile.voiceEnabled}
+            onToggleVoice={onToggleVoice}
+            flagNode={
               <FlagQuestionButton
-           profile={profile}
-           category="cipher"
-           grade={profile.grade}
-           level={level}
-           question={currentQ}
-           onSaved={onProfileUpdated}
-         />
-              <button
-                onClick={onToggleVoice}
-                className="p-2 rounded-xl bg-slate-100 text-slate-600 cursor-pointer"
-              >
-                {profile.voiceEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
-              </button>
-              <div className="flex items-center gap-1 font-bold text-amber-600 bg-amber-50 px-2.5 py-1 rounded-xl text-sm">
-                <Star size={15} className="fill-amber-400 text-amber-500" />
-                {profile.stars}
-              </div>
-            </div>
-          </div>
-
-          {/* İlerleme Çubuğu */}
-          <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-amber-500 transition-all duration-300"
-              style={{ width: `${((idx + 1) / questions.length) * 100}%` }}
-            />
-          </div>
+                profile={profile}
+                category="cipher"
+                grade={profile.grade}
+                level={level}
+                question={currentQ}
+                onSaved={onProfileUpdated}
+              />
+            }
+          />
 
           {/* Yönerge */}
           <div className="flex items-center justify-between gap-3 bg-amber-50 border border-amber-200 px-4 py-2.5 rounded-2xl">
@@ -462,9 +479,9 @@ export function CipherGame({
                     'bg-white border-slate-200 hover:border-amber-400 hover:bg-amber-50/30';
                   if (isAnswered) {
                     if (opt.id === currentQ.correctOptionId) {
-                      btnStyle = 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-200';
+                      btnStyle = 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-200 feedback-pop';
                     } else if (opt.id === selectedId) {
-                      btnStyle = 'bg-red-50 border-red-500 ring-2 ring-red-200';
+                      btnStyle = 'bg-red-50 border-red-500 ring-2 ring-red-200 feedback-shake';
                     } else {
                       btnStyle = 'bg-white border-slate-200 opacity-50';
                     }

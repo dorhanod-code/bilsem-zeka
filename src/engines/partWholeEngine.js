@@ -1,6 +1,119 @@
 const COLORS = ['#2563eb', '#dc2626', '#16a34a', '#ea580c', '#9333ea'];
 const SHAPES = ['circle', 'square', 'triangle', 'diamond', 'star', 'arrow'];
+const FILLS = ['solid', 'outline', 'dotted'];
 const OPTION_IDS = ['A', 'B', 'C', 'D', 'E'];
+
+// Her biri 3x3 ızgara içinde asimetrik bir bütün oluşturan 2 ve 3 parçalı yapboz şablonları
+const POLYOMINO_TEMPLATES = [
+  {
+    pieces: [
+      [[0, 0], [1, 0], [2, 0]],
+      [[0, 0], [1, 0], [1, 1]],
+    ],
+    positioned: [
+      [[0, 0], [1, 0], [2, 0]],
+      [[0, 1], [1, 1], [1, 2]],
+    ],
+  },
+  {
+    pieces: [
+      [[0, 0], [0, 1], [1, 0]],
+      [[0, 0], [1, 0], [1, 1]],
+    ],
+    positioned: [
+      [[0, 0], [0, 1], [1, 0]],
+      [[1, 1], [2, 1], [2, 2]],
+    ],
+  },
+  {
+    pieces: [
+      [[0, 0], [0, 1], [0, 2]],
+      [[0, 0], [1, 0]],
+    ],
+    positioned: [
+      [[0, 0], [0, 1], [0, 2]],
+      [[1, 0], [2, 0]],
+    ],
+  },
+  {
+    pieces: [
+      [[0, 1], [1, 0], [1, 1]],
+      [[0, 0], [1, 0], [2, 0]],
+    ],
+    positioned: [
+      [[0, 1], [1, 0], [1, 1]],
+      [[0, 2], [1, 2], [2, 2]],
+    ],
+  },
+  {
+    pieces: [
+      [[0, 0], [1, 0], [1, 1], [2, 1]],
+      [[0, 0], [0, 1]],
+    ],
+    positioned: [
+      [[0, 0], [1, 0], [1, 1], [2, 1]],
+      [[0, 1], [0, 2]],
+    ],
+  },
+  {
+    pieces: [
+      [[0, 0], [1, 0], [2, 0]],
+      [[0, 0], [0, 1]],
+      [[0, 0]],
+    ],
+    positioned: [
+      [[0, 0], [1, 0], [2, 0]],
+      [[1, 1], [1, 2]],
+      [[2, 2]],
+    ],
+  },
+  {
+    pieces: [
+      [[0, 0], [0, 1]],
+      [[0, 0], [1, 0], [1, 1]],
+      [[0, 0]],
+    ],
+    positioned: [
+      [[0, 0], [0, 1]],
+      [[1, 0], [2, 0], [2, 1]],
+      [[1, 2]],
+    ],
+  },
+  {
+    pieces: [
+      [[0, 0], [0, 1], [1, 1]],
+      [[0, 0], [1, 0]],
+      [[0, 0], [0, 1]],
+    ],
+    positioned: [
+      [[0, 0], [0, 1], [1, 1]],
+      [[1, 0], [2, 0]],
+      [[2, 1], [2, 2]],
+    ],
+  },
+  {
+    pieces: [
+      [[0, 1], [1, 0], [1, 1], [1, 2]],
+      [[0, 0]],
+      [[0, 0]],
+    ],
+    positioned: [
+      [[0, 1], [1, 0], [1, 1], [1, 2]],
+      [[0, 0]],
+      [[2, 2]],
+    ],
+  },
+  {
+    pieces: [
+      [[0, 0], [1, 0], [2, 0], [2, 1]],
+      [[0, 0], [1, 0]],
+    ],
+    positioned: [
+      [[0, 0], [1, 0], [2, 0], [2, 1]],
+      [[0, 1], [1, 1]],
+    ],
+  },
+];
 
 function shuffle(items) {
   const copy = [...items];
@@ -52,6 +165,10 @@ function makeDistinctDistractors(answerSlices, row, col, size, optionCount) {
     [1, 2],
     [2, 3],
     [0, 3],
+    [0, 2],
+    [1, 3],
+    [0, 1, 2],
+    [1, 2, 3],
   ];
   const answerKey = answerSlices.join(',');
   const used = new Set([answerKey]);
@@ -85,11 +202,14 @@ function makeMissingPieceQuestion(grade, level, index, optionCount) {
   const gridSize = grade <= 2 ? 2 : 3;
   const colorOffset = (Math.floor(Math.random() * COLORS.length) + Math.floor(index / 3) + level) % COLORS.length;
   const shapeOffset = (Math.floor(Math.random() * SHAPES.length) + Math.floor(index / 3) + grade) % SHAPES.length;
+  const useFillRule = level >= 3 && index % 2 === 1;
+
   const cellAt = (row, column) => ({
     shape: SHAPES[(column + shapeOffset) % SHAPES.length],
     color: COLORS[(row + colorOffset) % COLORS.length],
-    fill: 'solid',
+    fill: useFillRule ? FILLS[row % FILLS.length] : 'solid',
   });
+
   const grid = Array.from({ length: gridSize }, (_, row) =>
     Array.from({ length: gridSize }, (_, column) =>
       row === gridSize - 1 && column === gridSize - 1 ? null : cellAt(row, column)
@@ -100,8 +220,11 @@ function makeMissingPieceQuestion(grade, level, index, optionCount) {
     answer,
     { ...answer, color: COLORS[(COLORS.indexOf(answer.color) + 1) % COLORS.length] },
     { ...answer, shape: SHAPES[(SHAPES.indexOf(answer.shape) + 1) % SHAPES.length] },
-    { ...answer, color: COLORS[(COLORS.indexOf(answer.color) + 2) % COLORS.length] },
+    useFillRule
+      ? { ...answer, fill: FILLS[(FILLS.indexOf(answer.fill) + 1) % FILLS.length] }
+      : { ...answer, color: COLORS[(COLORS.indexOf(answer.color) + 2) % COLORS.length] },
     { ...answer, shape: SHAPES[(SHAPES.indexOf(answer.shape) + 2) % SHAPES.length] },
+    { ...answer, color: COLORS[(COLORS.indexOf(answer.color) + 3) % COLORS.length] },
   ];
   const unique = [...new Map(candidates.map((item) => [JSON.stringify(item), item])).values()];
   const choices = shuffle([
@@ -122,13 +245,19 @@ function makeMissingPieceQuestion(grade, level, index, optionCount) {
     grade,
     difficulty: level,
     level,
-    promptText: 'Her satırda renk, her sütunda şekil aynı kalıyor. Eksik taşı bul.',
-    voiceText: 'Satırların renklerine ve sütunların şekillerine bak. Eksik taşı seç.',
+    promptText: useFillRule
+      ? 'Her satırda renk ve dolgu, her sütunda şekil aynı kalıyor. Eksik taşı bul.'
+      : 'Her satırda renk, her sütunda şekil aynı kalıyor. Eksik taşı bul.',
+    voiceText: useFillRule
+      ? 'Satırların rengine ve dolgusuna, sütunların şekline bak. Eksik taşı seç.'
+      : 'Satırların renklerine ve sütunların şekillerine bak. Eksik taşı seç.',
     visualData: { layout: 'part_whole', mode: 'missing_piece', gridSize, grid },
     options,
     correctOptionId,
     questionData: { mode: 'missing_piece', answer },
-    explanation: 'Eksik taşın rengi satırdaki, şekli ise sütundaki diğer taşlarla aynı olmalıdır.',
+    explanation: useFillRule
+      ? 'Eksik taşın rengi ve dolgu türü satırdaki, şekli ise sütundaki diğer taşlarla aynı olmalıdır.'
+      : 'Eksik taşın rengi satırdaki, şekli ise sütundaki diğer taşlarla aynı olmalıdır.',
   };
 }
 
@@ -139,11 +268,21 @@ function transformCells(cells, mode) {
     if (mode === 1) return [column, maxRow - row];
     if (mode === 2) return [maxRow - row, maxColumn - column];
     if (mode === 3) return [maxRow - row, column];
+    if (mode === 4) return [maxColumn - column, row];
     return [row, maxColumn - column];
   });
   const minRow = Math.min(...transformed.map(([row]) => row));
   const minColumn = Math.min(...transformed.map(([, column]) => column));
-  return transformed.map(([row, column]) => [row - minRow, column - minColumn])
+  return transformed
+    .map(([row, column]) => [row - minRow, column - minColumn])
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
+
+function normalizeCells(cells) {
+  const minRow = Math.min(...cells.map(([row]) => row));
+  const minColumn = Math.min(...cells.map(([, column]) => column));
+  return cells
+    .map(([row, column]) => [row - minRow, column - minColumn])
     .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
 }
 
@@ -153,28 +292,23 @@ function shapeKey(cells) {
 
 function makePolyominoQuestion(grade, level, index, optionCount) {
   const pieceColorOffset = Math.floor(Math.random() * COLORS.length);
-  const orientation = (Math.floor(Math.random() * 4) + Math.floor(index / 3)) % 4;
-  const pieces = [
-    [[0, 0], [1, 0], [2, 0]],
-    [[0, 0], [1, 0], [1, 1]],
-  ];
-  const positionedPieces = [
-    pieces[0].map(([row, column]) => [row, column]),
-    pieces[1].map(([row, column]) => [row, column + 1]),
-  ];
-  if ((level + Math.floor(index / 3)) % 2 === 0) {
-    pieces.push([[0, 0]]);
-    positionedPieces.push([[2, 2]]);
-  }
-  const baseCells = positionedPieces.flat();
-  const answerCells = transformCells(baseCells, orientation);
+  const eligible = level <= 2
+    ? POLYOMINO_TEMPLATES.filter((t) => t.pieces.length === 2)
+    : POLYOMINO_TEMPLATES;
+  const template = eligible[(Math.floor(Math.random() * eligible.length) + index + level) % eligible.length];
+
+  const baseCells = normalizeCells(template.positioned.flat());
+  const answerCells = baseCells;
+
   const candidates = [
     transformCells(answerCells, 1),
     transformCells(answerCells, 2),
     transformCells(answerCells, 3),
+    transformCells(answerCells, 4),
     transformCells(answerCells, 0),
-    answerCells.slice(1),
+    normalizeCells(answerCells.slice(1)),
   ];
+
   const answerKey = shapeKey(answerCells);
   const wrong = [];
   const seen = new Set([answerKey]);
@@ -185,6 +319,20 @@ function makePolyominoQuestion(grade, level, index, optionCount) {
       wrong.push(cells);
     }
   });
+
+  // Eksik çeldirici kalırsa 3x3 ızgaraya tek kare ekleyerek benzersiz çeldirici tamamla
+  for (let row = 0; row < 3 && wrong.length < optionCount - 1; row += 1) {
+    for (let column = 0; column < 3 && wrong.length < optionCount - 1; column += 1) {
+      if (answerCells.some(([r, c]) => r === row && c === column)) continue;
+      const expanded = normalizeCells([...answerCells, [row, column]]);
+      const key = shapeKey(expanded);
+      if (!seen.has(key)) {
+        seen.add(key);
+        wrong.push(expanded);
+      }
+    }
+  }
+
   const choices = shuffle([
     { cells: answerCells, correct: true },
     ...shuffle(wrong).slice(0, optionCount - 1).map((cells) => ({ cells, correct: false })),
@@ -209,12 +357,12 @@ function makePolyominoQuestion(grade, level, index, optionCount) {
     grade,
     difficulty: level,
     level,
-    promptText: 'Verilen parçaları birleştir. Oluşan bütünü seç.',
-    voiceText: 'Parçaları bir araya getirince oluşan şekli bul.',
+    promptText: 'Verilen parçaları döndürmeden birleştir. Oluşan bütünü seç.',
+    voiceText: 'Parçaları döndürmeden bir araya getirince oluşan şekli bul.',
     visualData: {
       layout: 'polyomino',
       gridSize: 3,
-      pieces: pieces.map((cells, pieceIndex) => ({
+      pieces: template.pieces.map((cells, pieceIndex) => ({
         gridSize: 3,
         color: COLORS[(pieceIndex + pieceColorOffset + level + index) % COLORS.length],
         cells: cells.map(([row, column]) => ({ row, column })),
@@ -223,7 +371,7 @@ function makePolyominoQuestion(grade, level, index, optionCount) {
     options,
     correctOptionId,
     questionData: { mode: 'polyomino', answerCells },
-    explanation: 'Parçaların karelerini üst üste bindirmeden birleştir; oluşan bütünün dış sınırını seç.',
+    explanation: 'Parçaları döndürmeden ve üst üste bindirmeden birleştirdiğinde oluşan dış sınır doğru cevaptır.',
   };
 }
 

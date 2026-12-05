@@ -1,6 +1,14 @@
-import { doc, onSnapshot, setDoc } from 'firebase/firestore';
-import { signInAnonymously } from 'firebase/auth';
+import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
+import {
+  GoogleAuthProvider,
+  linkWithPopup,
+  onAuthStateChanged,
+  signInAnonymously,
+  signInWithPopup,
+  signOut,
+} from 'firebase/auth';
 import { CATEGORIES, GRADE_RULES } from '../config/gradeRules';
+import { DEFAULT_VOICE_PROFILE_ID, getVoiceProfile } from '../config/voices';
 import { auth, db } from './firebase';
 import { decodeFirestoreData, encodeFirestoreData } from './firestoreSerialization';
 import { updateAdaptiveProgress, updateResponsePatternStats } from './adaptiveLearning';
@@ -18,23 +26,99 @@ const MAX_MISTAKES = 25;
 let cloudReadyPromise = null;
 let cloudUserId = null;
 
+function formatAuthAccount(user) {
+  if (!user) return null;
+  const googleProvider = Array.isArray(user.providerData)
+    ? user.providerData.find((p) => p?.providerId === 'google.com')
+    : null;
+  return {
+    uid: user.uid,
+    email: user.email || googleProvider?.email || null,
+    displayName: user.displayName || googleProvider?.displayName || null,
+    photoURL: user.photoURL || googleProvider?.photoURL || null,
+    isAnonymous: Boolean(user.isAnonymous),
+    isGoogleLinked: Boolean(googleProvider) || (!user.isAnonymous && Boolean(user.email)),
+  };
+}
+
+function translateAuthError(error) {
+  const code = error?.code || '';
+  if (code === 'auth/popup-closed-by-user') {
+    return 'Google giriş penceresi kapatıldı.';
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'Tarayıcı açılır pencereyi engelledi. Açılır pencerelere izin verip tekrar deneyin.';
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'Bu Firebase projesinde Google ile Giriş henüz açılmamış. Firebase Console > Authentication > Sign-in method bölümünden Google sağlayıcısını etkinleştirin.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'Bu alan adı Firebase yetkilendirilmiş alan adlarında tanımlı değil. Firebase Console > Authentication > Settings > Authorized domains bölümüne ekleyin.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'İnternet bağlantısı kurulamadı. Bağlantınızı kontrol edip tekrar deneyin.';
+  }
+  return error?.message || 'Google hesabı ile bağlantı kurulamadı.';
+}
+
+function getProfileActivityScore(profile) {
+  const solved = Object.values(profile?.stats || {}).reduce(
+    (sum, s) => sum + (Number(s?.solved) || 0),
+    0
+  );
+  return solved * 100 + (Number(profile?.stars) || 0);
+}
+
+function mergeProfilesSafely(localProfiles = [], cloudProfiles = []) {
+  const byId = new Map();
+  for (const p of cloudProfiles) {
+    if (p?.id) byId.set(p.id, normalizeProfile(p));
+  }
+  for (const p of localProfiles) {
+    if (!p?.id) continue;
+    const normalizedLocal = normalizeProfile(p);
+    const existing = byId.get(p.id);
+    if (!existing) {
+      byId.set(p.id, normalizedLocal);
+    } else {
+      const winner =
+        getProfileActivityScore(normalizedLocal) >= getProfileActivityScore(existing)
+          ? normalizedLocal
+          : existing;
+      const other = winner === normalizedLocal ? existing : normalizedLocal;
+      const mergedChecklist =
+        winner.coachChecklist?.weekKey === other.coachChecklist?.weekKey
+          ? {
+              weekKey: winner.coachChecklist.weekKey,
+              completedDays: {
+                ...(other.coachChecklist?.completedDays || {}),
+                ...(winner.coachChecklist?.completedDays || {}),
+              },
+            }
+          : winner.coachChecklist || other.coachChecklist || null;
+      byId.set(p.id, normalizeProfile({ ...winner, coachChecklist: mergedChecklist }));
+    }
+  }
+  return Array.from(byId.values()).slice(0, MAX_BACKUP_PROFILES);
+}
+
 function ensureCloudSession() {
-  if (cloudReadyPromise) return cloudReadyPromise;
   if (auth.currentUser) {
     cloudUserId = auth.currentUser.uid;
     cloudReadyPromise = Promise.resolve(cloudUserId);
-  } else {
-    cloudReadyPromise = signInAnonymously(auth)
-      .then((credential) => {
-        cloudUserId = credential.user.uid;
-        return cloudUserId;
-      })
-      .catch((err) => {
-        cloudReadyPromise = null;
-        console.warn('Bulut oturumu başlatılamadı:', err);
-        throw err;
-      });
+    return cloudReadyPromise;
   }
+  if (cloudReadyPromise) return cloudReadyPromise;
+  cloudReadyPromise = signInAnonymously(auth)
+    .then((credential) => {
+      cloudUserId = credential.user.uid;
+      return cloudUserId;
+    })
+    .catch((err) => {
+      cloudReadyPromise = null;
+      console.warn('Bulut oturumu başlatılamadı:', err);
+      throw err;
+    });
   return cloudReadyPromise;
 }
 
@@ -126,6 +210,23 @@ function normalizeProfile(profile) {
     currentCorrectStreak: profile.currentCorrectStreak || 0,
     bestCorrectStreak: profile.bestCorrectStreak || 0,
     voiceEnabled: typeof profile.voiceEnabled === 'boolean' ? profile.voiceEnabled : defaultVoice,
+    sfxEnabled:
+      typeof profile.sfxEnabled === 'boolean'
+        ? profile.sfxEnabled
+        : typeof profile.voiceEnabled === 'boolean'
+          ? profile.voiceEnabled
+          : defaultVoice,
+    speechEnabled:
+      typeof profile.speechEnabled === 'boolean'
+        ? profile.speechEnabled
+        : typeof profile.voiceEnabled === 'boolean'
+          ? profile.voiceEnabled
+          : defaultVoice,
+    speechRate: ['slow', 'normal', 'fast'].includes(profile.speechRate)
+      ? profile.speechRate
+      : 'normal',
+    voiceProfileId: getVoiceProfile(profile.voiceProfileId || DEFAULT_VOICE_PROFILE_ID).id,
+    deviceVoiceName: typeof profile.deviceVoiceName === 'string' ? profile.deviceVoiceName : '',
     soundVolume:
       typeof profile.soundVolume === 'number'
         ? Math.max(0, Math.min(1, profile.soundVolume))
@@ -135,6 +236,19 @@ function normalizeProfile(profile) {
     flaggedQuestions: Array.isArray(profile.flaggedQuestions)
       ? profile.flaggedQuestions.map(normalizeQuestionFlag).filter(Boolean).slice(0, 30)
       : [],
+    coachChecklist:
+      profile.coachChecklist &&
+      typeof profile.coachChecklist === 'object' &&
+      typeof profile.coachChecklist.weekKey === 'string'
+        ? {
+            weekKey: profile.coachChecklist.weekKey,
+            completedDays:
+              profile.coachChecklist.completedDays &&
+              typeof profile.coachChecklist.completedDays === 'object'
+                ? { ...profile.coachChecklist.completedDays }
+                : {},
+          }
+        : null,
   };
 }
 
@@ -296,105 +410,272 @@ function bumpDailyActivity(profile, addedQuestions = 1) {
 }
 
 export const storageService = {
+  getCloudAccount() {
+    return formatAuthAccount(auth.currentUser);
+  },
+
+  subscribeAuth(callback) {
+    if (typeof callback !== 'function') return () => {};
+    return onAuthStateChanged(auth, (user) => {
+      if (user) {
+        cloudUserId = user.uid;
+        cloudReadyPromise = Promise.resolve(user.uid);
+      }
+      callback(formatAuthAccount(user));
+    });
+  },
+
+  async signInWithGoogle() {
+    if (!navigator.onLine) {
+      throw new Error('Google ile eşitlemek için internet bağlantısı gereklidir.');
+    }
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+
+    let credential;
+    try {
+      if (auth.currentUser && auth.currentUser.isAnonymous) {
+        try {
+          credential = await linkWithPopup(auth.currentUser, provider);
+        } catch (linkError) {
+          if (
+            linkError?.code === 'auth/credential-already-in-use' ||
+            linkError?.code === 'auth/email-already-in-use' ||
+            linkError?.code === 'auth/provider-already-linked'
+          ) {
+            credential = await signInWithPopup(auth, provider);
+          } else {
+            throw linkError;
+          }
+        }
+      } else {
+        credential = await signInWithPopup(auth, provider);
+      }
+    } catch (error) {
+      throw new Error(translateAuthError(error));
+    }
+
+    const user = credential.user;
+    cloudUserId = user.uid;
+    cloudReadyPromise = Promise.resolve(user.uid);
+
+    const local = readStore();
+    let cloudProfiles = [];
+    let cloudActiveId = null;
+    try {
+      const snap = await getDoc(getCloudDocRef(user.uid));
+      if (snap.exists()) {
+        const cloud = snap.data();
+        const decoded = decodeFirestoreData(cloud.profiles);
+        cloudProfiles = Array.isArray(decoded)
+          ? decoded.map(normalizeProfile).filter(Boolean)
+          : [];
+        cloudActiveId = cloud.activeProfileId || null;
+      }
+    } catch (err) {
+      console.warn('Google hesabı mevcut verileri okunamadı:', err);
+    }
+
+    const mergedProfiles = mergeProfilesSafely(local.profiles, cloudProfiles);
+    const activeProfileId = mergedProfiles.some((p) => p.id === local.activeProfileId)
+      ? local.activeProfileId
+      : mergedProfiles.some((p) => p.id === cloudActiveId)
+        ? cloudActiveId
+        : mergedProfiles[0]?.id || null;
+
+    const updated = {
+      profiles: mergedProfiles,
+      activeProfileId,
+      updatedAt: Date.now(),
+    };
+    writeLocalOnly(updated);
+
+    const cleanPayload = JSON.parse(
+      JSON.stringify({
+        profiles: encodeFirestoreData(updated.profiles),
+        activeProfileId: updated.activeProfileId,
+        updatedAt: updated.updatedAt,
+      })
+    );
+    await setDoc(getCloudDocRef(user.uid), cleanPayload);
+
+    return {
+      account: formatAuthAccount(user),
+      profileCount: mergedProfiles.length,
+    };
+  },
+
+  async signOutGoogle() {
+    await signOut(auth);
+    cloudReadyPromise = null;
+    cloudUserId = null;
+    return null;
+  },
+
+  async syncNow() {
+    if (!navigator.onLine) {
+      throw new Error('Eşitleme için internet bağlantısı gereklidir.');
+    }
+    const userId = await ensureCloudSession();
+    const local = readStore();
+    let cloudProfiles = [];
+    let cloudActiveId = null;
+
+    const snap = await getDoc(getCloudDocRef(userId));
+    if (snap.exists()) {
+      const cloud = snap.data();
+      const decoded = decodeFirestoreData(cloud.profiles);
+      cloudProfiles = Array.isArray(decoded)
+        ? decoded.map(normalizeProfile).filter(Boolean)
+        : [];
+      cloudActiveId = cloud.activeProfileId || null;
+    }
+
+    const mergedProfiles = mergeProfilesSafely(local.profiles, cloudProfiles);
+    const activeProfileId = mergedProfiles.some((p) => p.id === local.activeProfileId)
+      ? local.activeProfileId
+      : mergedProfiles.some((p) => p.id === cloudActiveId)
+        ? cloudActiveId
+        : mergedProfiles[0]?.id || null;
+
+    const updated = {
+      profiles: mergedProfiles,
+      activeProfileId,
+      updatedAt: Date.now(),
+    };
+    writeLocalOnly(updated);
+
+    const cleanPayload = JSON.parse(
+      JSON.stringify({
+        profiles: encodeFirestoreData(updated.profiles),
+        activeProfileId: updated.activeProfileId,
+        updatedAt: updated.updatedAt,
+      })
+    );
+    await setDoc(getCloudDocRef(userId), cleanPayload);
+
+    return {
+      syncedAt: updated.updatedAt,
+      profileCount: mergedProfiles.length,
+      account: formatAuthAccount(auth.currentUser),
+    };
+  },
+
   subscribeCloud(onSync, onError) {
     let active = true;
     let unsubscribeCloud = () => {};
+    let listeningUid = null;
     let connecting = false;
-    let listening = false;
     const reportError = (error) => {
       console.warn('Bulut bağlantısı başlatılamadı:', error);
       if (typeof onError === 'function') onError(error);
     };
 
+    const attachSnapshotForUser = (userId) => {
+      if (!active || !userId || listeningUid === userId) return;
+      unsubscribeCloud();
+      listeningUid = userId;
+      unsubscribeCloud = onSnapshot(
+        getCloudDocRef(userId),
+        (snap) => {
+          if (snap.metadata.hasPendingWrites) return;
+
+          if (snap.exists()) {
+            const cloud = snap.data();
+            let decodedProfiles;
+            try {
+              decodedProfiles = decodeFirestoreData(cloud.profiles);
+            } catch (error) {
+              reportError(error);
+              return;
+            }
+            const cloudProfiles = Array.isArray(decodedProfiles)
+              ? decodedProfiles.map(normalizeProfile).filter(Boolean)
+              : [];
+
+            const local = readStore();
+            const cloudUpdatedAt = Number(cloud.updatedAt) || 0;
+            if (local.profiles.length > 0 && !local.updatedAt) {
+              const mergedProfiles = mergeProfilesSafely(local.profiles, cloudProfiles);
+              const activeProfileId =
+                mergedProfiles.some((profile) => profile.id === local.activeProfileId)
+                  ? local.activeProfileId
+                  : mergedProfiles.some((profile) => profile.id === cloud.activeProfileId)
+                    ? cloud.activeProfileId
+                    : mergedProfiles[0]?.id || null;
+              writeStore({ profiles: mergedProfiles, activeProfileId });
+              if (typeof onSync === 'function') onSync();
+              return;
+            }
+            if (local.profiles.length > 0 && local.updatedAt > cloudUpdatedAt) {
+              pushToCloud(local);
+              return;
+            }
+            if (local.profiles.length === 0 && local.updatedAt > cloudUpdatedAt) {
+              pushToCloud(local);
+              return;
+            }
+            const validLocalActive = cloudProfiles.some((p) => p.id === local.activeProfileId)
+              ? local.activeProfileId
+              : null;
+
+            const nextActiveId =
+              validLocalActive ||
+              (cloudProfiles.some((p) => p.id === cloud.activeProfileId)
+                ? cloud.activeProfileId
+                : cloudProfiles[0]?.id || null);
+
+            writeLocalOnly({
+              profiles: cloudProfiles,
+              activeProfileId: nextActiveId,
+              updatedAt: cloudUpdatedAt,
+            });
+
+            if (typeof onSync === 'function') onSync();
+          } else {
+            const local = readStore();
+            if (local.profiles.length > 0) pushToCloud(local);
+          }
+        },
+        (error) => {
+          listeningUid = null;
+          reportError(error);
+        }
+      );
+    };
+
     const connect = () => {
-      if (!active || connecting || listening || !navigator.onLine) return;
+      if (!active || connecting || !navigator.onLine) return;
+      if (auth.currentUser) {
+        attachSnapshotForUser(auth.currentUser.uid);
+        return;
+      }
       connecting = true;
       ensureCloudSession()
-      .then((userId) => {
-        connecting = false;
-        if (!active || !userId) return;
-        listening = true;
-        unsubscribeCloud = onSnapshot(
-          getCloudDocRef(userId),
-          (snap) => {
-            if (snap.metadata.hasPendingWrites) return;
-
-            if (snap.exists()) {
-              const cloud = snap.data();
-              let decodedProfiles;
-              try {
-                decodedProfiles = decodeFirestoreData(cloud.profiles);
-              } catch (error) {
-                reportError(error);
-                return;
-              }
-              const cloudProfiles = Array.isArray(decodedProfiles)
-                ? decodedProfiles.map(normalizeProfile).filter(Boolean)
-                : [];
-
-              const local = readStore();
-              const cloudUpdatedAt = Number(cloud.updatedAt) || 0;
-              if (local.profiles.length > 0 && !local.updatedAt) {
-                const localIds = new Set(local.profiles.map((profile) => profile.id));
-                const cloudOnlyProfiles = cloudProfiles.filter((profile) => !localIds.has(profile.id));
-                const mergedProfiles = [
-                  ...local.profiles,
-                  ...cloudOnlyProfiles.slice(0, Math.max(0, MAX_BACKUP_PROFILES - local.profiles.length)),
-                ];
-                if (mergedProfiles.length < local.profiles.length + cloudOnlyProfiles.length) {
-                  console.warn('Bulut profillerinin bir bölümü 20 profil sınırı nedeniyle birleştirilemedi.');
-                }
-                const activeProfileId =
-                  mergedProfiles.some((profile) => profile.id === local.activeProfileId)
-                    ? local.activeProfileId
-                    : mergedProfiles.some((profile) => profile.id === cloud.activeProfileId)
-                      ? cloud.activeProfileId
-                      : mergedProfiles[0]?.id || null;
-                writeStore({ profiles: mergedProfiles, activeProfileId });
-                if (typeof onSync === 'function') onSync();
-                return;
-              }
-              if (local.profiles.length > 0 && local.updatedAt > cloudUpdatedAt) {
-                pushToCloud(local);
-                return;
-              }
-              if (local.profiles.length === 0 && local.updatedAt > cloudUpdatedAt) {
-                pushToCloud(local);
-                return;
-              }
-              const validLocalActive = cloudProfiles.some((p) => p.id === local.activeProfileId)
-                ? local.activeProfileId
-                : null;
-
-              const nextActiveId =
-                validLocalActive ||
-                (cloudProfiles.some((p) => p.id === cloud.activeProfileId)
-                  ? cloud.activeProfileId
-                  : cloudProfiles[0]?.id || null);
-
-              writeLocalOnly({
-                profiles: cloudProfiles,
-                activeProfileId: nextActiveId,
-                updatedAt: cloudUpdatedAt,
-              });
-
-              if (typeof onSync === 'function') onSync();
-            } else {
-              const local = readStore();
-              if (local.profiles.length > 0) pushToCloud(local);
-            }
-          },
-          (error) => {
-            listening = false;
-            reportError(error);
-          }
-        );
-      })
-      .catch((error) => {
-        connecting = false;
-        reportError(error);
-      });
+        .then((userId) => {
+          connecting = false;
+          if (!active || !userId) return;
+          attachSnapshotForUser(userId);
+        })
+        .catch((error) => {
+          connecting = false;
+          reportError(error);
+        });
     };
+
+    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+      if (!active) return;
+      if (user) {
+        cloudUserId = user.uid;
+        cloudReadyPromise = Promise.resolve(user.uid);
+        attachSnapshotForUser(user.uid);
+      } else {
+        unsubscribeCloud();
+        unsubscribeCloud = () => {};
+        listeningUid = null;
+        if (navigator.onLine) connect();
+      }
+    });
 
     window.addEventListener('online', connect);
     connect();
@@ -402,6 +683,7 @@ export const storageService = {
     return () => {
       active = false;
       window.removeEventListener('online', connect);
+      unsubscribeAuth();
       unsubscribeCloud();
     };
   },
@@ -445,7 +727,7 @@ export const storageService = {
     writeStore(store);
   },
 
-  createProfile({ name, grade,   avatar = '🐱' }) {
+  createProfile({ name, grade, avatar = '🐱', voiceProfileId = DEFAULT_VOICE_PROFILE_ID }) {
     const store = readStore();
     if (store.profiles.length >= MAX_BACKUP_PROFILES) {
       throw new Error(`En fazla ${MAX_BACKUP_PROFILES} öğrenci profili oluşturulabilir.`);
@@ -459,6 +741,7 @@ export const storageService = {
       stars: 0,
       dailyGoal: 10,
       voiceEnabled: GRADE_RULES[g]?.autoVoice ?? true,
+      voiceProfileId: getVoiceProfile(voiceProfileId).id,
       soundVolume: 0.7,
       stats: createInitialStats(),
       history: [],
@@ -589,14 +872,16 @@ export const storageService = {
     };
   },
 
-  resolveMistake(profileId, questionId) {
+  resolveMistake(profileId, questionId, { awardPoints = true } = {}) {
     const store = readStore();
     const profile = store.profiles.find((p) => p.id === profileId);
     if (!profile) return null;
 
     profile.mistakes = profile.mistakes.filter((m) => m.id !== questionId);
-    profile.stars += 10;
-    bumpDailyActivity(profile, 1);
+    if (awardPoints) {
+      profile.stars += 10;
+      bumpDailyActivity(profile, 1);
+    }
 
     writeStore(store);
     return profile;

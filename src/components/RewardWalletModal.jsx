@@ -10,6 +10,7 @@ import {
   Settings,
   ShieldCheck,
   Save,
+  Volume2,
 } from 'lucide-react';
 import {
   STARTER_AVATARS,
@@ -17,6 +18,14 @@ import {
   COUPON_EMOJIS,
   getCouponTemplate,
 } from '../config/rewards';
+import { getAvatarMeta } from '../config/avatars';
+import {
+  CHILD_VOICE_PROFILES,
+  DEFAULT_VOICE_PROFILE_ID,
+  getVoiceProfile,
+} from '../config/voices';
+import { soundService } from '../services/soundService';
+import { voiceService } from '../services/voiceService';
 import { AnimatedAvatar } from './AnimatedAvatar';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useDialogFocus } from '../hooks/useDialogFocus';
@@ -28,6 +37,7 @@ export function RewardWalletModal({
   onEquipAvatar,
   onRedeemCoupon,
   onSaveCustomCoupons,
+  onUpdateAudioSettings,
 }) {
   useEscapeKey(onClose);
   const dialogRef = useRef(null);
@@ -60,6 +70,33 @@ export function RewardWalletModal({
   const earnedCoupons = Array.isArray(profile.earnedCoupons) ? profile.earnedCoupons : [];
   const hasStep10Coupon = earnedCoupons.some((c) => c.step === 10);
   const hasStep16Coupon = earnedCoupons.some((c) => c.step === 16);
+  const activeVoiceId = getVoiceProfile(profile.voiceProfileId || DEFAULT_VOICE_PROFILE_ID).id;
+
+  const handleSelectAvatarVoice = (voiceId) => {
+    const chosen = getVoiceProfile(voiceId);
+    soundService.playVoiceCue(chosen.id);
+    voiceService.configure({
+      voiceProfileId: chosen.id,
+      grade: profile.grade,
+      deviceVoiceName: '',
+    });
+    if (typeof onUpdateAudioSettings === 'function') {
+      onUpdateAudioSettings({
+        voiceProfileId: chosen.id,
+        deviceVoiceName: '',
+      });
+    }
+    const mascot = getAvatarMeta(profile.avatar);
+    voiceService.speak(
+      `Merhaba ${profile.name}! Ben ${mascot.label}. Artık seninle bu sesle konuşacağım!`,
+      {
+        force: true,
+        voiceProfileId: chosen.id,
+        grade: profile.grade,
+        tone: 'welcome',
+      }
+    );
+  };
 
   const handleUnlockParent = async (e) => {
     e.preventDefault();
@@ -270,9 +307,52 @@ export function RewardWalletModal({
             </div>
           )}
 
-          {/* SEKME 2: AVATARLARIM */}
+          {/* SEKME 2: AVATARLARIM & AVATAR SESİ */}
           {tab === 'avatars' && (
             <div className="space-y-5">
+              {/* Avatar Sesi Seçimi (4 Gemini TTS Karakteri) */}
+              <div className="rounded-2xl border border-indigo-100 bg-indigo-50/45 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wide text-indigo-700 inline-flex items-center gap-1.5">
+                    <Volume2 size={14} /> Yapay Zeka Avatar Sesi
+                  </h3>
+                  <span className="text-[11px] font-semibold text-slate-500">
+                    Dinlemek için dokun
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {CHILD_VOICE_PROFILES.map((vp) => {
+                    const isSelected = vp.id === activeVoiceId;
+                    return (
+                      <button
+                        key={vp.id}
+                        type="button"
+                        onClick={() => handleSelectAvatarVoice(vp.id)}
+                        className={`p-2.5 rounded-xl border-2 text-left transition cursor-pointer ${
+                          isSelected
+                            ? 'bg-white border-indigo-600 shadow-xs'
+                            : 'bg-white/80 border-slate-200 hover:border-indigo-300'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="text-xs font-extrabold text-slate-900 leading-tight">
+                            {vp.label}
+                          </span>
+                          {isSelected && (
+                            <span className="w-4 h-4 rounded-full bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                              <Check size={10} />
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                          {vp.badge}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div>
                 <h3 className="text-xs font-extrabold uppercase tracking-wide text-indigo-600 mb-2.5">
                   Sandıktan Çıkan Gizli Avatarlar
@@ -297,11 +377,11 @@ export function RewardWalletModal({
                       >
                         <div className="flex items-center gap-3">
                           <div
-                            className={`w-12 h-12 rounded-2xl flex items-center justify-center text-3xl ${
-                              isUnlocked ? 'bg-indigo-50' : 'bg-slate-200 grayscale'
+                            className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
+                              isUnlocked ? 'bg-indigo-50' : 'bg-slate-200 grayscale opacity-75'
                             }`}
                           >
-                            {av.emoji}
+                            <AnimatedAvatar emoji={av.emoji} size="sm" motion={isEquipped ? 'success' : 'idle'} />
                           </div>
                           <div>
                             <div className="font-extrabold text-sm text-slate-900">{av.name}</div>
@@ -328,25 +408,27 @@ export function RewardWalletModal({
                 <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-400 mb-2.5">
                   Başlangıç Avatarları
                 </h3>
-                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
                   {STARTER_AVATARS.map((av) => {
                     const isEquipped = profile.avatar === av.emoji;
                     return (
                       <button
                         key={av.emoji}
                         onClick={() => onEquipAvatar(av.emoji)}
-                        className={`p-3 rounded-2xl border-2 flex flex-col items-center gap-1 transition cursor-pointer ${
+                        className={`p-2.5 rounded-2xl border-2 flex flex-col items-center gap-1.5 transition cursor-pointer ${
                           isEquipped
-                            ? 'bg-indigo-50 border-indigo-600'
+                            ? 'bg-indigo-50 border-indigo-600 ring-2 ring-indigo-200'
                             : 'bg-white border-slate-200 hover:border-indigo-300'
                         }`}
                       >
-                        {av.emoji === '🐱' ? (
-                          <AnimatedAvatar emoji="🐱" size="sm" />
-                        ) : (
-                          <span className="text-2xl">{av.emoji}</span>
-                        )}
-                        <span className="text-[11px] font-bold text-slate-600">{av.name}</span>
+                        <AnimatedAvatar
+                          emoji={av.emoji}
+                          size="sm"
+                          motion={isEquipped ? 'success' : 'idle'}
+                        />
+                        <span className="text-[11px] font-bold text-slate-700 text-center leading-tight">
+                          {av.name}
+                        </span>
                       </button>
                     );
                   })}

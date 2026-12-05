@@ -206,17 +206,108 @@ function makeChangedFrameQuestion(grade, level, index, optionCount, previewDurat
   };
 }
 
+function makeRecallPresentQuestion(grade, level, index, optionCount, previewDurationSec, random) {
+  const groupSize = Math.min(5, grade + 2);
+  const pickedShapes = shuffle(SHAPES, random).slice(0, groupSize);
+  const pickedColors = shuffle(COLORS, random).slice(0, groupSize);
+  const sequence = pickedShapes.map((shape, idx) => ({
+    shape,
+    color: pickedColors[idx],
+    fill: level >= 4 && idx % 2 === 1 ? 'outline' : 'solid',
+  }));
+  const target = sequence[(index + level) % sequence.length];
+  const shownKeys = new Set(sequence.map((item) => `${item.shape}|${item.color}|${item.fill}`));
+  const distractors = [];
+  const usedKeys = new Set([`${target.shape}|${target.color}|${target.fill}`]);
+
+  const tryAdd = (cand) => {
+    const key = `${cand.shape}|${cand.color}|${cand.fill}`;
+    if (!shownKeys.has(key) && !usedKeys.has(key)) {
+      usedKeys.add(key);
+      distractors.push(cand);
+    }
+  };
+
+  // Aynı şeklin farklı rengi veya gruptaki rengin farklı şekli -> güçlü BİLSEM çeldiricisi
+  for (const c of shuffle(COLORS, random)) {
+    tryAdd({ ...target, color: c });
+    if (distractors.length >= optionCount - 1) break;
+  }
+  for (const s of shuffle(SHAPES, random)) {
+    for (const c of shuffle(COLORS, random)) {
+      tryAdd({ shape: s, color: c, fill: target.fill });
+      if (distractors.length >= optionCount - 1) break;
+    }
+    if (distractors.length >= optionCount - 1) break;
+  }
+
+  const choices = shuffle([
+    { visualData: target, correct: true },
+    ...distractors.slice(0, optionCount - 1).map((visualData) => ({ visualData, correct: false })),
+  ], random);
+  let correctOptionId = OPTION_IDS[0];
+  const options = choices.map((choice, idx) => {
+    const id = OPTION_IDS[idx];
+    if (choice.correct) correctOptionId = id;
+    return { id, visualData: choice.visualData };
+  });
+
+  return {
+    promptText: 'Gösterilen şekilleri renkleriyle birlikte aklında tut. Hangisi bu grupta vardı?',
+    voiceText: 'Gösterilen şekilleri renkleriyle birlikte aklında tut. Az sonra hangisinin grupta olduğunu seçeceksin.',
+    visualData: { layout: 'sequence', sequence },
+    options,
+    correctOptionId,
+    questionData: { mode: 'recall_present', previewDurationSec, target },
+    explanation: 'Doğru seçenek hem şekil hem renk bakımından az önce gösterilen grupta birebir yer alan şekildir.',
+  };
+}
+
+function makeStarPositionQuestion(grade, level, index, optionCount, previewDurationSec, random) {
+  const occupiedCount = Math.min(7, grade + 2 + Math.floor(level / 2));
+  const positions = shuffle(Array.from({ length: 9 }, (_, pos) => pos), random).slice(0, occupiedCount);
+  const starCell = positions[0];
+  const otherShapes = SHAPES.filter((s) => s !== 'star');
+  const flat = Array(9).fill(null);
+  flat[starCell] = { shape: 'star', color: '#ea580c', fill: 'solid' };
+  positions.slice(1).forEach((pos, idx) => {
+    flat[pos] = {
+      shape: otherShapes[(idx + index) % otherShapes.length],
+      color: COLORS[(idx + grade + level) % COLORS.length],
+      fill: 'solid',
+    };
+  });
+  const grid = gridFromFlat(flat);
+  const { options, correctOptionId } = makePositionOptions(starCell, optionCount, random);
+  const row = Math.floor(starCell / 3) + 1;
+  const col = (starCell % 3) + 1;
+
+  return {
+    promptText: 'Tablodaki turuncu yıldızın yerini aklında tut. Yıldız hangi karedeydi?',
+    voiceText: 'Tablodaki turuncu yıldızın hangi karede olduğunu aklında tut.',
+    visualData: { layout: 'grid', gridSize: 3, grid },
+    options,
+    correctOptionId,
+    questionData: { mode: 'position_recall', previewDurationSec, targetCell: starCell },
+    explanation: `Turuncu yıldız ${row}. satır, ${col}. sütundaki karede yer alıyordu.`,
+  };
+}
+
 export function generateVisualMemoryQuestion(grade = 1, level = 1, index = 0, random = Math.random) {
   const normalizedGrade = Math.min(4, Math.max(1, Number(grade) || 1));
   const normalizedLevel = Math.min(5, Math.max(1, Number(level) || 1));
   const previewDurationSec = VISUAL_MEMORY_SECONDS_BY_GRADE[normalizedGrade];
   const optionCount = GRADE_RULES[normalizedGrade].optionsCount;
-  const mode = (index + normalizedLevel - 1) % 3;
+  const mode = index < 3 ? (index + normalizedLevel - 1) % 3 : index % 5;
   const parts = mode === 0
     ? makeShapePositionQuestion(normalizedGrade, normalizedLevel, index, optionCount, previewDurationSec, random)
     : mode === 1
       ? makeColorOrderQuestion(normalizedGrade, normalizedLevel, index, optionCount, previewDurationSec, random)
-      : makeChangedFrameQuestion(normalizedGrade, normalizedLevel, index, optionCount, previewDurationSec, random);
+      : mode === 2
+        ? makeChangedFrameQuestion(normalizedGrade, normalizedLevel, index, optionCount, previewDurationSec, random)
+        : mode === 3
+          ? makeRecallPresentQuestion(normalizedGrade, normalizedLevel, index, optionCount, previewDurationSec, random)
+          : makeStarPositionQuestion(normalizedGrade, normalizedLevel, index, optionCount, previewDurationSec, random);
 
   return {
     id: `visual_memory_${normalizedGrade}_${normalizedLevel}_${index}_${Math.random().toString(36).slice(2, 8)}`,

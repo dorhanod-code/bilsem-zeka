@@ -1,5 +1,23 @@
 @import "tailwindcss";
 
+:root {
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+body {
+  font-family: var(--font-sans);
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  background-color: #f6f8fc;
+  color: #0f172a;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3 {
+  text-wrap: balance;
+}
+
 button,
 input,
 [role='button'] {
@@ -9,8 +27,8 @@ input,
 button:focus-visible,
 input:focus-visible,
 [role='button']:focus-visible {
-  outline: 3px solid #6366f1;
-  outline-offset: 3px;
+  outline: 3px solid #4f46e5;
+  outline-offset: 2px;
 }
 
 @media (max-width: 640px) {
@@ -19,10 +37,8 @@ input:focus-visible,
   }
 }
 
-body {
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
-  background-color: #f8fafc;
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 .avatar-motion {
@@ -37,53 +53,189 @@ body {
 
 .avatar-motion-welcome,
 .avatar-motion-unlock {
-  animation: avatarWelcome 0.9s ease-out both;
+  animation: avatarWelcome 0.85s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .avatar-motion-success {
-  animation: avatarSuccess 0.75s cubic-bezier(.2,.8,.3,1) both;
+  animation: avatarSuccess 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .avatar-motion-wrong {
-  animation: avatarWrong 0.55s ease-in-out both;
+  animation: avatarWrong 0.45s ease-in-out both;
+}
+
+.avatar-motion-talking {
+  animation: helperTalking 0.72s ease-in-out infinite;
+}
+
+.avatar-motion-thinking {
+  animation: helperThinking 2.6s ease-in-out infinite;
+}
+
+.avatar-motion-celebrating {
+  animation: helperCelebrating 0.9s cubic-bezier(0.16, 1, 0.3, 1) 2;
+}
+
+.avatar-motion-encouraging {
+  animation: helperEncouraging 1.6s ease-in-out 2;
+}
+
+.helper-nudge {
+  animation: helperNudge 0.85s ease-in-out 2;
+}
+
+.helper-bubble-in {
+  animation: helperBubbleIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.helper-thought-dot {
+  animation: helperThoughtDot 1.6s ease-in-out infinite;
 }
 
 .avatar-sparkle {
   animation: avatarSparkle 1s ease-out infinite;
 }
 
+.feedback-pop {
+  animation: feedbackPop 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.feedback-shake {
+  animation: feedbackShake 0.36s ease-in-out both;
+}
+
+.mascot-float {
+  animation: mascotFloat 4.2s ease-in-out infinite;
+}
+
+.voice-bar {
+  transform-origin: center bottom;
+  animation: voiceWave 0.75s ease-in-out infinite;
+}
+
+.avatar-eyes-blink {
+  animation: avatarBlink 5.2s ease-in-out infinite;
+}
+
+.avatar-mouth-talk {
+  animation: avatarTalk 0.28s ease-in-out infinite alternate;
+}
+
+@keyframes avatarBlink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.12); }
+}
+
+@keyframes avatarTalk {
+  0% { transform: scaleY(0.62) scaleX(0.96); }
+  100% { transform: scaleY(1.16) scaleX(1.04); }
+}
+
+@keyframes mascotFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes voiceWave {
+  0%, 100% { transform: scaleY(0.35); opacity: 0.65; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+
 @keyframes avatarIdle {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-3px) scale(1.018); }
+}
+
+@keyframes helperTalking {
+  0%, 100% { transform: translateY(0) rotate(0deg) scale(1); }
+  30% { transform: translateY(-3.5px) rotate(-1.8deg) scale(1.025); }
+  70% { transform: translateY(-2px) rotate(1.8deg) scale(1.015); }
+}
+
+@keyframes helperThinking {
+  0%, 100% { transform: translateY(0) rotate(-3.5deg); }
+  50% { transform: translateY(-2.5px) rotate(2.5deg); }
+}
+
+@keyframes helperCelebrating {
+  0%, 100% { transform: translateY(0) scale(1) rotate(0deg); }
+  30% { transform: translateY(-10px) scale(1.08) rotate(-5deg); }
+  60% { transform: translateY(-4px) scale(1.04) rotate(5deg); }
+}
+
+@keyframes helperEncouraging {
   0%, 100% { transform: translateY(0) rotate(0deg); }
-  50% { transform: translateY(-3px) rotate(-2deg); }
+  35% { transform: translateY(-2px) rotate(-3deg) scale(1.03); }
+  70% { transform: translateY(-1px) rotate(3deg) scale(1.02); }
+}
+
+@keyframes helperNudge {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  20% { transform: translateY(-4px) rotate(-6deg); }
+  45% { transform: translateY(-2px) rotate(6deg); }
+  70% { transform: translateY(-3px) rotate(-4deg); }
+}
+
+@keyframes helperBubbleIn {
+  0% { opacity: 0; transform: translateY(6px) scale(0.95); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes helperThoughtDot {
+  0%, 100% { opacity: 0.45; transform: translateY(0) scale(0.92); }
+  50% { opacity: 1; transform: translateY(-3px) scale(1.12); }
 }
 
 @keyframes avatarWelcome {
-  0% { transform: translateY(18px) scale(.72) rotate(-8deg); opacity: 0; }
-  55% { transform: translateY(-8px) scale(1.12) rotate(5deg); opacity: 1; }
-  100% { transform: translateY(0) scale(1) rotate(0deg); }
+  0% { transform: translateY(14px) scale(0.76) rotate(-6deg); opacity: 0; }
+  55% { transform: translateY(-6px) scale(1.08) rotate(4deg); opacity: 1; }
+  100% { transform: translateY(0) scale(1) rotate(0deg); opacity: 1; }
 }
 
 @keyframes avatarSuccess {
   0% { transform: scale(1) translateY(0); }
-  35% { transform: scale(1.18) translateY(-10px) rotate(-5deg); }
-  70% { transform: scale(1.08) translateY(-5px) rotate(5deg); }
+  35% { transform: scale(1.16) translateY(-8px) rotate(-4deg); }
+  70% { transform: scale(1.06) translateY(-4px) rotate(4deg); }
   100% { transform: scale(1) translateY(0) rotate(0deg); }
 }
 
 @keyframes avatarWrong {
   0%, 100% { transform: translateX(0) rotate(0deg); }
-  25% { transform: translateX(-5px) rotate(-4deg); }
-  75% { transform: translateX(5px) rotate(4deg); }
+  25% { transform: translateX(-5px) rotate(-3deg); }
+  75% { transform: translateX(5px) rotate(3deg); }
 }
 
 @keyframes avatarSparkle {
-  0% { transform: scale(.75); opacity: .9; box-shadow: 0 0 0 0 rgba(251,191,36,.5); }
-  100% { transform: scale(1.25); opacity: 0; box-shadow: 0 0 24px 8px rgba(251,191,36,.15); }
+  0% { transform: scale(0.75); opacity: 0.9; box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.5); }
+  100% { transform: scale(1.25); opacity: 0; box-shadow: 0 0 24px 8px rgba(251, 191, 36, 0.15); }
+}
+
+@keyframes feedbackPop {
+  0% { transform: scale(0.96); }
+  55% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+
+@keyframes feedbackShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  45% { transform: translateX(5px); }
+  70% { transform: translateX(-3px); }
+  88% { transform: translateX(3px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .avatar-motion,
-  .avatar-sparkle {
+  .avatar-sparkle,
+  .avatar-eyes-blink,
+  .avatar-mouth-talk,
+  .helper-nudge,
+  .helper-bubble-in,
+  .helper-thought-dot,
+  .feedback-pop,
+  .feedback-shake,
+  .mascot-float,
+  .voice-bar {
     animation: none !important;
   }
 }

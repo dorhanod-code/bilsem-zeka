@@ -1,40 +1,43 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, Volume2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  EyeOff,
+  Lock,
+  Play,
+  Star,
+  Volume2,
+  XCircle,
+} from 'lucide-react';
 import { generateLogicTour } from '../engines/logicEngine';
 import { VisualAnswer, VisualQuestionBoard } from './VisualQuestionBoard';
 import { FlagQuestionButton } from './FlagQuestionButton';
+import { GameHeader } from './GameHeader';
+import { MemoryCountdownBar } from './MemoryCountdownBar';
+import { useGameKeyboard } from '../hooks/useGameKeyboard';
 import { storageService } from '../services/storageService';
 import { soundService } from '../services/soundService';
 import { voiceService } from '../services/voiceService';
+import { getGradeLabel } from '../config/gradeRules';
+import {
+  useHelperAvatar,
+  useHelperAvatarSession,
+} from '../context/HelperAvatarContext';
+import { buildGuidingHint } from '../config/pedagogicalHelper';
 
 const MODULES = {
-  analogy: {
-    title: 'Benzeşim (Analoji)',
-    accent: 'purple',
-  },
-  number_sequence: {
-    title: 'Sayı Dizisi ve Mantık',
-    accent: 'orange',
-  },
-  verbal_antonym: {
-    title: 'Eş - Zıt Anlam',
-    accent: 'teal',
-  },
-  memory: {
-    title: 'Kısa Süreli Bellek',
-    accent: 'rose',
-  },
-  spatial: {
-    title: '3B Küp ve Perspektif',
-    accent: 'cyan',
-  },
-  shadow_reflection: {
-    title: 'Gölge ve Yansıma',
-    accent: 'sky',
-  },
+  analogy: { title: 'Benzeşim (Analoji)', accent: 'violet' },
+  number_sequence: { title: 'Sayı Dizisi ve Mantık', accent: 'amber' },
+  verbal_antonym: { title: 'Sözel Akıl Yürütme', accent: 'emerald' },
+  visual_classification: { title: 'Görsel Sınıflandırma', accent: 'violet' },
+  visual_attention: { title: 'Görsel Dikkat ve Tarama', accent: 'lime' },
+  memory: { title: 'Kısa Süreli Bellek', accent: 'rose' },
+  spatial: { title: '3B Küp ve Perspektif', accent: 'indigo' },
+  shadow_reflection: { title: 'Gölge ve Yansıma', accent: 'indigo' },
 };
 
-export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
+export function LogicGame({ profile, category, onBack, onProfileUpdated, onToggleVoice }) {
   const [level, setLevel] = useState(() => profile.stats?.[category]?.unlockedLevel || 1);
   const [questions, setQuestions] = useState(() =>
     generateLogicTour(category, profile.grade, 10, profile.stats?.[category]?.unlockedLevel || 1)
@@ -42,11 +45,14 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
   const [index, setIndex] = useState(0);
   const [selectedId, setSelectedId] = useState(null);
   const [correctCount, setCorrectCount] = useState(0);
+  const [streak, setStreak] = useState(0);
+  const [totalTimeMs, setTotalTimeMs] = useState(0);
   const [hiddenMemoryIndex, setHiddenMemoryIndex] = useState(-1);
   const startRef = useRef(0);
   const [summary, setSummary] = useState(null);
   const [showLevelSelect, setShowLevelSelect] = useState(false);
-  const meta = MODULES[category];
+  const meta = MODULES[category] || { title: 'BİLSEM Testi', accent: 'indigo' };
+  const { celebrateCorrect, encourageWrong, announceSummary } = useHelperAvatar();
 
   useEffect(() => {
     startRef.current = Date.now();
@@ -54,23 +60,44 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
   }, []);
 
   const current = questions[index];
+  const previewDurationMs = (current?.questionData?.previewDurationSec || 5) * 1000;
 
   useEffect(() => {
     if (category !== 'memory' || !current) return undefined;
 
-    const durationMs = (current.questionData?.previewDurationSec || 5) * 1000;
-    const timer = window.setTimeout(() => setHiddenMemoryIndex(index), durationMs);
+    const timer = window.setTimeout(() => {
+      setHiddenMemoryIndex(index);
+      soundService.playMemoryHide();
+    }, previewDurationMs);
     return () => window.clearTimeout(timer);
-  }, [category, current, index, profile.grade]);
+  }, [category, current, index, previewDurationMs]);
 
   const showMemorySequence = category === 'memory' && hiddenMemoryIndex !== index;
 
+  useHelperAvatarSession({
+    visible: !showLevelSelect,
+    mode: summary ? 'summary' : 'practice',
+    questionKey:
+      !showLevelSelect && !summary && current
+        ? `logic_${category}_${level}_${index}_${current.id || index}`
+        : '',
+    questionText: current?.voiceText || current?.promptText || '',
+    hintText: current ? buildGuidingHint({ question: current, category }) : '',
+    category,
+    isAnswered: selectedId !== null || showMemorySequence,
+    autoSpeak: !showLevelSelect && !summary,
+  });
+
   const startLevel = (nextLevel) => {
+    voiceService.stop();
+    if (profile.voiceEnabled) soundService.playClick();
     setLevel(nextLevel);
     setQuestions(generateLogicTour(category, profile.grade, 10, nextLevel));
     setIndex(0);
     setSelectedId(null);
     setCorrectCount(0);
+    setStreak(0);
+    setTotalTimeMs(0);
     setHiddenMemoryIndex(-1);
     setSummary(null);
     setShowLevelSelect(false);
@@ -81,23 +108,38 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
     if (!current || selectedId || (category === 'memory' && showMemorySequence)) return;
     setSelectedId(optionId);
     const isCorrect = optionId === current.correctOptionId;
-    if (isCorrect) setCorrectCount((count) => count + 1);
+    const elapsed = Date.now() - startRef.current;
+
+    if (isCorrect) {
+      setCorrectCount((count) => count + 1);
+      setStreak((s) => s + 1);
+    } else {
+      setStreak(0);
+    }
+    setTotalTimeMs((t) => t + elapsed);
+
     storageService.recordAnswer(profile.id, {
       category,
       isCorrect,
-      responseTimeMs: Date.now() - startRef.current,
+      responseTimeMs: elapsed,
       question: current,
     });
     onProfileUpdated();
+    const nextStreak = isCorrect ? streak + 1 : 0;
     if (profile.voiceEnabled) {
-      if (isCorrect) soundService.playCorrect();
+      if (isCorrect) soundService.playCorrect(nextStreak);
       else soundService.playWrong();
-      voiceService.speak(isCorrect ? 'Doğru cevap!' : current.explanation);
     }
+    window.setTimeout(() => {
+      if (isCorrect) celebrateCorrect(nextStreak);
+      else encourageWrong(category);
+    }, 220);
   };
 
   const handleNext = () => {
+    voiceService.stop();
     if (index + 1 < questions.length) {
+      if (profile.voiceEnabled) soundService.playClick();
       setIndex((value) => value + 1);
       setSelectedId(null);
       startRef.current = Date.now();
@@ -109,34 +151,116 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
         total: questions.length,
       });
       onProfileUpdated();
-      setSummary({ ...result, correct: correctCount, total: questions.length });
+      setSummary({
+        ...result,
+        correct: correctCount,
+        total: questions.length,
+        avgTimeSec: Number((totalTimeMs / Math.max(1, questions.length) / 1000).toFixed(1)),
+      });
       if (profile.voiceEnabled) soundService.playFanfare();
+      window.setTimeout(() => {
+        announceSummary({
+          areaTitle: meta.title,
+          category,
+          correct: correctCount,
+          total: questions.length,
+          studentName: profile?.name,
+        });
+      }, 420);
     }
   };
 
+  useGameKeyboard({
+    enabled: !showLevelSelect && !summary && Boolean(current),
+    options: current?.options || [],
+    canSelect: selectedId === null && !(category === 'memory' && showMemorySequence),
+    canNext: selectedId !== null,
+    onSelect: handleAnswer,
+    onNext: handleNext,
+  });
+
   if (showLevelSelect) {
-    const unlockedLevel = profile.stats?.[category]?.unlockedLevel || 1;
+    const stat = profile.stats?.[category] || { unlockedLevel: 1, levelStars: {} };
+    const unlockedLevel = stat.unlockedLevel || 1;
     return (
-      <div className="min-h-screen bg-slate-50 p-4 flex flex-col items-center">
-        <div className="w-full max-w-md space-y-3">
-          <div className="flex items-center justify-between">
-            <button onClick={() => setShowLevelSelect(false)} className="flex items-center gap-2 font-bold text-slate-600">
+      <div className="min-h-screen bg-[#f6f8fc] p-4 sm:p-6 flex flex-col items-center">
+        <div className="w-full max-w-2xl space-y-5">
+          <div className="bg-white px-4 py-3.5 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => setShowLevelSelect(false)}
+              className="inline-flex items-center gap-1.5 font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
+            >
               <ArrowLeft size={18} /> Geri
             </button>
-            <h1 className="font-black text-slate-900">Seviye Seç</h1>
+            <h1 className="font-extrabold text-slate-900 text-sm sm:text-base truncate">
+              {meta.title} · {getGradeLabel(profile.grade)}
+            </h1>
+            <span className="text-xs font-bold text-indigo-700 whitespace-nowrap">10 Soru</span>
           </div>
-          {[1, 2, 3, 4, 5].map((candidate) => (
-            <button
-              key={candidate}
-              type="button"
-              disabled={candidate > unlockedLevel}
-              onClick={() => startLevel(candidate)}
-              className="w-full rounded-2xl border-2 border-slate-200 bg-white p-4 text-left font-bold disabled:opacity-45"
-            >
-              Seviye {candidate}
-              {candidate > unlockedLevel && <span className="float-right text-xs text-slate-500">Kilitli</span>}
-            </button>
-          ))}
+
+          <div className="bg-indigo-50 border border-indigo-200/80 rounded-2xl p-4 text-sm text-indigo-950 font-medium">
+            Her seviyede <strong>10 soru</strong> çözülür. Sonraki seviyenin kilidini açmak için en az{' '}
+            <strong>8 doğru (%80)</strong> yapmalısın.
+          </div>
+
+          <div className="space-y-3">
+            {[1, 2, 3, 4, 5].map((candidate) => {
+              const unlocked = candidate <= unlockedLevel;
+              const stars = stat.levelStars?.[candidate] || 0;
+              return (
+                <div
+                  key={candidate}
+                  className={`p-4 sm:p-5 rounded-2xl border flex items-center justify-between gap-4 transition ${
+                    unlocked
+                      ? 'bg-white border-slate-200 hover:border-indigo-400 shadow-xs'
+                      : 'bg-slate-100/70 border-dashed border-slate-200 opacity-70'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <span
+                      className={`w-9 h-9 rounded-xl font-black text-sm flex items-center justify-center ${
+                        unlocked ? 'bg-indigo-600 text-white' : 'bg-slate-300 text-slate-600'
+                      }`}
+                    >
+                      {unlocked ? candidate : <Lock size={14} />}
+                    </span>
+                    <div>
+                      <div className="font-extrabold text-slate-900">Seviye {candidate}</div>
+                      <div className="text-xs text-slate-500">
+                        {candidate === level ? 'Şu an seçili seviye' : `Zorluk düzeyi ${candidate}/5`}
+                      </div>
+                    </div>
+                  </div>
+
+                  {unlocked ? (
+                    <div className="flex items-center gap-3">
+                      <div className="hidden sm:flex items-center gap-0.5">
+                        {[1, 2, 3].map((s) => (
+                          <Star
+                            key={s}
+                            size={16}
+                            className={s <= stars ? 'fill-amber-400 text-amber-500' : 'text-slate-300'}
+                          />
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => startLevel(candidate)}
+                        className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Play size={14} className="fill-white" /> Başlat
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="text-xs font-bold text-slate-500">
+                      Sv. {candidate - 1} tamamlanınca açılır
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
     );
@@ -144,51 +268,116 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
 
   if (summary) {
     return (
-      <div className="min-h-screen bg-slate-50 p-4 flex items-center justify-center">
-        <div className="w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 text-center space-y-4">
-          <CheckCircle2 size={48} className="mx-auto text-emerald-600" />
-          <h1 className="text-2xl font-black text-slate-900">Tur Tamamlandı</h1>
-          <p className="text-slate-600">{summary.correct}/{summary.total} doğru</p>
-          {summary.passed && summary.nextLevel && (
-            <button onClick={() => startLevel(summary.nextLevel)} className="w-full py-3 rounded-2xl bg-emerald-600 text-white font-bold">
-              Sonraki Seviye
-            </button>
-          )}
-          <div className="grid grid-cols-2 gap-2">
-            <button onClick={() => startLevel(level)} className="py-3 rounded-2xl bg-indigo-600 text-white font-bold">
-              Tekrar Dene
-            </button>
-            <button onClick={() => setShowLevelSelect(true)} className="py-3 rounded-2xl border border-slate-200 text-slate-700 font-bold">
-              Seviyeler
+      <div className="min-h-screen bg-[#f6f8fc] p-4 flex items-center justify-center">
+        <div className="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-sm p-7 text-center space-y-5">
+          <div className="flex justify-center gap-2">
+            {[1, 2, 3].map((s) => (
+              <Star
+                key={s}
+                size={44}
+                className={
+                  s <= (summary.earnedLevelStars || 0)
+                    ? 'fill-amber-400 text-amber-500'
+                    : 'text-slate-200'
+                }
+              />
+            ))}
+          </div>
+
+          <div>
+            <h1 className="text-2xl font-extrabold text-slate-900">
+              {summary.passed ? `${meta.title} Sv. ${level} Tamamlandı!` : `Seviye ${level} Bitti`}
+            </h1>
+            <p className="text-sm text-slate-600 mt-1">
+              {summary.unlockedNewLevel
+                ? `Tebrikler! Seviye ${summary.nextLevel} kilidi açıldı (+${summary.bonusStars || 0} ⭐ bonus).`
+                : summary.passed
+                ? `Harika performans! (+${summary.bonusStars || 0} ⭐ bonus)`
+                : 'Sonraki seviye için 10 sorudan en az 8 doğru yapmalısın.'}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 tabular-nums">
+            <div className="bg-emerald-50 p-4 rounded-2xl border border-emerald-100">
+              <div className="text-xs font-bold text-emerald-700">Doğru</div>
+              <div className="text-2xl font-black text-emerald-700 mt-1">
+                {summary.correct} / {summary.total}
+              </div>
+            </div>
+            <div className="bg-indigo-50 p-4 rounded-2xl border border-indigo-100">
+              <div className="text-xs font-bold text-indigo-700">Ort. Süre</div>
+              <div className="text-2xl font-black text-indigo-700 mt-1">
+                {summary.avgTimeSec} sn
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2.5 pt-1">
+            {summary.passed && summary.nextLevel && (
+              <button
+                type="button"
+                onClick={() => startLevel(summary.nextLevel)}
+                className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold cursor-pointer"
+              >
+                Seviye {summary.nextLevel} Turuna Geç →
+              </button>
+            )}
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => startLevel(level)}
+                className="py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer"
+              >
+                Tekrar Dene
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLevelSelect(true)}
+                className="py-3 rounded-2xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold cursor-pointer"
+              >
+                Seviyeler
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                voiceService.stop();
+                onBack();
+              }}
+              className="w-full py-2.5 rounded-xl text-slate-500 hover:text-slate-800 font-bold text-sm cursor-pointer"
+            >
+              Testlere Dön
             </button>
           </div>
-          <button onClick={onBack} className="w-full py-3 rounded-2xl text-slate-600 font-bold">
-            Menüye Dön
-          </button>
         </div>
       </div>
     );
   }
 
   if (!current) return null;
+  const isAnswered = selectedId !== null;
+  const isCorrect = selectedId === current.correctOptionId;
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 flex flex-col items-center">
-      <div className="w-full max-w-2xl space-y-5">
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between">
-          <button onClick={onBack} className="flex items-center gap-2 font-bold text-slate-600">
-            <ArrowLeft size={18} /> Testler
-          </button>
-          <div className="font-black text-slate-900 text-center">{meta.title} • Sv. {level}</div>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setShowLevelSelect(true)}
-              aria-label="Seviye seç"
-              className="p-2 rounded-xl bg-slate-100 text-slate-700"
-            >
-              <ArrowRight size={18} />
-            </button>
+    <div className="min-h-screen bg-[#f6f8fc] p-3 sm:p-5 pb-24 sm:pb-16 flex flex-col items-center">
+      <div className="w-full max-w-2xl space-y-4">
+        <GameHeader
+          backLabel="Testler"
+          onBack={() => {
+            voiceService.stop();
+            onBack();
+          }}
+          title={meta.title}
+          progressText={`Soru ${index + 1} / ${questions.length}`}
+          progressPct={((index + 1) / questions.length) * 100}
+          accent={meta.accent}
+          levelLabel={`Sv. ${level}`}
+          onSelectLevel={() => setShowLevelSelect(true)}
+          streak={streak}
+          stars={profile.stars}
+          voiceEnabled={profile.voiceEnabled}
+          onToggleVoice={onToggleVoice}
+          flagNode={
             <FlagQuestionButton
               profile={profile}
               category={category}
@@ -197,63 +386,146 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated }) {
               question={current}
               onSaved={onProfileUpdated}
             />
-            <button
-              onClick={() => profile.voiceEnabled && voiceService.speak(current.voiceText)}
-              aria-label="Soruyu sesli oku"
-              className="p-2 rounded-xl bg-indigo-50 text-indigo-700"
-            >
-              <Volume2 size={18} />
-            </button>
+          }
+        />
+
+        {/* Soru Yönerge Bandı */}
+        <div className="bg-white rounded-2xl border border-slate-200 px-4 py-3.5 shadow-xs flex items-center justify-between gap-3">
+          <p className="font-extrabold text-slate-900 text-base sm:text-lg leading-snug">
+            {current.promptText}
+          </p>
+          <button
+            type="button"
+            onClick={() => voiceService.speak(current.voiceText || current.promptText)}
+            title="Soruyu sesli dinle"
+            aria-label="Soruyu sesli dinle"
+            className="p-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shrink-0 transition cursor-pointer"
+          >
+            <Volume2 size={18} />
+          </button>
+        </div>
+
+        {/* Görsel Soru Tahtası */}
+        {(current.visualData || category === 'memory') && (
+          <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4 text-center">
+            {category === 'memory' && showMemorySequence && (
+              <MemoryCountdownBar
+                durationMs={previewDurationMs}
+                resetKey={`${level}:${index}:${current.id}`}
+                label="Deseni dikkatlice incele"
+              />
+            )}
+
+            {category === 'memory' && !showMemorySequence ? (
+              <div className="py-6 flex flex-col items-center justify-center gap-2 text-slate-500">
+                <EyeOff size={32} className="text-rose-400" />
+                <p className="text-sm font-bold text-slate-700">
+                  Desen gizlendi. Hatırladığın doğru seçeneği aşağıdan seç.
+                </p>
+              </div>
+            ) : current.visualData ? (
+              <div className="flex justify-center">
+                <VisualQuestionBoard visualData={current.visualData} size={228} />
+              </div>
+            ) : null}
           </div>
+        )}
+
+        {/* Şıklar (4 ve 5 şıklı uyumlu simetrik düzen) */}
+        <div
+          className={`grid gap-3 ${
+            current.options.length === 5
+              ? 'grid-cols-2 sm:grid-cols-5'
+              : 'grid-cols-2 sm:grid-cols-4'
+          }`}
+        >
+          {current.options.map((option, optIdx) => {
+            const isCorrectOpt = isAnswered && option.id === current.correctOptionId;
+            const isWrongSelected = isAnswered && selectedId === option.id && !isCorrectOpt;
+
+            let btnStyle =
+              'bg-white border-slate-200 text-slate-800 hover:border-indigo-400 hover:bg-indigo-50/30';
+            if (isCorrectOpt) {
+              btnStyle =
+                'bg-emerald-50 border-emerald-500 text-emerald-900 ring-2 ring-emerald-200 feedback-pop';
+            } else if (isWrongSelected) {
+              btnStyle =
+                'bg-rose-50 border-rose-500 text-rose-900 ring-2 ring-rose-200 feedback-shake';
+            } else if (isAnswered) {
+              btnStyle = 'bg-white border-slate-200 opacity-50';
+            }
+
+            const spanLastOnMobile =
+              current.options.length === 5 && optIdx === 4 ? 'col-span-2 sm:col-span-1' : '';
+
+            return (
+              <button
+                key={option.id}
+                type="button"
+                disabled={isAnswered || (category === 'memory' && showMemorySequence)}
+                onClick={() => handleAnswer(option.id)}
+                className={`relative min-h-24 p-3.5 rounded-2xl border-2 text-lg font-extrabold flex items-center justify-center gap-2 cursor-pointer disabled:cursor-default transition ${btnStyle} ${spanLastOnMobile}`}
+              >
+                <span className="absolute top-2 left-2.5 text-xs font-extrabold text-slate-400">
+                  {option.id}
+                </span>
+                <VisualAnswer option={option} size={92} />
+              </button>
+            );
+          })}
         </div>
 
-        <div className="h-2 bg-slate-200 rounded-full overflow-hidden">
-          <div className="h-full bg-indigo-600" style={{ width: `${((index + 1) / questions.length) * 100}%` }} />
-        </div>
+        {/* Klavye ipucu (yalnızca masaüstü) */}
+        {!isAnswered && !(category === 'memory' && showMemorySequence) && (
+          <p className="hidden sm:block text-center text-[11px] font-medium text-slate-400">
+            İpucu: Klavyeden 1–{current.options.length} veya A–{current.options[current.options.length - 1]?.id} tuşlarıyla seçebilirsin.
+          </p>
+        )}
 
-        <div className="bg-white rounded-3xl border border-slate-200 p-6 text-center">
-          {category === 'memory' && (
-            <div className="mb-3 rounded-xl bg-rose-50 border border-rose-200 p-3 font-bold text-rose-900">
-              {showMemorySequence
-                ? 'Deseni dikkatlice incele.'
-                : 'Desen gizlendi. Değişen yeri veya sırayı hatırla.'}
+        {/* Yapışkan Sonuç ve Sonraki Soru Çubuğu */}
+        {isAnswered && (
+          <div
+            className={`sticky bottom-2 z-30 shadow-xl p-4 rounded-2xl border-2 flex flex-col sm:flex-row items-center justify-between gap-3 ${
+              isCorrect ? 'bg-emerald-50 border-emerald-300' : 'bg-amber-50 border-amber-300'
+            }`}
+          >
+            <div className="flex items-start gap-2.5 w-full">
+              {isCorrect ? (
+                <CheckCircle2 size={24} className="text-emerald-600 shrink-0 mt-0.5" />
+              ) : (
+                <XCircle size={24} className="text-amber-600 shrink-0 mt-0.5" />
+              )}
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span
+                    className={`font-extrabold text-sm sm:text-base ${
+                      isCorrect ? 'text-emerald-900' : 'text-amber-950'
+                    }`}
+                  >
+                    {isCorrect
+                      ? 'Harika! Doğru Cevap (+10 ⭐)'
+                      : `Doğru Cevap: ${current.correctOptionId} şıkkı`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => voiceService.speak(current.explanation)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/90 border border-slate-200 text-xs font-bold text-slate-700 hover:bg-white cursor-pointer"
+                  >
+                    <Volume2 size={13} /> Çözümü Dinle
+                  </button>
+                </div>
+                <p className="text-xs sm:text-sm text-slate-700 mt-1 leading-relaxed">
+                  {current.explanation}
+                </p>
+              </div>
             </div>
-          )}
-          <p className="text-xl font-extrabold text-slate-900">{current.promptText}</p>
-          {current.visualData && (category !== 'memory' || showMemorySequence) && (
-            <div className="mt-4 flex justify-center">
-              <VisualQuestionBoard visualData={current.visualData} size={220} />
-            </div>
-          )}
-        </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          {current.options.map((option) => (
             <button
-              key={option.id}
-              disabled={selectedId !== null || (category === 'memory' && showMemorySequence)}
-              onClick={() => handleAnswer(option.id)}
-              className={`min-h-20 rounded-2xl border-2 text-lg font-black ${
-                selectedId && option.id === current.correctOptionId
-                  ? 'bg-emerald-50 border-emerald-500 text-emerald-800'
-                  : selectedId === option.id
-                  ? 'bg-rose-50 border-rose-500 text-rose-800'
-                  : 'bg-white border-slate-200 text-slate-800'
-              }`}
+              type="button"
+              onClick={handleNext}
+              className="w-full sm:w-auto px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer whitespace-nowrap"
             >
-              <span className="mr-2 text-xs text-slate-400">{option.id}</span>
-              <VisualAnswer option={option} size={96} />
-            </button>
-          ))}
-        </div>
-
-        {selectedId && (
-          <div className="space-y-3">
-            <div className="rounded-2xl border border-indigo-100 bg-indigo-50 p-4 text-sm text-indigo-950">
-              <strong>Açıklama:</strong> {current.explanation}
-            </div>
-            <button onClick={handleNext} className="w-full py-3.5 rounded-2xl bg-indigo-600 text-white font-bold flex justify-center gap-2">
-              {index + 1 < questions.length ? 'Sonraki Soru' : 'Özeti Gör'} <ArrowRight size={18} />
+              {index + 1 < questions.length ? 'Sonraki Soru' : 'Özeti Gör'} <ArrowRight size={17} />
             </button>
           </div>
         )}

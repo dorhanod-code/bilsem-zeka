@@ -581,3 +581,95 @@ test('tablet simulation rejects unsupported grades and question counts', async (
   assert.throws(() => generateTabletSimulationQuestions(5, 40), RangeError);
   assert.throws(() => generateTabletSimulationQuestions(2, 45), RangeError);
 });
+
+test('visual classification (odd-one-out) produces unique visual options across all grades and levels', async () => {
+  const { makeLogicQuestion } = await import(logicUrl);
+  for (const grade of [1, 2, 3, 4]) {
+    for (let level = 1; level <= 5; level += 1) {
+      const q = makeLogicQuestion('visual_classification', grade, level + grade, level);
+      assert.equal(q.category, 'visual_classification');
+      assert.equal(q.options.length, grade <= 2 ? 4 : 5);
+      assert.equal(q.options.filter((o) => o.id === q.correctOptionId).length, 1);
+      assert.equal(
+        new Set(q.options.map((o) => JSON.stringify(o.visualData))).size,
+        q.options.length
+      );
+      assert.ok(q.questionData.ruleMode);
+    }
+  }
+});
+
+test('visual attention covers target counting, spot-the-difference, and segment progression', async () => {
+  const { makeLogicQuestion } = await import(logicUrl);
+  const seenModes = new Set();
+  for (const grade of [1, 2, 3, 4]) {
+    for (let index = 0; index < 3; index += 1) {
+      const q = makeLogicQuestion('visual_attention', grade, index, 3);
+      seenModes.add(q.questionData.mode);
+      assert.equal(q.options.length, grade <= 2 ? 4 : 5);
+      assert.equal(q.options.filter((o) => o.id === q.correctOptionId).length, 1);
+      assert.equal(
+        new Set(q.options.map((o) => JSON.stringify(o.visualData || o.value))).size,
+        q.options.length
+      );
+    }
+  }
+  assert.deepEqual(seenModes, new Set(['count_target', 'spot_difference', 'visual_progression']));
+});
+
+test('matrix engine includes valid segment union and XOR rules for grades 2-4', async () => {
+  const { generateMatrixQuestion } = await import(matrixUrl);
+  let sawUnion = false;
+  let sawXor = false;
+  for (let i = 0; i < 120; i += 1) {
+    const q3 = generateMatrixQuestion(3, 3);
+    if (q3.ruleType === 'segment_union') {
+      sawUnion = true;
+      assert.equal(q3.options.filter((o) => o.id === q3.correctOptionId).length, 1);
+    }
+    const q4 = generateMatrixQuestion(3, 4);
+    if (q4.ruleType === 'segment_xor') {
+      sawXor = true;
+      assert.equal(q4.options.filter((o) => o.id === q4.correctOptionId).length, 1);
+    }
+  }
+  assert.equal(sawUnion, true);
+  assert.equal(sawXor, true);
+});
+
+test('memory engine supports recall_present and position_recall modes at index >= 3', async () => {
+  const { makeLogicQuestion } = await import(logicUrl);
+  const recallQ = makeLogicQuestion('memory', 2, 3, 2);
+  assert.equal(recallQ.questionData.mode, 'recall_present');
+  assert.equal(recallQ.options.filter((o) => o.id === recallQ.correctOptionId).length, 1);
+
+  const posQ = makeLogicQuestion('memory', 3, 4, 3);
+  assert.equal(posQ.questionData.mode, 'position_recall');
+  const correctPos = posQ.options.find((o) => o.id === posQ.correctOptionId);
+  assert.equal(correctPos.visualData.cell, posQ.questionData.targetCell);
+});
+
+test('shadow reflection includes double reflection for advanced grades and levels', async () => {
+  const { makeLogicQuestion } = await import(logicUrl);
+  const q = makeLogicQuestion('shadow_reflection', 3, 3, 4);
+  assert.equal(q.questionData.mode, 'reflection');
+  assert.equal(q.questionData.axis, 'double');
+  assert.equal(q.visualData.mirrorAxis, 'double');
+  assert.equal(q.options.filter((o) => o.id === q.correctOptionId).length, 1);
+});
+
+test('workshop engine supports auditory_memory and melody_ear across all levels', async () => {
+  const { makeWorkshopRound } = await import(workshopUrl);
+  for (const grade of [1, 2, 3, 4]) {
+    for (let level = 1; level <= 5; level += 1) {
+      const aud = makeWorkshopRound('auditory_memory', grade, level, 1);
+      assert.ok(aud.spokenItems.length >= 2);
+      assert.ok(aud.expectedAnswer.length >= 2);
+      if (level === 5) assert.equal(aud.mode, 'letter_number');
+
+      const mel = makeWorkshopRound('melody_ear', grade, level, 1);
+      assert.ok(Array.isArray(mel.phraseA) && mel.phraseA.length >= 3);
+      assert.ok(mel.options.some((opt) => opt.id === mel.answer));
+    }
+  }
+});

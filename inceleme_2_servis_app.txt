@@ -1,4 +1,4 @@
-﻿
+
 ===== C:\Users\durak\OneDrive\Belgeler\GitHub\bilsem-zeka\src\App.jsx =====
 import { lazy, Suspense, useState, useEffect, useRef, useCallback } from 'react';
 import {

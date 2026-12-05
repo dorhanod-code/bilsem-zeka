@@ -1,12 +1,6 @@
-export const STARTER_AVATARS = [
-  { emoji: '🐱', name: 'Bilsem Kedisi' },
-  { emoji: '🦊', name: 'Tilki' },
-  { emoji: '🦉', name: 'Baykuş' },
-  { emoji: '🦁', name: 'Aslan' },
-  { emoji: '🐼', name: 'Panda' },
-  { emoji: '🚀', name: 'Roket' },
-  { emoji: '🦄', name: 'Tekboynuz' },
-];
+import { STARTER_AVATARS } from './avatars';
+
+export { STARTER_AVATARS };
 
 export const SECRET_AVATARS = [
   {

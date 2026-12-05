@@ -1,0 +1,8 @@
+{
+  "name": "BİLSEM Zeka Atölyesi",
+  "description": "İlkokul 1–3. sınıf ve İleri Gelişim seviyesi için görsel muhakeme, hafıza, şifreleme, 3B uzamsal düşünme ve çocuklara özel sesli rehberlik sunan BİLSEM hazırlık atölyesi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

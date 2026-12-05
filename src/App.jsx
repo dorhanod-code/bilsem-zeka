@@ -1,14 +1,11 @@
 import { lazy, Suspense, useState, useEffect, useRef, useCallback } from 'react';
 import {
   Volume2,
-  VolumeX,
   Star,
   ArrowLeft,
-  Plus,
   CheckCircle2,
   XCircle,
   ArrowRight,
-  Trash2,
   Lock,
   Award,
   Timer,
@@ -18,7 +15,8 @@ import {
   RotateCcw,
   Gift,
 } from 'lucide-react';
-import { GRADE_RULES } from './config/gradeRules';
+import { GRADE_RULES, getGradeLabel } from './config/gradeRules';
+import { getAvatarMeta } from './config/avatars';
 import { DAILY_GIFT_AVATAR, getRewardForStep } from './config/rewards';
 import { storageService, getProfileBadges } from './services/storageService';
 import { voiceService } from './services/voiceService';
@@ -46,7 +44,17 @@ import { AuditCenterModal } from './components/AuditCenterModal';
 import { FlagQuestionButton } from './components/FlagQuestionButton';
 import { useEscapeKey } from './hooks/useEscapeKey';
 import { useDialogFocus } from './hooks/useDialogFocus';
-import { AnimatedAvatar } from './components/AnimatedAvatar';
+import { useGameKeyboard } from './hooks/useGameKeyboard';
+import { GameHeader } from './components/GameHeader';
+import { MemoryCountdownBar } from './components/MemoryCountdownBar';
+import { WelcomeStudio } from './components/WelcomeStudio';
+import {
+  HelperAvatarProvider,
+  useHelperAvatar,
+  useHelperAvatarSession,
+} from './context/HelperAvatarContext';
+import { HelperAvatarDock } from './components/HelperAvatar';
+import { buildGuidingHint } from './config/pedagogicalHelper';
 
 const SymmetryGame = lazy(() =>
   import('./components/SymmetryGame').then((module) => ({ default: module.SymmetryGame }))
@@ -67,7 +75,6 @@ const TabletSimulation = lazy(() =>
   import('./components/TabletSimulation').then((module) => ({ default: module.TabletSimulation }))
 );
 
-const AVATARS = ['🐱', '🦊', '🦉', '🦁', '🐼', '🚀', '🦄'];
 const TOUR_LENGTH = 10;
 const EXAM_LENGTH = 10;
 
@@ -91,11 +98,46 @@ function buildNextAdventureDaily(profile) {
   };
 }
 
+const SPACED_REVIEW_ELIGIBLE = new Set([
+  'matrix',
+  'analogy',
+  'visual_classification',
+  'visual_attention',
+  'cipher',
+  'part_whole',
+  'spatial',
+  'shadow_reflection',
+  'number_sequence',
+  'verbal_antonym',
+]);
+
 function buildAdventureBatch(profile, node) {
   const count = node.questionCount || 5;
   const categories = TEST_MODULES.filter((module) => module.active).map((module) => module.id);
-  const plan = createAdaptiveCategoryPlan(profile, categories, count);
   const questions = [];
+
+  // Aralıklı tekrar: Hata Kutusundaki uygun sorulardan en fazla 1 tanesini otomatik olarak tura karıştır
+  const reviewableMistakes = (profile.mistakes || []).filter(
+    (entry) =>
+      entry?.question &&
+      SPACED_REVIEW_ELIGIBLE.has(entry.question.category) &&
+      Array.isArray(entry.question.options) &&
+      entry.question.options.length > 0 &&
+      entry.question.correctOptionId
+  );
+  if (reviewableMistakes.length > 0 && count >= 4) {
+    const oldestFirst = [...reviewableMistakes].reverse();
+    const chosen = oldestFirst[0];
+    questions.push({
+      ...chosen.question,
+      id: `${chosen.question.id}_sr_${Date.now()}`,
+      spacedReview: true,
+      mistakeRecordId: chosen.id,
+    });
+  }
+
+  const remainingCount = Math.max(0, count - questions.length);
+  const plan = createAdaptiveCategoryPlan(profile, categories, remainingCount);
   plan.forEach((category) => {
     questions.push(generateAdventureQuestion(profile, category, questions));
   });
@@ -144,9 +186,18 @@ function generateAdventureQuestion(profile, category, existingQuestions = []) {
 
 function buildExamBatch(grade, count) {
   const questions = [];
-  const matrixCount = Math.ceil(count * 0.5);
-  const cipherCount = Math.ceil(count * 0.25);
-  const partWholeCount = count - matrixCount - cipherCount;
+  const matrixCount = Math.max(2, Math.round(count * 0.24));
+  const cipherCount = Math.max(1, Math.round(count * 0.16));
+  const partWholeCount = Math.max(1, Math.round(count * 0.14));
+  const remaining = Math.max(0, count - matrixCount - cipherCount - partWholeCount);
+  const extraCategories = [
+    'visual_classification',
+    'visual_attention',
+    'analogy',
+    'spatial',
+    'shadow_reflection',
+    'number_sequence',
+  ];
 
   for (let chunkStart = 0; chunkStart < matrixCount; chunkStart += 10) {
     const chunk = Math.min(10, matrixCount - chunkStart);
@@ -172,7 +223,15 @@ function buildExamBatch(grade, count) {
     }
   }
 
-  return questions.sort((a, b) => (a.difficulty || a.level || 1) - (b.difficulty || b.level || 1));
+  for (let idx = 0; idx < remaining; idx += 1) {
+    const category = extraCategories[idx % extraCategories.length];
+    const level = Math.min(5, Math.floor((idx * 5) / Math.max(1, remaining)) + 1);
+    questions.push(makeLogicQuestion(category, grade, idx + 1, level));
+  }
+
+  return questions
+    .slice(0, count)
+    .sort((a, b) => (a.difficulty || a.level || 1) - (b.difficulty || b.level || 1));
 }
 
 function QuestionBoard({ visualData, accent = 'indigo', compact = false, blankMark = true }) {
@@ -183,6 +242,20 @@ function QuestionBoard({ visualData, accent = 'indigo', compact = false, blankMa
   const blankText = accent === 'rose' ? 'text-rose-500' : 'text-indigo-500';
   const boardPadding = compact ? 'p-1 rounded-xl' : 'p-5 sm:p-7 rounded-3xl';
   const cellSize = compact ? 'w-9 h-9 rounded-lg' : 'w-20 h-20 sm:w-24 sm:h-24 rounded-2xl';
+
+  if (
+    visualData?.relationStyle === 'analogy' ||
+    visualData?.layout === 'attention_search' ||
+    visualData?.layout === 'memory_change' ||
+    visualData?.mirrorAxis ||
+    visualData?.kind
+  ) {
+    return (
+      <div className={`bg-white ${boardPadding} shadow-sm border border-slate-200 flex justify-center`}>
+        <VisualQuestionBoard visualData={visualData} size={compact ? 80 : 220} compact={compact} blankMark={blankMark} />
+      </div>
+    );
+  }
 
   if (visualData?.layout === 'sequence') {
     const seq = visualData.sequence || [];
@@ -238,11 +311,54 @@ function QuestionBoard({ visualData, accent = 'indigo', compact = false, blankMa
   );
 }
 
+function AppScreenHelperBridge({ config }) {
+  useHelperAvatarSession(config);
+  return null;
+}
+
 export default function App() {
   const [profiles, setProfiles] = useState(() => storageService.getProfiles());
   const [activeProfile, setActiveProfile] = useState(() => storageService.getActiveProfile());
-  const [screen, setScreen] = useState(() => (storageService.getActiveProfile() ? 'home' : 'profiles'));
+
+  const refreshProfiles = useCallback(() => {
+    setProfiles(storageService.getProfiles());
+    setActiveProfile(storageService.getActiveProfile());
+  }, []);
+
+  const handleSetSpeechEnabled = useCallback(
+    (enabled) => {
+      const latest = storageService.getActiveProfile();
+      if (!latest) return;
+      storageService.updateProfileSettings(latest.id, {
+        speechEnabled: enabled,
+        voiceEnabled: enabled,
+        sfxEnabled: enabled,
+      });
+      refreshProfiles();
+    },
+    [refreshProfiles]
+  );
+
+  return (
+    <HelperAvatarProvider
+      activeProfile={activeProfile}
+      onSetSpeechEnabled={handleSetSpeechEnabled}
+    >
+      <AppContent
+        profiles={profiles}
+        activeProfile={activeProfile}
+        setActiveProfile={setActiveProfile}
+        refreshProfiles={refreshProfiles}
+      />
+      <HelperAvatarDock />
+    </HelperAvatarProvider>
+  );
+}
+
+function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles }) {
+  const [screen, setScreen] = useState(() => (activeProfile ? 'home' : 'profiles'));
   const [homeTab, setHomeTab] = useState('adventure');
+  const { celebrateCorrect, encourageWrong, announceSummary } = useHelperAvatar();
 
   // Modallar
   const [showBadges, setShowBadges] = useState(false);
@@ -254,12 +370,6 @@ export default function App() {
   const [showAudit, setShowAudit] = useState(false);
   const [finalChestReward, setFinalChestReward] = useState(null);
 
-  // Yeni profil formu
-  const [newName, setNewName] = useState('');
-  const [newGrade, setNewGrade] = useState(1);
-  const [newAvatar, setNewAvatar] = useState('🐱');
-  const [profileCreateError, setProfileCreateError] = useState('');
-
   // Matris & Macera Turu durumu
   const [activeAdventureNode, setActiveAdventureNode] = useState(null);
   const [adventureDiscovery, setAdventureDiscovery] = useState(null);
@@ -268,11 +378,12 @@ export default function App() {
   const [tourIndex, setTourIndex] = useState(0);
   const [tourSelectedId, setTourSelectedId] = useState(null);
   const [tourCorrect, setTourCorrect] = useState(0);
+  const [tourStreak, setTourStreak] = useState(0);
   const [tourTimeMs, setTourTimeMs] = useState(0);
   const [tourResult, setTourResult] = useState(null);
   const [tourCategoryResults, setTourCategoryResults] = useState({});
   const [memoryPreview, setMemoryPreview] = useState({ key: null, hidden: true });
-  const questionStartRef = useRef(Date.now());
+  const questionStartRef = useRef(0);
 
   // Deneme Sınavı durumu
   const [activeExamMeta, setActiveExamMeta] = useState({
@@ -304,11 +415,6 @@ export default function App() {
       : null;
   const memoryPreviewDurationMs =
     (activeMemoryQuestion?.questionData?.previewDurationSec || 5) * 1000;
-
-  const refreshProfiles = useCallback(() => {
-    setProfiles(storageService.getProfiles());
-    setActiveProfile(storageService.getActiveProfile());
-  }, []);
 
   const submitExamAnswer = useCallback((optId) => {
     const currentQ = examQuestions[examIndex];
@@ -345,10 +451,20 @@ export default function App() {
       refreshProfiles();
       if (activeProfile.voiceEnabled) soundService.playFanfare();
       setScreen('exam_result');
+      window.setTimeout(() => {
+        announceSummary({
+          areaTitle: activeExamMeta.title || 'BİLSEM Deneme Sınavı',
+          category: 'exam',
+          correct: summary.correct,
+          total: summary.total,
+          studentName: activeProfile.name,
+        });
+      }, 450);
     }
   }, [
     activeExamMeta,
     activeProfile,
+    announceSummary,
     examIndex,
     examQuestions,
     examResults,
@@ -364,15 +480,25 @@ export default function App() {
 
   useEffect(() => {
     if (!activeProfile) return;
-    soundService.setVolume(
-      activeProfile.voiceEnabled ? (activeProfile.soundVolume ?? 0.7) : 0
-    );
+    const sfxEnabled = activeProfile.sfxEnabled ?? activeProfile.voiceEnabled ?? true;
+    const speechEnabled = activeProfile.speechEnabled ?? activeProfile.voiceEnabled ?? true;
+    const vol = typeof activeProfile.soundVolume === 'number' ? activeProfile.soundVolume : 0.7;
+    soundService.configure({ enabled: sfxEnabled, volume: vol });
+    voiceService.configure({
+      enabled: speechEnabled,
+      rate: activeProfile.speechRate || 'normal',
+      volume: Math.min(1, vol + 0.15),
+      voiceProfileId: activeProfile.voiceProfileId,
+      deviceVoiceName: activeProfile.deviceVoiceName || '',
+      grade: activeProfile.grade,
+    });
   }, [activeProfile]);
 
   useEffect(() => {
     if (!memoryPreviewKey) return undefined;
     const timer = window.setTimeout(() => {
       setMemoryPreview({ key: memoryPreviewKey, hidden: true });
+      soundService.playMemoryHide();
     }, memoryPreviewDurationMs);
     return () => window.clearTimeout(timer);
   }, [memoryPreviewKey, memoryPreviewDurationMs]);
@@ -381,12 +507,15 @@ export default function App() {
     return () => voiceService.stop();
   }, [screen]);
 
-  // Deneme geri sayım zamanlayıcısı
+  // Deneme geri sayım zamanlayıcısı (son 5 saniyede yumuşak tik uyarısı)
   useEffect(() => {
     if (screen !== 'exam_running') return undefined;
     if (examTimeLeft <= 0) {
       submitExamAnswer(null);
       return undefined;
+    }
+    if (examTimeLeft <= 5) {
+      soundService.playTick();
     }
     const timer = setInterval(() => {
       setExamTimeLeft((t) => t - 1);
@@ -397,59 +526,74 @@ export default function App() {
   const handleToggleVoice = () => {
     if (!activeProfile) return;
     const nextVal = !activeProfile.voiceEnabled;
+    const vol = activeProfile.soundVolume ?? 0.7;
+    soundService.configure({ enabled: nextVal, volume: vol });
+    voiceService.configure({ enabled: nextVal, rate: activeProfile.speechRate || 'normal', volume: Math.min(1, vol + 0.15) });
     if (!nextVal) {
       voiceService.stop();
-      soundService.setVolume(0);
     } else {
-      soundService.setVolume(activeProfile.soundVolume ?? 0.7);
       soundService.playClick();
     }
-    storageService.updateProfileSettings(activeProfile.id, { voiceEnabled: nextVal });
+    storageService.updateProfileSettings(activeProfile.id, {
+      voiceEnabled: nextVal,
+      sfxEnabled: nextVal,
+      speechEnabled: nextVal,
+    });
     refreshProfiles();
   };
 
-  const handleCreateProfile = (e) => {
-    e.preventDefault();
-    if (!newName.trim()) return;
+  const handleUpdateAudioSettings = (patch) => {
+    if (!activeProfile) return;
+    storageService.updateProfileSettings(activeProfile.id, patch);
+    refreshProfiles();
+  };
+
+  const handleCreateProfile = ({ name, grade, avatar, voiceProfileId }) => {
+    if (!name?.trim()) return { error: 'Lütfen öğrencinin adını yaz.' };
     let created;
     try {
       created = storageService.createProfile({
-        name: newName,
-        grade: newGrade,
-        avatar: newAvatar,
+        name,
+        grade,
+        avatar,
+        voiceProfileId,
       });
     } catch (error) {
-      setProfileCreateError(error.message || 'Profil oluşturulamadı.');
-      return;
+      return { error: error.message || 'Profil oluşturulamadı.' };
     }
-    setProfileCreateError('');
     soundService.playClick();
-    setNewName('');
     refreshProfiles();
     setActiveProfile(created);
     setScreen('home');
-    if (created.avatar === '🐱' && created.voiceEnabled) {
+    if (created.voiceEnabled) {
+      const mascot = getAvatarMeta(created.avatar);
       sessionStorage.setItem(`bilsem_cat_welcome_${created.id}`, 'shown');
       window.setTimeout(() => {
         voiceService.speak(
-          `Merhaba ${created.name}! Ben Bilsem kedin. Matris, şifreleme, parça bütün ve eğlenceli oyunlarla bugün zekanı geliştirebilirsin.`,
-          { rate: 0.88 }
+          `Merhaba ${created.name}! Ben ${mascot.label}. Matris, şifreleme, parça bütün ve eğlenceli oyunlarla bugün zekânı geliştirebilirsin.`,
+          { voiceProfileId: created.voiceProfileId, grade: created.grade, tone: 'welcome' }
         );
       }, 700);
     }
+    return { ok: true };
   };
 
-  const handleSelectProfile = (profile) => {
+  const handleSelectProfile = (profile, preferredVoiceId) => {
     soundService.playClick();
+    const effectiveVoiceId = preferredVoiceId || profile.voiceProfileId;
+    if (preferredVoiceId && preferredVoiceId !== profile.voiceProfileId) {
+      storageService.updateProfileSettings(profile.id, { voiceProfileId: preferredVoiceId });
+    }
     storageService.setActiveProfile(profile.id);
     refreshProfiles();
     setScreen('home');
-    if (profile.avatar === '🐱' && profile.voiceEnabled) {
+    if (profile.speechEnabled ?? profile.voiceEnabled) {
+      const mascot = getAvatarMeta(profile.avatar);
       sessionStorage.setItem(`bilsem_cat_welcome_${profile.id}`, 'shown');
       window.setTimeout(() => {
         voiceService.speak(
-          `Tekrar hoş geldin ${profile.name}! Bilsem kedin bugün seninle matris, şifreleme, parça bütün ve atölye oyunlarını keşfedebilir.`,
-          { rate: 0.88 }
+          `Tekrar hoş geldin ${profile.name}! ${mascot.label} bugün seninle yeni görevleri keşfetmeye hazır.`,
+          { voiceProfileId: effectiveVoiceId, grade: profile.grade, tone: 'welcome' }
         );
       }, 700);
     }
@@ -506,7 +650,9 @@ export default function App() {
       spatial: ['Uzamsal Düşünme İpucu', 'Küp yığınlarında görünmeyen alt küpleri de say; görünüş sorularında her sırayı dikkatle karşılaştır.'],
       shadow_reflection: ['Gölge ve Yansıma İpucu', 'Ayna eksenini belirle; yatay ve dikey yansımada değişen yönleri ayrı düşün.'],
       number_sequence: ['Sayı Dizisi İpucu', 'Ardışık sayılar arasındaki artış veya azalış miktarını karşılaştır.'],
-      verbal_antonym: ['Kelime İpucu', 'Kelimenin anlamını düşün ve ona karşıt olan anlamı seç.'],
+      verbal_antonym: ['Sözel Akıl Yürütme İpucu', 'Kelimeler arasındaki kategori, benzeşim veya karşıtlık ilişkisini dikkatle incele.'],
+      visual_classification: ['Görsel Sınıflandırma İpucu', 'Seçeneklerin çoğunda ortak olan özelliği bul; yalnızca tek bir şık bu kuralı bozar.'],
+      visual_attention: ['Görsel Dikkat İpucu', 'Tabloyu satır satır dikkatle tara; hedef şeklin rengini ve yönünü birlikte kontrol et.'],
     };
     const [hintTitle, hintText] = hints[firstCategory] || [
       `${module?.title || 'Beceri'} İpucu`,
@@ -525,6 +671,7 @@ export default function App() {
     setTourIndex(0);
     setTourSelectedId(null);
     setTourCorrect(0);
+    setTourStreak(0);
     setTourCategoryResults({});
     setTourTimeMs(0);
     setTourResult(null);
@@ -532,12 +679,7 @@ export default function App() {
 
   };
 
-  useEffect(() => {
-    const currentQuestion = tourQuestions[tourIndex];
-    if (screen === 'practice_matrix' && activeProfile?.voiceEnabled && currentQuestion?.voiceText) {
-      voiceService.speak(currentQuestion.voiceText);
-    }
-  }, [screen, activeProfile?.voiceEnabled, tourQuestions, tourIndex]);
+  // Soru seslendirmesi merkezi HelperAvatarContext tarafından yönetilir.
 
   const grantStepChestReward = (step, advanceMap = true) => {
     const latest = storageService.getActiveProfile() || activeProfile;
@@ -637,6 +779,7 @@ export default function App() {
     setTourIndex(0);
     setTourSelectedId(null);
     setTourCorrect(0);
+    setTourStreak(0);
     setTourTimeMs(0);
     setTourResult(null);
     questionStartRef.current = Date.now();
@@ -652,7 +795,12 @@ export default function App() {
     const isCorrect = optId === currentQ.correctOptionId;
     const elapsed = Date.now() - questionStartRef.current;
 
-    if (isCorrect) setTourCorrect((c) => c + 1);
+    if (isCorrect) {
+      setTourCorrect((c) => c + 1);
+      setTourStreak((s) => s + 1);
+    } else {
+      setTourStreak(0);
+    }
     const category = currentQ.category || 'matrix';
     setTourCategoryResults((previous) => {
       const current = previous[category] || { correct: 0, total: 0 };
@@ -672,23 +820,30 @@ export default function App() {
       responseTimeMs: elapsed,
       question: currentQ,
     });
+    if (isCorrect && currentQ.spacedReview && currentQ.mistakeRecordId) {
+      storageService.resolveMistake(activeProfile.id, currentQ.mistakeRecordId, {
+        awardPoints: false,
+      });
+    }
     refreshProfiles();
 
+    const nextStreak = isCorrect ? tourStreak + 1 : 0;
     if (activeProfile.voiceEnabled) {
-      if (isCorrect) soundService.playCorrect();
+      if (isCorrect) soundService.playCorrect(nextStreak);
       else soundService.playWrong();
-
-      setTimeout(() => {
-        voiceService.speak(isCorrect ? 'Harika, doğru cevap!' : cipherTextForSpeech(currentQ.explanation));
-      }, 280);
     }
+    window.setTimeout(() => {
+      if (isCorrect) celebrateCorrect(nextStreak);
+      else encourageWrong(currentQ.category || 'matrix');
+    }, 220);
   };
 
   const handleNextTourQuestion = () => {
+    voiceService.stop();
     if (tourIndex + 1 < tourQuestions.length) {
       const nextIdx = tourIndex + 1;
       let nextQuestion = tourQuestions[nextIdx];
-      if (activeAdventureNode) {
+      if (activeAdventureNode && !nextQuestion?.spacedReview) {
         const latestProfile = storageService.getActiveProfile() || activeProfile;
         const existingQuestions = tourQuestions.filter((_, index) => index !== nextIdx);
         nextQuestion = generateAdventureQuestion(
@@ -706,9 +861,6 @@ export default function App() {
 
       if (activeProfile?.voiceEnabled) {
         soundService.playClick();
-        if (nextQuestion?.voiceText) {
-          voiceService.speak(nextQuestion.voiceText);
-        }
       }
     } else if (activeAdventureNode) {
       const latest = storageService.getActiveProfile() || activeProfile;
@@ -777,6 +929,15 @@ export default function App() {
       });
       if (latest?.voiceEnabled) soundService.playFanfare();
       setScreen('practice_tour_done');
+      window.setTimeout(() => {
+        announceSummary({
+          areaTitle: activeAdventureNode.title || 'Macera Görevi',
+          category: 'matrix',
+          correct: tourCorrect,
+          total,
+          studentName: latest?.name,
+        });
+      }, 450);
     } else {
       const outcome = storageService.recordTourCompletion(activeProfile.id, {
         category: 'matrix',
@@ -794,6 +955,15 @@ export default function App() {
       refreshProfiles();
       if (activeProfile?.voiceEnabled) soundService.playFanfare();
       setScreen('practice_tour_done');
+      window.setTimeout(() => {
+        announceSummary({
+          areaTitle: 'Matris ve Örüntü',
+          category: 'matrix',
+          correct: tourCorrect,
+          total: tourQuestions.length,
+          studentName: activeProfile?.name,
+        });
+      }, 450);
     }
   };
 
@@ -808,10 +978,6 @@ export default function App() {
     setMistakeSelectedId(null);
     setMistakeFixedCount(0);
     setScreen('review_mistakes');
-
-    if (activeProfile.voiceEnabled && queue[0]?.question?.voiceText) {
-      voiceService.speak(queue[0].question.voiceText);
-    }
   };
 
   const handleMistakeAnswer = (optId) => {
@@ -825,8 +991,10 @@ export default function App() {
       'rotate_look',
       'constellation',
       'memory_wheel',
+      'auditory_memory',
       'balance_scale',
       'rhythm_repeat',
+      'melody_ear',
     ];
     const isCorrect =
       reviewCategories.includes(q.category)
@@ -840,32 +1008,41 @@ export default function App() {
 
       if (activeProfile.voiceEnabled) {
         soundService.playCorrect();
-        setTimeout(() => {
-          voiceService.speak('Süpersin, bu soruyu artık doğru çözdün!');
-        }, 280);
       }
-    } else if (activeProfile.voiceEnabled) {
-      soundService.playWrong();
-      setTimeout(() => {
-        voiceService.speak(cipherTextForSpeech(q.explanation));
-      }, 280);
+      window.setTimeout(() => {
+        celebrateCorrect(1, 'Harika yakaladın! Bu soruyu artık çok güzel çözdün!');
+      }, 220);
+    } else {
+      if (activeProfile.voiceEnabled) {
+        soundService.playWrong();
+      }
+      window.setTimeout(() => {
+        encourageWrong(q.category || 'matrix');
+      }, 220);
     }
   };
 
   const handleNextMistake = () => {
+    voiceService.stop();
     if (mistakeIdx + 1 < mistakeQueue.length) {
       const nextIdx = mistakeIdx + 1;
       setMistakeIdx(nextIdx);
       setMistakeSelectedId(null);
       if (activeProfile?.voiceEnabled) {
         soundService.playClick();
-        if (mistakeQueue[nextIdx]?.question?.voiceText) {
-          voiceService.speak(mistakeQueue[nextIdx].question.voiceText);
-        }
       }
     } else {
       if (activeProfile?.voiceEnabled) soundService.playFanfare();
       setScreen('review_done');
+      window.setTimeout(() => {
+        announceSummary({
+          areaTitle: 'Hata Kutusu Tekrarı',
+          category: 'review',
+          correct: mistakeFixedCount,
+          total: mistakeQueue.length,
+          studentName: activeProfile?.name,
+        });
+      }, 450);
     }
   };
 
@@ -893,130 +1070,57 @@ export default function App() {
 
     if (activeProfile.voiceEnabled) {
       soundService.playClick();
-      voiceService.speak(`${meta.title} başladı. Sorular kolaydan zora ilerleyecek, başarılar!`);
     }
   };
 
+  const practiceMemoryHidden =
+    !activeTourQuestion ||
+    activeTourQuestion.category !== 'memory' ||
+    (memoryPreview.key === `practice_matrix:${activeTourQuestion.id}` && memoryPreview.hidden);
+
+  useGameKeyboard({
+    enabled: screen === 'practice_matrix' && Boolean(activeTourQuestion),
+    options: activeTourQuestion?.options || [],
+    canSelect: tourSelectedId === null && practiceMemoryHidden,
+    canNext: tourSelectedId !== null,
+    onSelect: handleTourAnswer,
+    onNext: handleNextTourQuestion,
+  });
+
+  const activeMistakeQ = mistakeQueue[mistakeIdx]?.question;
+  const mistakeMemoryHidden =
+    !activeMistakeQ ||
+    activeMistakeQ.category !== 'memory' ||
+    (memoryPreview.key === `review_mistakes:${activeMistakeQ.id}` && memoryPreview.hidden);
+
+  useGameKeyboard({
+    enabled: screen === 'review_mistakes' && Boolean(activeMistakeQ?.options?.length),
+    options: activeMistakeQ?.options || [],
+    canSelect: mistakeSelectedId === null && mistakeMemoryHidden,
+    canNext: mistakeSelectedId !== null,
+    onSelect: handleMistakeAnswer,
+    onNext: handleNextMistake,
+  });
+
+  useGameKeyboard({
+    enabled: screen === 'exam_running' && Boolean(examQuestions[examIndex]),
+    options: examQuestions[examIndex]?.options || [],
+    canSelect: true,
+    canNext: false,
+    onSelect: submitExamAnswer,
+  });
+
   // ==========================================
-  // EKRAN 1: PROFİL SEÇİMİ VE OLUŞTURMA
+  // EKRAN 1: PROFİL SEÇİMİ VE OLUŞTURMA (AYDINLIK STÜDYO + KEŞİF KAPISI)
   // ==========================================
   if (screen === 'profiles' || !activeProfile) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
-        <div className="w-full max-w-xl bg-white rounded-3xl shadow-sm border border-slate-200 p-6 sm:p-8">
-          <div className="text-center mb-6">
-            <span className="inline-block px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 font-semibold text-sm mb-2">
-              İlkokul 1 – 4. Sınıf
-            </span>
-            <h1 className="text-3xl font-extrabold text-slate-900">BİLSEM Zeka Atölyesi</h1>
-            <p className="text-slate-500 mt-1">Devam etmek için öğrenci profilini seç veya yeni oluştur.</p>
-          </div>
-
-          {profiles.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
-              {profiles.map((p) => (
-                <button
-                  key={p.id}
-                  onClick={() => handleSelectProfile(p)}
-                  className="flex items-center justify-between p-4 rounded-2xl border-2 border-slate-200 hover:border-indigo-500 hover:bg-indigo-50/40 transition text-left cursor-pointer"
-                >
-                  <div className="flex items-center gap-3">
-                    <AnimatedAvatar emoji={p.avatar} size="sm" />
-                    <div>
-                      <div className="font-bold text-slate-900">{p.name}</div>
-                      <div className="text-xs text-slate-500">
-                        {p.grade}. Sınıf • {GRADE_RULES[p.grade].programLabel} • ⭐ {p.stars}
-                      </div>
-                    </div>
-                  </div>
-                  <span
-                    onClick={(e) => handleDeleteProfile(e, p.id)}
-                    title="Profili Sil"
-                    className="p-2 text-slate-400 hover:text-red-600 rounded-lg"
-                  >
-                    <Trash2 size={18} />
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-
-          <form onSubmit={handleCreateProfile} className="space-y-4 border-t border-slate-100 pt-5">
-            <h2 className="font-bold text-slate-800 flex items-center gap-2">
-              <Plus size={18} className="text-indigo-600" /> Yeni Öğrenci Ekle
-            </h2>
-
-            <input
-              type="text"
-              value={newName}
-              onChange={(e) => {
-                setNewName(e.target.value);
-                setProfileCreateError('');
-              }}
-              placeholder="Öğrencinin adı..."
-              className="w-full px-4 py-3 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-lg"
-              required
-            />
-            {profileCreateError && (
-              <p role="alert" className="text-sm font-bold text-red-600">{profileCreateError}</p>
-            )}
-
-            <div>
-              <label className="block text-sm font-medium text-slate-600 mb-2">Sınıf Seçimi</label>
-              <div className="grid grid-cols-4 gap-2">
-                {[1, 2, 3, 4].map((g) => (
-                  <button
-                    type="button"
-                    key={g}
-                    onClick={() => setNewGrade(g)}
-                    className={`py-3 rounded-xl font-bold border-2 transition cursor-pointer ${
-                      newGrade === g
-                        ? 'bg-indigo-600 text-white border-indigo-600'
-                        : 'bg-white text-slate-700 border-slate-200 hover:border-indigo-300'
-                    }`}
-                  >
-                    <span>{g}. Sınıf</span>
-                    <span className="block text-[9px] leading-tight font-semibold">
-                      {g === 4 ? 'İleri Gelişim' : 'BİLSEM düzeyi'}
-                    </span>
-                  </button>
-                ))}
-              </div>
-              <p className="mt-2 text-xs text-slate-500">
-                {GRADE_RULES[newGrade].programLabel}
-                {newGrade === 4 && ' — 4. sınıf BİLSEM öğrenci tanılama sınav düzeyi değildir.'}
-              </p>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-slate-600 mb-2">Avatar</label>
-              <div className="flex gap-2 justify-between">
-                {AVATARS.map((av) => (
-                  <button
-                    type="button"
-                    key={av}
-                    onClick={() => setNewAvatar(av)}
-                    className={`w-12 h-12 text-2xl rounded-xl border-2 flex items-center justify-center transition cursor-pointer ${
-                      newAvatar === av ? 'border-indigo-600 bg-indigo-50 scale-105' : 'border-slate-200'
-                    }`}
-                  >
-                    {av === '🐱' ? (
-                      <AnimatedAvatar emoji={av} size="sm" motion="idle" />
-                    ) : av}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              className="w-full py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-lg shadow-sm transition cursor-pointer"
-            >
-              Başla
-            </button>
-          </form>
-        </div>
-      </div>
+      <WelcomeStudio
+        profiles={profiles}
+        onSelectProfile={handleSelectProfile}
+        onCreateProfile={handleCreateProfile}
+        onDeleteProfile={handleDeleteProfile}
+      />
     );
   }
 
@@ -1036,7 +1140,7 @@ export default function App() {
             if (activeProfile.voiceEnabled) soundService.playClick();
             setHomeTab(tab);
           }}
-          onToggleVoice={handleToggleVoice}
+          onUpdateAudioSettings={handleUpdateAudioSettings}
           onOpenBadges={() => setShowBadges(true)}
           onOpenWallet={() => setShowWallet(true)}
           onOpenParent={() => setShowParent(true)}
@@ -1047,6 +1151,8 @@ export default function App() {
             if (modId === 'matrix') openMatrixLevels();
             else if (modId === 'cipher') setScreen('game_cipher');
             else if (modId === 'analogy') setScreen('game_analogy');
+            else if (modId === 'visual_classification') setScreen('game_visual_classification');
+            else if (modId === 'visual_attention') setScreen('game_visual_attention');
             else if (modId === 'number_sequence') setScreen('game_number_sequence');
             else if (modId === 'verbal_antonym') setScreen('game_verbal_antonym');
             else if (modId === 'part_whole') setScreen('game_part_whole');
@@ -1060,8 +1166,10 @@ export default function App() {
               gameId === 'rotate_look' ||
               gameId === 'constellation' ||
               gameId === 'memory_wheel' ||
+              gameId === 'auditory_memory' ||
               gameId === 'balance_scale' ||
-              gameId === 'rhythm_repeat'
+              gameId === 'rhythm_repeat' ||
+              gameId === 'melody_ear'
             ) setScreen(`game_${gameId}`);
           }}
           onStartExam={(exam) => startMiniExam(exam)}
@@ -1080,6 +1188,7 @@ export default function App() {
             onEquipAvatar={handleEquipAvatar}
             onRedeemCoupon={handleRedeemCoupon}
             onSaveCustomCoupons={handleSaveCustomCoupons}
+            onUpdateAudioSettings={handleUpdateAudioSettings}
           />
         )}
 
@@ -1128,6 +1237,7 @@ export default function App() {
           <ParentModal
             profile={activeProfile}
             onClose={() => setShowParent(false)}
+            onCloudSynced={refreshProfiles}
             onExportBackup={() => storageService.createBackup()}
             onImportBackup={(backup) => {
               storageService.restoreBackup(backup);
@@ -1140,6 +1250,12 @@ export default function App() {
             onResetStats={() => {
               storageService.resetProfileStats(activeProfile.id);
               refreshProfiles();
+            }}
+            onDeleteProfile={(profileId) => {
+              storageService.deleteProfile(profileId);
+              setShowParent(false);
+              refreshProfiles();
+              setScreen('profiles');
             }}
           />
         )}
@@ -1218,8 +1334,10 @@ if (screen === 'game_symmetry') {
     screen === 'game_rotate_look' ||
     screen === 'game_constellation' ||
     screen === 'game_memory_wheel' ||
+    screen === 'game_auditory_memory' ||
     screen === 'game_balance_scale' ||
-    screen === 'game_rhythm_repeat'
+    screen === 'game_rhythm_repeat' ||
+    screen === 'game_melody_ear'
   ) {
     const gameId = screen.replace('game_', '');
     return (
@@ -1238,7 +1356,7 @@ if (screen === 'game_symmetry') {
   }
   if (screen === 'game_part_whole') {
     return (
-      <Suspense fallback={<div className="min-h-screen bg-slate-50 grid place-items-center font-bold">Soru modülü yükleniyor...</div>}>
+      <Suspense fallback={<div className="min-h-screen bg-[#f6f8fc] grid place-items-center font-bold">Soru modülü yükleniyor...</div>}>
         <PartWholeGame
           profile={activeProfile}
           onBack={() => {
@@ -1246,13 +1364,14 @@ if (screen === 'game_symmetry') {
             setScreen('home');
           }}
           onProfileUpdated={refreshProfiles}
+          onToggleVoice={handleToggleVoice}
         />
       </Suspense>
     );
   }
   if (screen === 'game_cipher') {
     return (
-      <Suspense fallback={<div className="min-h-screen bg-slate-50 grid place-items-center font-bold">Oyun yükleniyor...</div>}>
+      <Suspense fallback={<div className="min-h-screen bg-[#f6f8fc] grid place-items-center font-bold">Oyun yükleniyor...</div>}>
       <CipherGame
         profile={activeProfile}
         onBack={() => {
@@ -1267,6 +1386,8 @@ if (screen === 'game_symmetry') {
   }
   if (
     screen === 'game_analogy' ||
+    screen === 'game_visual_classification' ||
+    screen === 'game_visual_attention' ||
     screen === 'game_number_sequence' ||
     screen === 'game_verbal_antonym' ||
     screen === 'game_memory' ||
@@ -1275,7 +1396,7 @@ if (screen === 'game_symmetry') {
   ) {
     const category = screen.replace('game_', '');
     return (
-      <Suspense fallback={<div className="min-h-screen bg-slate-50 grid place-items-center font-bold">Modül yükleniyor...</div>}>
+      <Suspense fallback={<div className="min-h-screen bg-[#f6f8fc] grid place-items-center font-bold">Modül yükleniyor...</div>}>
       <LogicGame
         profile={activeProfile}
         category={category}
@@ -1284,6 +1405,7 @@ if (screen === 'game_symmetry') {
           setScreen('home');
         }}
         onProfileUpdated={refreshProfiles}
+        onToggleVoice={handleToggleVoice}
       />
       </Suspense>
     );
@@ -1305,7 +1427,7 @@ if (screen === 'game_symmetry') {
             >
               <ArrowLeft size={20} /> Ana Menü
             </button>
-            <div className="font-extrabold text-slate-900">Matris ve Örüntü • {activeProfile.grade}. Sınıf</div>
+            <div className="font-extrabold text-slate-900">Matris ve Örüntü • {getGradeLabel(activeProfile.grade)}</div>
             <div className="text-xs font-bold px-2.5 py-1 rounded-xl bg-indigo-50 text-indigo-700">
               10 Soruluk Turlar
             </div>
@@ -1395,100 +1517,106 @@ if (screen === 'game_symmetry') {
       (memoryPreview.key === currentMemoryKey && memoryPreview.hidden);
 
     return (
-      <div className="min-h-screen bg-slate-50 p-4 flex flex-col items-center">
-        <div className="w-full max-w-2xl space-y-5">
-          <div className="flex items-center justify-between bg-white px-4 py-3 rounded-2xl shadow-sm border border-slate-200">
-            <button
-              onClick={() => {
-                voiceService.stop();
-                if (activeAdventureNode) {
-                  setActiveAdventureNode(null);
-                  setHomeTab('adventure');
-                  setScreen('home');
-                } else {
-                  setScreen('matrix_levels');
-                }
-              }}
-              className="flex items-center gap-1.5 text-slate-600 hover:text-slate-900 font-bold cursor-pointer"
-            >
-              <ArrowLeft size={20} /> {activeAdventureNode ? 'Harita' : 'Seviyeler'}
-            </button>
-
-            <div className="font-extrabold text-slate-800 text-sm sm:text-base">
-              {activeAdventureNode
-                ? `Durak ${activeAdventureNode.step} • Soru ${tourIndex + 1} / ${tourQuestions.length}`
-                : `Seviye ${tourLevel} • Soru ${tourIndex + 1} / ${tourQuestions.length}`}
-            </div>
-
-            <div className="flex items-center gap-2">
-               <FlagQuestionButton
+      <div className="min-h-screen bg-[#f6f8fc] p-3 sm:p-5 pb-24 sm:pb-14 flex flex-col items-center">
+        <AppScreenHelperBridge
+          config={{
+            visible: true,
+            mode: 'practice',
+            questionKey: `practice_${tourLevel}_${tourIndex}_${question.id || tourIndex}`,
+            questionText: cipherTextForSpeech(question.voiceText || question.promptText || ''),
+            hintText: buildGuidingHint({ question, category: question.category || 'matrix' }),
+            category: question.category || 'matrix',
+            isAnswered: isAnswered || !memoryHidden,
+            autoSpeak: true,
+          }}
+        />
+        <div className="w-full max-w-2xl space-y-4">
+          <GameHeader
+            backLabel={activeAdventureNode ? 'Harita' : 'Seviyeler'}
+            onBack={() => {
+              voiceService.stop();
+              if (activeAdventureNode) {
+                setActiveAdventureNode(null);
+                setHomeTab('adventure');
+                setScreen('home');
+              } else {
+                setScreen('matrix_levels');
+              }
+            }}
+            title={
+              activeAdventureNode
+                ? `Macera · Durak ${activeAdventureNode.step}`
+                : `Matris ve Örüntü Sv. ${tourLevel}`
+            }
+            progressText={`Soru ${tourIndex + 1} / ${tourQuestions.length}`}
+            progressPct={((tourIndex + 1) / tourQuestions.length) * 100}
+            accent={activeAdventureNode ? 'lime' : 'indigo'}
+            streak={tourStreak}
+            stars={activeProfile.stars}
+            voiceEnabled={activeProfile.voiceEnabled}
+            onToggleVoice={handleToggleVoice}
+            flagNode={
+              <FlagQuestionButton
                 profile={activeProfile}
-                 category={question.category || 'matrix'}
+                category={question.category || 'matrix'}
                 grade={activeProfile.grade}
                 level={tourLevel}
                 question={question}
                 onSaved={refreshProfiles}
               />
-              <button
-                onClick={handleToggleVoice}
-                className="p-2 rounded-xl bg-slate-100 text-slate-600 cursor-pointer"
-              >
-                {activeProfile.voiceEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}
-              </button>
-              <div className="flex items-center gap-1 font-bold text-amber-600 bg-amber-50 px-3 py-1 rounded-xl">
-                <Star size={16} className="fill-amber-400 text-amber-500" />
-                {activeProfile.stars}
-              </div>
-            </div>
-          </div>
+            }
+          />
 
-          <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
-            <div
-              className={`h-full transition-all duration-300 ${
-                activeAdventureNode ? 'bg-lime-500' : 'bg-indigo-600'
-              }`}
-              style={{ width: `${((tourIndex + 1) / tourQuestions.length) * 100}%` }}
-            />
-          </div>
-
-          <div className="flex items-center justify-between gap-3 bg-indigo-50 border border-indigo-100 px-5 py-3.5 rounded-2xl">
+          <div className="flex items-center justify-between gap-3 bg-white border border-slate-200 px-4 py-3.5 rounded-2xl shadow-xs">
             <div>
               {activeAdventureNode && (
-                <span className="inline-flex mb-1 px-2 py-0.5 rounded-full bg-white/80 text-indigo-700 text-xs font-extrabold">
-                  Sana göre • Seviye {question.difficulty || question.level || 1}
-                </span>
+                <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-indigo-700 mb-1">
+                  <span>Sana göre · Seviye {question.difficulty || question.level || 1}</span>
+                  {question.spacedReview && (
+                    <span className="text-amber-700">· Akıllı Hata Tekrarı</span>
+                  )}
+                </div>
               )}
-              <p className="font-bold text-indigo-950 text-base sm:text-lg">{question.promptText}</p>
+              <p className="font-extrabold text-slate-900 text-base sm:text-lg leading-snug">
+                {question.promptText}
+              </p>
             </div>
             <button
+              type="button"
               onClick={() => voiceService.speak(question.voiceText)}
               title="Soruyu Sesli Oku"
-              className="p-3 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 shrink-0 cursor-pointer"
+              aria-label="Soruyu sesli oku"
+              className="p-2.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 shrink-0 transition cursor-pointer"
             >
-              <Volume2 size={22} />
+              <Volume2 size={18} />
             </button>
           </div>
 
           {question.category === 'memory' && !memoryHidden ? (
-            <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-rose-200 text-center">
-              <p className="mb-4 text-sm font-bold text-rose-800">Görseli dikkatle incele ve aklında tut.</p>
+            <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-xs border border-rose-200 text-center space-y-4">
+              <MemoryCountdownBar
+                durationMs={memoryPreviewDurationMs}
+                resetKey={currentMemoryKey}
+                label="Görseli dikkatle incele ve aklında tut"
+              />
               <VisualQuestionBoard visualData={question.visualData} size={260} />
             </div>
           ) : question.category === 'memory' ? (
-            <div className="bg-white p-5 rounded-3xl shadow-sm border border-rose-200 min-h-28 flex items-center justify-center">
-              <p className="font-bold text-rose-800">Görsel gizlendi. Hatırladığın doğru seçeneği bul.</p>
+            <div className="bg-white p-5 rounded-3xl shadow-xs border border-rose-200 min-h-28 flex flex-col items-center justify-center gap-2">
+              <EyeOff size={32} className="text-rose-400" />
+              <p className="font-bold text-slate-700 text-sm">Görsel gizlendi. Hatırladığın doğru seçeneği bul.</p>
             </div>
           ) : question.category === 'cipher' ? (
-            <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200">
+            <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-xs border border-slate-200">
               <CipherQuestionBoard question={question} showPrompt={false} />
             </div>
           ) : question.category === 'part_whole' ? (
-            <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200">
+            <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-xs border border-slate-200">
               <PartWholeQuestionVisual visualData={question.visualData} size={320} />
             </div>
           ) : question.visualData?.kind ? (
-            <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200 flex justify-center">
-              <ShapeSvg {...question.visualData} size={220} />
+            <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-xs border border-slate-200 flex justify-center">
+              <VisualQuestionBoard visualData={question.visualData} size={220} />
             </div>
           ) : question.visualData ? (
             <QuestionBoard visualData={question.visualData} accent="indigo" />
@@ -1499,24 +1627,26 @@ if (screen === 'game_symmetry') {
               question.options.length === 5 ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-4'
             }`}
           >
-            {memoryHidden && question.options.map((opt) => {
+            {memoryHidden && question.options.map((opt, optIdx) => {
               let btnStyle = 'bg-white border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/30';
               if (isAnswered) {
                 if (opt.id === question.correctOptionId) {
-                  btnStyle = 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-200';
+                  btnStyle = 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-200 feedback-pop';
                 } else if (opt.id === tourSelectedId) {
-                  btnStyle = 'bg-red-50 border-red-500 ring-2 ring-red-200';
+                  btnStyle = 'bg-red-50 border-red-500 ring-2 ring-red-200 feedback-shake';
                 } else {
                   btnStyle = 'bg-white border-slate-200 opacity-50';
                 }
               }
+              const spanLast = question.options.length === 5 && optIdx === 4 ? 'col-span-2 sm:col-span-1' : '';
 
               return (
                 <button
                   key={opt.id}
+                  type="button"
                   disabled={isAnswered}
                   onClick={() => handleTourAnswer(opt.id)}
-                  className={`relative p-4 rounded-2xl border-2 flex flex-col items-center justify-center gap-2 transition cursor-pointer ${btnStyle}`}
+                  className={`relative p-4 rounded-2xl border-2 flex flex-col items-center justify-center gap-2 transition cursor-pointer ${btnStyle} ${spanLast}`}
                 >
                   <span className="absolute top-2 left-2.5 text-xs font-extrabold text-slate-400">
                     {opt.id}
@@ -1591,7 +1721,16 @@ if (screen === 'game_symmetry') {
       !(activeProfile.adventureClaimedSteps || []).includes(16);
 
     return (
-      <div className="min-h-screen bg-slate-50 p-4 flex items-center justify-center">
+      <div className="min-h-screen bg-slate-50 p-4 pb-24 flex items-center justify-center">
+        <AppScreenHelperBridge
+          config={{
+            visible: true,
+            mode: 'summary',
+            questionKey: '',
+            category: 'matrix',
+            autoSpeak: false,
+          }}
+        />
         <div className="w-full max-w-md bg-white rounded-3xl shadow-sm border border-slate-200 p-7 text-center space-y-5">
           <div className="flex justify-center gap-2">
             {[1, 2, 3].map((s) => (
@@ -1733,15 +1872,29 @@ if (screen === 'game_symmetry') {
       'rotate_look',
       'constellation',
       'memory_wheel',
+      'auditory_memory',
       'balance_scale',
       'rhythm_repeat',
+      'melody_ear',
     ];
     const isCorrect = reviewCategories.includes(q.category)
       ? mistakeSelectedId === 'reviewed'
       : mistakeSelectedId === q.correctOptionId;
 
     return (
-      <div className="min-h-screen bg-rose-50/40 p-4 flex flex-col items-center">
+      <div className="min-h-screen bg-rose-50/40 p-4 pb-24 flex flex-col items-center">
+        <AppScreenHelperBridge
+          config={{
+            visible: true,
+            mode: 'practice',
+            questionKey: `mistake_${mistakeIdx}_${q.id || mistakeIdx}`,
+            questionText: cipherTextForSpeech(q.voiceText || q.promptText || ''),
+            hintText: buildGuidingHint({ question: q, category: q.category || 'matrix' }),
+            category: q.category || 'matrix',
+            isAnswered: isAnswered || !memoryHidden,
+            autoSpeak: true,
+          }}
+        />
         <div className="w-full max-w-2xl space-y-5">
           <div className="flex items-center justify-between bg-white px-4 py-3 rounded-2xl shadow-sm border border-rose-200">
             <button
@@ -1775,14 +1928,7 @@ if (screen === 'game_symmetry') {
             </button>
           </div>
 
-          {[
-            'symmetry',
-            'rotate_look',
-            'constellation',
-            'memory_wheel',
-            'balance_scale',
-            'rhythm_repeat',
-          ].includes(q.category) ? (
+          {reviewCategories.includes(q.category) ? (
             <div className="bg-white border border-slate-200 rounded-3xl p-5 space-y-4">
               <p className="text-sm text-slate-600 text-center">
                 Görevdeki ipucunu ve açıklamayı incele, tekrar etmeye hazır olduğunu işaretle.
@@ -1799,8 +1945,12 @@ if (screen === 'game_symmetry') {
                       ? 'Takımyıldız'
                       : q.category === 'memory_wheel'
                       ? 'Hafıza Çarkı'
+                      : q.category === 'auditory_memory'
+                      ? 'İşitsel Bellek'
                       : q.category === 'balance_scale'
                       ? 'Terazi'
+                      : q.category === 'melody_ear'
+                      ? 'Melodi ve Kulak'
                       : 'Ritim Tekrarı'}
                   </div>
                 </div>
@@ -1821,8 +1971,12 @@ if (screen === 'game_symmetry') {
               ) : null}
             </div>
           ) : q.category === 'memory' && !memoryHidden ? (
-            <div className="bg-white border border-rose-200 rounded-3xl p-5 text-center">
-              <p className="mb-3 text-sm font-bold text-rose-800">Görseli dikkatle incele ve aklında tut.</p>
+            <div className="bg-white border border-rose-200 rounded-3xl p-5 text-center space-y-4">
+              <MemoryCountdownBar
+                durationMs={memoryPreviewDurationMs}
+                resetKey={currentMemoryKey}
+                label="Görseli dikkatle incele ve aklında tut"
+              />
               <VisualQuestionBoard visualData={q.visualData} size={260} blankMark={false} />
             </div>
           ) : q.category === 'memory' ? (
@@ -1944,7 +2098,16 @@ if (screen === 'game_symmetry') {
   if (screen === 'review_done') {
     const remaining = activeProfile.mistakes?.length || 0;
     return (
-      <div className="min-h-screen bg-slate-50 p-4 flex items-center justify-center">
+      <div className="min-h-screen bg-slate-50 p-4 pb-24 flex items-center justify-center">
+        <AppScreenHelperBridge
+          config={{
+            visible: true,
+            mode: 'summary',
+            questionKey: '',
+            category: 'review',
+            autoSpeak: false,
+          }}
+        />
         <div className="w-full max-w-md bg-white rounded-3xl shadow-sm border border-slate-200 p-8 text-center space-y-5">
           <div className="text-5xl">{remaining === 0 ? '🎉' : '💪'}</div>
           <h1 className="text-2xl font-extrabold text-slate-900">
@@ -1984,7 +2147,18 @@ if (screen === 'game_symmetry') {
     const isLowTime = examTimeLeft <= 10;
 
     return (
-      <div className="min-h-screen bg-slate-50 p-4 flex flex-col items-center">
+      <div className="min-h-screen bg-slate-50 p-4 pb-24 flex flex-col items-center">
+        <AppScreenHelperBridge
+          config={{
+            visible: true,
+            mode: 'exam',
+            questionKey: `exam_${activeExamMeta.number}_${examIndex}_${currentQ.id || examIndex}`,
+            questionText: cipherTextForSpeech(currentQ.voiceText || currentQ.promptText || ''),
+            category: currentQ.category || 'matrix',
+            isAnswered: false,
+            autoSpeak: true,
+          }}
+        />
         <div className="w-full max-w-2xl space-y-5">
           <div className="flex items-center justify-between bg-white px-4 py-3 rounded-2xl shadow-sm border border-slate-200">
             <button
@@ -2024,7 +2198,16 @@ if (screen === 'game_symmetry') {
               <PartWholeQuestionVisual visualData={currentQ.visualData} size={320} />
             </div>
           ) : (
-            <QuestionBoard visualData={currentQ.visualData} accent="indigo" />
+            <div className="space-y-3">
+              {currentQ.promptText && currentQ.category !== 'matrix' && (
+                <div className="bg-white px-5 py-3.5 rounded-2xl border border-slate-200 text-center font-extrabold text-slate-800">
+                  {currentQ.promptText}
+                </div>
+              )}
+              {currentQ.visualData && (
+                <QuestionBoard visualData={currentQ.visualData} accent="indigo" />
+              )}
+            </div>
           )}
 
           <div
@@ -2047,6 +2230,8 @@ if (screen === 'game_symmetry') {
                   <CipherSymbolStrip symbols={opt.values || []} size="sm" />
                 ) : opt.kind === 'quad' ? (
                   <ShapeSvg kind="quad" slices={opt.slices} color={opt.color} size={72} />
+                ) : opt.value !== undefined ? (
+                  <span className="pt-2 text-lg font-black text-slate-800 text-center">{opt.value}</span>
                 ) : (
                   <div className="flex items-center justify-center gap-1.5 pt-3 flex-wrap">
                     {(opt.values || []).map((value, index) => (
@@ -2072,7 +2257,16 @@ if (screen === 'game_symmetry') {
   // ==========================================
   if (screen === 'exam_result' && examSummary) {
     return (
-      <div className="min-h-screen bg-slate-50 p-4 sm:p-6 flex flex-col items-center">
+      <div className="min-h-screen bg-slate-50 p-4 sm:p-6 pb-24 flex flex-col items-center">
+        <AppScreenHelperBridge
+          config={{
+            visible: true,
+            mode: 'summary',
+            questionKey: '',
+            category: 'exam',
+            autoSpeak: false,
+          }}
+        />
         <div className="w-full max-w-2xl bg-white rounded-3xl shadow-sm border border-slate-200 p-6 sm:p-8 space-y-6">
           <div className="text-center">
             <div className="text-5xl mb-2">🏆</div>

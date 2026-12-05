@@ -5,7 +5,6 @@ import {
   Lock,
   Play,
   Volume2,
-  VolumeX,
   CheckCircle2,
   XCircle,
   ArrowRight,
@@ -23,7 +22,14 @@ import {
 import { storageService } from '../services/storageService';
 import { soundService } from '../services/soundService';
 import { voiceService } from '../services/voiceService';
+import { getGradeLabel } from '../config/gradeRules';
 import { FlagQuestionButton } from './FlagQuestionButton';
+import { GameHeader } from './GameHeader';
+import {
+  useHelperAvatar,
+  useHelperAvatarSession,
+} from '../context/HelperAvatarContext';
+import { buildGuidingHint } from '../config/pedagogicalHelper';
 
 const TOUR_COUNT = 5;
 
@@ -46,9 +52,11 @@ export function SymmetryGame({
   const [isChecked, setIsChecked] = useState(false);
   const [isCorrect, setIsCorrect] = useState(false);
   const [correctCount, setCorrectCount] = useState(0);
+  const [streak, setStreak] = useState(0);
   const [totalTimeMs, setTotalTimeMs] = useState(0);
   const [summary, setSummary] = useState(null);
-  const roundStartRef = useRef(Date.now());
+  const roundStartRef = useRef(0);
+  const { celebrateCorrect, encourageWrong, announceSummary } = useHelperAvatar();
 
   useEffect(() => {
     return () => voiceService.stop();
@@ -56,6 +64,23 @@ export function SymmetryGame({
 
   const stat = profile?.stats?.symmetry || { unlockedLevel: 1, levelStars: {} };
   const unlockedLevel = stat.unlockedLevel || 1;
+  const currentPuzzle = puzzles[idx];
+
+  useHelperAvatarSession({
+    visible: view === 'playing' || view === 'summary',
+    mode: view === 'summary' ? 'summary' : 'practice',
+    questionKey:
+      view === 'playing' && currentPuzzle
+        ? `symmetry_${level}_${idx}_${currentPuzzle.id || idx}`
+        : '',
+    questionText: currentPuzzle?.promptText || '',
+    hintText: currentPuzzle
+      ? buildGuidingHint({ question: currentPuzzle, category: 'symmetry' })
+      : '',
+    category: 'symmetry',
+    isAnswered: isChecked,
+    autoSpeak: view === 'playing',
+  });
 
   const setupRound = (puzzle) => {
     setUserGrid(createEmptyUserGrid(puzzle.rows, puzzle.cols));
@@ -63,10 +88,6 @@ export function SymmetryGame({
     setIsChecked(false);
     setIsCorrect(false);
     roundStartRef.current = Date.now();
-
-    if (profile?.voiceEnabled && puzzle.promptText) {
-      voiceService.speak(puzzle.promptText);
-    }
   };
 
   const startLevel = (lvl) => {
@@ -76,13 +97,12 @@ export function SymmetryGame({
     setPuzzles(list);
     setIdx(0);
     setCorrectCount(0);
+    setStreak(0);
     setTotalTimeMs(0);
     setSummary(null);
     setView('playing');
     setupRound(list[0]);
   };
-
-  const currentPuzzle = puzzles[idx];
 
   const handleCellTap = (r, c) => {
     if (isChecked || !currentPuzzle) return;
@@ -138,7 +158,12 @@ export function SymmetryGame({
 
     setIsChecked(true);
     setIsCorrect(allMatch);
-    if (allMatch) setCorrectCount((n) => n + 1);
+    if (allMatch) {
+      setCorrectCount((n) => n + 1);
+      setStreak((s) => s + 1);
+    } else {
+      setStreak(0);
+    }
     setTotalTimeMs((t) => t + elapsed);
 
     storageService.recordAnswer(profile.id, {
@@ -160,20 +185,19 @@ export function SymmetryGame({
     });
     onProfileUpdated();
 
+    const nextStreak = allMatch ? streak + 1 : 0;
     if (profile?.voiceEnabled) {
-      if (allMatch) soundService.playCorrect();
+      if (allMatch) soundService.playCorrect(nextStreak);
       else soundService.playWrong();
-      setTimeout(() => {
-        voiceService.speak(
-          allMatch
-            ? 'Mükemmel! Ayna yansımasını kusursuz çizdin!'
-            : currentPuzzle.explanation
-        );
-      }, 260);
     }
+    window.setTimeout(() => {
+      if (allMatch) celebrateCorrect(nextStreak);
+      else encourageWrong('symmetry');
+    }, 220);
   };
 
   const handleNextRound = () => {
+    voiceService.stop();
     if (idx + 1 < puzzles.length) {
       const next = idx + 1;
       setIdx(next);
@@ -195,6 +219,15 @@ export function SymmetryGame({
       });
       if (profile?.voiceEnabled) soundService.playFanfare();
       setView('summary');
+      window.setTimeout(() => {
+        announceSummary({
+          areaTitle: 'Simetri Aynası',
+          category: 'symmetry',
+          correct: correctCount,
+          total: puzzles.length,
+          studentName: profile?.name,
+        });
+      }, 420);
     }
   };
 
@@ -260,7 +293,7 @@ export function SymmetryGame({
               <ArrowLeft size={20} /> Atölye
             </button>
             <div className="font-extrabold text-orange-600 flex items-center gap-1.5">
-              🪞 Simetri Aynası • {profile.grade}. Sınıf
+              🪞 Simetri Aynası • {getGradeLabel(profile.grade)}
             </div>
             <div className="text-xs font-bold px-2.5 py-1 rounded-xl bg-amber-50 text-amber-700">
               {TOUR_COUNT} Bulmaca
@@ -349,53 +382,33 @@ export function SymmetryGame({
     const isMultiColor = currentPuzzle.colorIds.length > 1;
 
     return (
-      <div className="min-h-screen bg-slate-50 p-4 flex flex-col items-center">
+      <div className="min-h-screen bg-[#f6f8fc] p-3 sm:p-5 pb-24 sm:pb-16 flex flex-col items-center">
         <div className="w-full max-w-2xl space-y-4">
-          {/* Üst Çubuk */}
-          <div className="flex items-center justify-between bg-white px-4 py-3 rounded-2xl shadow-sm border border-slate-200">
-            <button
-              onClick={() => {
-                voiceService.stop();
-                setView('levels');
-              }}
-              className="flex items-center gap-1.5 text-slate-600 hover:text-slate-900 font-bold cursor-pointer"
-            >
-              <ArrowLeft size={20} /> Seviyeler
-            </button>
-
-            <div className="font-extrabold text-slate-800 text-sm sm:text-base">
-              Seviye {level} • Bulmaca {idx + 1} / {puzzles.length}
-            </div>
-
-            <div className="flex items-center gap-2">
+          <GameHeader
+            backLabel="Seviyeler"
+            onBack={() => {
+              voiceService.stop();
+              setView('levels');
+            }}
+            title={`Simetri Aynası Sv. ${level}`}
+            progressText={`Bulmaca ${idx + 1} / ${puzzles.length}`}
+            progressPct={((idx + 1) / puzzles.length) * 100}
+            accent="amber"
+            streak={streak}
+            stars={profile.stars}
+            voiceEnabled={profile.voiceEnabled}
+            onToggleVoice={onToggleVoice}
+            flagNode={
               <FlagQuestionButton
-           profile={profile}
-           category="symmetry"
-           grade={profile.grade}
-           level={level}
-           question={currentPuzzle}
-           onSaved={onProfileUpdated}
-         />
-              <button
-                onClick={onToggleVoice}
-                className="p-2 rounded-xl bg-slate-100 text-slate-600 cursor-pointer"
-              >
-                {profile.voiceEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}
-              </button>
-              <div className="flex items-center gap-1 font-bold text-amber-600 bg-amber-50 px-3 py-1 rounded-xl">
-                <Star size={16} className="fill-amber-400 text-amber-500" />
-                {profile.stars}
-              </div>
-            </div>
-          </div>
-
-          {/* İlerleme Çubuğu */}
-          <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-amber-500 transition-all duration-300"
-              style={{ width: `${((idx + 1) / puzzles.length) * 100}%` }}
-            />
-          </div>
+                profile={profile}
+                category="symmetry"
+                grade={profile.grade}
+                level={level}
+                question={currentPuzzle}
+                onSaved={onProfileUpdated}
+              />
+            }
+          />
 
           {/* Yönerge */}
           <div className="flex items-center justify-between gap-3 bg-amber-50 border border-amber-200 px-4 py-3 rounded-2xl">
@@ -616,29 +629,29 @@ export function SymmetryGame({
 
           {/* Kontrol / Temizle Düğmeleri veya Sonuç Bandı */}
           {!isChecked ? (
-            <div className="flex gap-3">
+            <div className="sticky bottom-2 z-20 bg-white/95 backdrop-blur-sm p-2.5 rounded-2xl border border-slate-200 shadow-lg flex gap-2.5">
               <button
                 type="button"
                 onClick={handleClearBoard}
                 disabled={paintedCount === 0}
-                className="px-5 py-3.5 rounded-2xl border-2 border-slate-200 bg-white hover:bg-slate-50 text-slate-600 font-bold flex items-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                className="px-4 py-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 font-bold flex items-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
               >
-                <RotateCcw size={18} /> Temizle
+                <RotateCcw size={17} /> Temizle
               </button>
 
               <button
                 type="button"
                 onClick={handleCheckAnswer}
                 disabled={paintedCount === 0}
-                className="flex-1 py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-base shadow-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                className="flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-sm sm:text-base shadow-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
               >
-                <Sparkles size={18} /> Kontrol Et
+                <Sparkles size={17} /> Kontrol Et
               </button>
             </div>
           ) : (
             <div
-              className={`p-5 rounded-3xl border-2 flex flex-col sm:flex-row items-center justify-between gap-4 ${
-                isCorrect ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'
+              className={`sticky bottom-2 z-30 shadow-xl p-4 rounded-2xl border-2 flex flex-col sm:flex-row items-center justify-between gap-3 ${
+                isCorrect ? 'bg-emerald-50 border-emerald-300' : 'bg-amber-50 border-amber-300'
               }`}
             >
               <div className="flex items-start gap-3">

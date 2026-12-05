@@ -16,6 +16,20 @@ import { soundService } from '../services/soundService';
 import { voiceService } from '../services/voiceService';
 import { makeWorkshopRound } from '../engines/workshopEngine';
 import { FlagQuestionButton } from './FlagQuestionButton';
+import { ShapeSvg } from './ShapeSvg';
+import {
+  useHelperAvatar,
+  useHelperAvatarSession,
+} from '../context/HelperAvatarContext';
+import { buildGuidingHint } from '../config/pedagogicalHelper';
+
+const AUDIO_STIMULUS_WORKSHOPS = new Set(['rhythm_repeat', 'auditory_memory', 'melody_ear']);
+
+const BALANCE_TOKENS = {
+  circle: { shape: 'circle', color: '#dc2626', label: 'Kırmızı Daire' },
+  square: { shape: 'square', color: '#2563eb', label: 'Mavi Kare' },
+  star: { shape: 'star', color: '#ea580c', label: 'Turuncu Yıldız' },
+};
 
 const GAME_META = {
   rotate_look: {
@@ -48,6 +62,32 @@ const GAME_META = {
     accent: 'fuchsia',
     prompt: 'Çalınan nota sırasını dinle ve aynı sırayla tekrar et.',
   },
+  auditory_memory: {
+    title: 'İŞİTSEL BELLEK & HARF–SAYI',
+    emoji: '🎧',
+    accent: 'sky',
+    prompt: 'Sesi dinle, gördüğün değil duyduğun sırayı aklında tutup yaz.',
+  },
+  melody_ear: {
+    title: 'MELODİ VE KULAK EĞİTİMİ',
+    emoji: '🎹',
+    accent: 'violet',
+    prompt: 'Ezgileri dikkatle dinle ve müziksel farkı veya yönü bul.',
+  },
+};
+
+const NOTE_FREQUENCIES = {
+  A: 261.63,
+  B: 329.63,
+  C: 392.0,
+  D: 523.25,
+  C4: 261.63,
+  D4: 293.66,
+  E4: 329.63,
+  F4: 349.23,
+  G4: 392.0,
+  A4: 440.0,
+  C5: 523.25,
 };
 
 function RotateGrid({ round, selected, onSelect, isChecked, size, sourceVisible }) {
@@ -106,11 +146,28 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
   const [constellationStep, setConstellationStep] = useState(-1);
   const [rhythmPlaying, setRhythmPlaying] = useState(false);
   const [rhythmError, setRhythmError] = useState('');
+  const [audioReplaysUsed, setAudioReplaysUsed] = useState(0);
+  const [audioPlaying, setAudioPlaying] = useState(false);
+  const [melodyCursor, setMelodyCursor] = useState({ phrase: null, index: -1 });
   const [summary, setSummary] = useState(null);
   const roundStartRef = useRef(0);
   const timeoutIdsRef = useRef(new Set());
-  const audioContextRef = useRef(null);
   const roundCount = 5;
+  const { celebrateCorrect, encourageWrong, announceSummary } = useHelperAvatar();
+
+  useHelperAvatarSession({
+    visible: view === 'playing' || view === 'summary',
+    mode: view === 'summary' ? 'summary' : 'practice',
+    questionKey:
+      view === 'playing' && round ? `workshop_${gameId}_${level}_${roundIndex}` : '',
+    questionText: meta?.prompt || '',
+    hintText: round
+      ? buildGuidingHint({ question: round, category: gameId, customHint: round.hint })
+      : '',
+    category: gameId,
+    isAnswered: isChecked || memoryVisible || rhythmPlaying || audioPlaying,
+    autoSpeak: view === 'playing' && !AUDIO_STIMULUS_WORKSHOPS.has(gameId),
+  });
 
   const clearScheduledTimeouts = () => {
     timeoutIdsRef.current.forEach((timeoutId) => window.clearTimeout(timeoutId));
@@ -125,63 +182,31 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
     timeoutIdsRef.current.add(timeoutId);
   };
 
-  const getAudioContext = () => {
-    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextConstructor) throw new Error('Bu tarayıcı sesli ritim çalmayı desteklemiyor.');
-    const context =
-      audioContextRef.current && audioContextRef.current.state !== 'closed'
-        ? audioContextRef.current
-        : new AudioContextConstructor();
-    audioContextRef.current = context;
-    return context;
+  const playRhythmTone = (tone, waveType = 'triangle', duration = 0.32, force = true) => {
+    soundService.playNote(NOTE_FREQUENCIES[tone] || 329.63, duration, {
+      wave: waveType,
+      force,
+    });
   };
 
-  const playRhythmTone = (context, tone) => {
-    const frequencies = { A: 261.63, B: 329.63, C: 392, D: 523.25 };
-    const volume = profile.voiceEnabled
-      ? Math.max(0, Math.min(1, profile.soundVolume ?? 0.7))
-      : 0;
-    if (!volume) return;
-
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    const startTime = context.currentTime;
-    oscillator.frequency.value = frequencies[tone];
-    oscillator.type = 'sine';
-    gain.gain.setValueAtTime(0.001, startTime);
-    gain.gain.exponentialRampToValueAtTime(0.12 * volume, startTime + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.28);
-    oscillator.connect(gain);
-    gain.connect(context.destination);
-    oscillator.start(startTime);
-    oscillator.stop(startTime + 0.3);
-  };
-
-  const handleRhythmTone = async (tone) => {
+  const handleRhythmTone = (tone) => {
     if (isChecked) return;
     setSequenceInput((previous) => [...previous, tone]);
-    if (!profile.voiceEnabled) return;
-    try {
-      const context = getAudioContext();
-      await context.resume();
-      playRhythmTone(context, tone);
-    } catch (error) {
-      setRhythmError(`Nota çalınamadı: ${error.message || 'bilinmeyen hata'}`);
-    }
+    playRhythmTone(tone, 'triangle', 0.28, true);
   };
 
   useEffect(() => () => {
     voiceService.stop();
     clearScheduledTimeouts();
-    const context = audioContextRef.current;
-    if (context && context.state !== 'closed') {
-      context.close().catch((error) => console.warn('Atölye sesi kapatılamadı:', error));
-    }
   }, []);
 
   const setupRound = (lvl, index) => {
     clearScheduledTimeouts();
+    voiceService.stop();
     setRhythmPlaying(false);
+    setAudioPlaying(false);
+    setAudioReplaysUsed(0);
+    setMelodyCursor({ phrase: null, index: -1 });
     const next = makeWorkshopRound(gameId, profile.grade, lvl, index);
     setRound(next);
     setSelected([]);
@@ -201,9 +226,15 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
     if (gameId === 'memory_wheel') {
       const gradeDuration =
         profile.grade === 1 ? 3000 : profile.grade === 2 ? 2500 : profile.grade === 3 ? 2200 : 1900;
-      scheduleTimeout(() => setMemoryVisible(false), gradeDuration + lvl * 200);
+      scheduleTimeout(() => {
+        setMemoryVisible(false);
+        soundService.playMemoryHide();
+      }, gradeDuration + lvl * 200);
     } else if (gameId === 'rotate_look') {
-      scheduleTimeout(() => setMemoryVisible(false), profile.grade <= 2 ? 4000 : 3000);
+      scheduleTimeout(() => {
+        setMemoryVisible(false);
+        soundService.playMemoryHide();
+      }, profile.grade <= 2 ? 4000 : 3000);
     } else if (gameId === 'constellation') {
       const duration = profile.grade <= 2 ? 900 : 700;
       next.sequence.forEach((_, step) => {
@@ -213,6 +244,7 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
         () => {
           setConstellationStep(-1);
           setMemoryVisible(false);
+          soundService.playMemoryHide();
         },
         next.sequence.length * duration + 300
       );
@@ -238,9 +270,19 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
       return JSON.stringify(sequenceInput) === JSON.stringify(round.sequence);
     }
     if (gameId === 'memory_wheel') {
-      return input.trim().replace(/[,.; ]+/g, '') === round.numbers.join('');
+      const expected = round.reverse
+        ? [...round.numbers].reverse().join('')
+        : round.numbers.join('');
+      return input.trim().replace(/[,.; ]+/g, '') === expected;
     }
     if (gameId === 'balance_scale') return selected[0] === round.answer;
+    if (gameId === 'auditory_memory') {
+      const cleaned = input.trim().toLocaleUpperCase('tr-TR').replace(/[^0-9A-ZÇĞİÖŞÜ]/g, '');
+      return cleaned === round.expectedAnswer;
+    }
+    if (gameId === 'melody_ear') {
+      return selected[0] === round.answer;
+    }
     return JSON.stringify(sequenceInput) === JSON.stringify(round.sequence);
   };
 
@@ -265,14 +307,19 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
       },
     });
     onProfileUpdated();
+    const nextCorrect = isCorrect ? correctCount + 1 : correctCount;
     if (profile?.voiceEnabled) {
-      if (isCorrect) soundService.playCorrect();
+      if (isCorrect) soundService.playCorrect(nextCorrect);
       else soundService.playWrong();
-      voiceService.speak(isCorrect ? 'Harika, doğru cevap!' : round.hint);
     }
+    window.setTimeout(() => {
+      if (isCorrect) celebrateCorrect(nextCorrect);
+      else encourageWrong(gameId);
+    }, 220);
   };
 
   const nextRound = () => {
+    voiceService.stop();
     if (roundIndex + 1 < roundCount) {
       const nextIndex = roundIndex + 1;
       setRoundIndex(nextIndex);
@@ -288,24 +335,79 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
       setSummary({ ...outcome, correct: correctCount, total: roundCount });
       setView('summary');
       if (profile?.voiceEnabled) soundService.playFanfare();
+      window.setTimeout(() => {
+        announceSummary({
+          areaTitle: meta?.title || 'Atölye',
+          category: gameId,
+          correct: correctCount,
+          total: roundCount,
+          studentName: profile?.name,
+        });
+      }, 420);
     }
   };
 
-  const playRhythm = async () => {
+  const playRhythm = () => {
     if (!round || rhythmPlaying) return;
     setRhythmPlaying(true);
     setRhythmError('');
+    round.sequence.forEach((tone, index) => {
+      scheduleTimeout(() => playRhythmTone(tone, 'triangle', 0.34, true), index * 520);
+    });
+    scheduleTimeout(() => setRhythmPlaying(false), round.sequence.length * 520 + 350);
+  };
+
+  const playAuditorySequence = async () => {
+    if (!round || audioPlaying) return;
+    const maxReplays = round.maxReplays || 2;
+    if (audioReplaysUsed >= maxReplays) return;
+    setAudioPlaying(true);
+    setAudioReplaysUsed((count) => count + 1);
+    const items = round.spokenItems || [];
     try {
-      const context = getAudioContext();
-      await context.resume();
-      round.sequence.forEach((tone, index) => {
-        scheduleTimeout(() => playRhythmTone(context, tone), index * 520);
+      await voiceService.speakSequence(items, {
+        rate: 0.84,
+        pitch: 1.02,
+        pauseMs: 420,
+        force: true,
       });
-      scheduleTimeout(() => setRhythmPlaying(false), round.sequence.length * 520 + 350);
-    } catch (error) {
-      setRhythmPlaying(false);
-      setRhythmError(`Sesli ritim başlatılamadı: ${error.message || 'bilinmeyen hata'}`);
+    } finally {
+      setAudioPlaying(false);
     }
+  };
+
+  const playMelodyComparison = () => {
+    if (!round || rhythmPlaying) return;
+    setRhythmPlaying(true);
+    setRhythmError('');
+    const stepMs = 480;
+    const phraseA = round.phraseA || [];
+    const phraseB = round.phraseB || null;
+
+    phraseA.forEach((note, idx) => {
+      scheduleTimeout(() => {
+        setMelodyCursor({ phrase: 'A', index: idx });
+        playRhythmTone(note, 'triangle', 0.42, true);
+      }, idx * stepMs);
+    });
+
+    let totalMs = phraseA.length * stepMs + 350;
+    if (phraseB) {
+      const gapStart = phraseA.length * stepMs + 650;
+      scheduleTimeout(() => setMelodyCursor({ phrase: null, index: -1 }), phraseA.length * stepMs + 150);
+      phraseB.forEach((note, idx) => {
+        scheduleTimeout(() => {
+          setMelodyCursor({ phrase: 'B', index: idx });
+          playRhythmTone(note, 'triangle', 0.42, true);
+        }, gapStart + idx * stepMs);
+      });
+      totalMs = gapStart + phraseB.length * stepMs + 350;
+    }
+
+    scheduleTimeout(() => {
+      setMelodyCursor({ phrase: null, index: -1 });
+      setRhythmPlaying(false);
+    }, totalMs);
   };
 
   if (!meta) return null;
@@ -393,7 +495,7 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 flex flex-col items-center">
+    <div className="min-h-screen bg-slate-50 p-4 pb-24 sm:pb-16 flex flex-col items-center">
       <div className="w-full max-w-2xl space-y-4">
         <div className="bg-white px-4 py-3 rounded-2xl border border-slate-200 flex items-center justify-between">
           <button onClick={() => setView('levels')} className="text-slate-600 font-bold flex items-center gap-1">
@@ -488,10 +590,15 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
 
           {gameId === 'memory_wheel' && round && (
             <div className="space-y-4 text-center">
+              {round.reverse && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-xs font-black">
+                  ↩️ TERSTEN YAZMA TURU (Sondan Başa!)
+                </div>
+              )}
               {memoryVisible ? (
                 <div className="flex justify-center gap-2 flex-wrap">
                   {round.numbers.map((number, index) => (
-                    <span key={index} className="w-12 h-12 rounded-2xl bg-cyan-500 text-white text-xl font-black flex items-center justify-center">
+                    <span key={index} className="w-12 h-12 rounded-2xl bg-cyan-500 text-white text-xl font-black flex items-center justify-center shadow-xs">
                       {number}
                     </span>
                   ))}
@@ -504,7 +611,7 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
                   value={input}
                   onChange={(event) => setInput(event.target.value)}
                   inputMode="numeric"
-                  placeholder="Sayıları sırasıyla yaz..."
+                  placeholder={round.reverse ? 'Sayıları SONDAN BAŞA yaz...' : 'Sayıları sırasıyla yaz...'}
                   className="w-full max-w-sm px-4 py-3 rounded-xl border-2 border-slate-300 text-center text-xl font-bold"
                 />
               )}
@@ -512,30 +619,81 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
           )}
 
           {gameId === 'balance_scale' && round && (
-            <div className="grid grid-cols-3 gap-3 items-end">
-              <div className="text-center">
-                <div className="h-24 border-b-4 border-slate-700 flex items-end justify-center gap-1 pb-2">
-                  {Array.from({ length: round.left }, (_, i) => <span key={i} className="w-3 h-3 rounded-full bg-emerald-500" />)}
+            <div className="space-y-4">
+              {round.rules?.length > 0 && (
+                <div className="rounded-2xl bg-indigo-50 border border-indigo-200 p-3 flex flex-wrap items-center justify-center gap-4">
+                  <span className="text-xs font-black uppercase tracking-wide text-indigo-700">
+                    Ağırlık Kuralı:
+                  </span>
+                  {round.rules.map((rule, rIdx) => {
+                    const heavy = BALANCE_TOKENS[rule.heavy] || BALANCE_TOKENS.square;
+                    const light = BALANCE_TOKENS[rule.light] || BALANCE_TOKENS.circle;
+                    return (
+                      <div key={rIdx} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white border border-indigo-100">
+                        <ShapeSvg shape={heavy.shape} color={heavy.color} size={22} />
+                        <span className="font-black text-slate-600 text-sm">=</span>
+                        <div className="flex items-center gap-0.5">
+                          {Array.from({ length: rule.ratio }, (_, idx) => (
+                            <ShapeSvg key={idx} shape={light.shape} color={light.color} size={18} />
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-                <button onClick={() => setSelected(['left'])} className={`mt-3 w-full py-3 rounded-xl border-2 font-black ${selected[0] === 'left' ? 'bg-emerald-100 border-emerald-500' : 'border-slate-200'}`}>Sol</button>
-              </div>
-              <div className="text-center font-black text-slate-500 pb-12">⚖️</div>
-              <div className="text-center">
-                <div className="h-24 border-b-4 border-slate-700 flex items-end justify-center gap-1 pb-2">
-                  {Array.from({ length: round.right }, (_, i) => <span key={i} className="w-3 h-3 rounded-full bg-violet-500" />)}
-                </div>
-                <button onClick={() => setSelected(['right'])} className={`mt-3 w-full py-3 rounded-xl border-2 font-black ${selected[0] === 'right' ? 'bg-violet-100 border-violet-500' : 'border-slate-200'}`}>Sağ</button>
-              </div>
-            </div>
-          )}
+              )}
 
-          {gameId === 'balance_scale' && round && (
-            <button
-              onClick={() => setSelected(['equal'])}
-              className={`w-full py-3 rounded-xl border-2 font-black ${selected[0] === 'equal' ? 'bg-amber-100 border-amber-500' : 'border-slate-200'}`}
-            >
-              İki Taraf Eşit
-            </button>
+              <div className="grid grid-cols-3 gap-3 items-end">
+                <div className="text-center">
+                  <div className="min-h-24 border-b-4 border-slate-700 bg-slate-50/70 rounded-t-xl flex flex-wrap items-end justify-center gap-1.5 p-2">
+                    {(round.leftItems || Array(round.left).fill('circle')).map((token, i) => {
+                      const cfg = BALANCE_TOKENS[token] || BALANCE_TOKENS.circle;
+                      return <ShapeSvg key={i} shape={cfg.shape} color={cfg.color} size={26} />;
+                    })}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isChecked}
+                    onClick={() => setSelected(['left'])}
+                    className={`mt-3 w-full py-3 rounded-xl border-2 font-black cursor-pointer ${
+                      selected[0] === 'left' ? 'bg-emerald-100 border-emerald-500 text-emerald-900' : 'border-slate-200'
+                    }`}
+                  >
+                    Sol Daha Ağır
+                  </button>
+                </div>
+                <div className="text-center font-black text-3xl text-slate-500 pb-12">⚖️</div>
+                <div className="text-center">
+                  <div className="min-h-24 border-b-4 border-slate-700 bg-slate-50/70 rounded-t-xl flex flex-wrap items-end justify-center gap-1.5 p-2">
+                    {(round.rightItems || Array(round.right).fill('circle')).map((token, i) => {
+                      const cfg = BALANCE_TOKENS[token] || BALANCE_TOKENS.circle;
+                      return <ShapeSvg key={i} shape={cfg.shape} color={cfg.color} size={26} />;
+                    })}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isChecked}
+                    onClick={() => setSelected(['right'])}
+                    className={`mt-3 w-full py-3 rounded-xl border-2 font-black cursor-pointer ${
+                      selected[0] === 'right' ? 'bg-violet-100 border-violet-500 text-violet-900' : 'border-slate-200'
+                    }`}
+                  >
+                    Sağ Daha Ağır
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={isChecked}
+                onClick={() => setSelected(['equal'])}
+                className={`w-full py-3 rounded-xl border-2 font-black cursor-pointer ${
+                  selected[0] === 'equal' ? 'bg-amber-100 border-amber-500 text-amber-900' : 'border-slate-200'
+                }`}
+              >
+                İki Taraf Eşit
+              </button>
+            </div>
           )}
 
           {gameId === 'rhythm_repeat' && round && (
@@ -577,6 +735,161 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
               )}
             </div>
           )}
+
+          {gameId === 'auditory_memory' && round && (
+            <div className="space-y-4 text-center">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-100 text-sky-900 border border-sky-200 text-xs font-black">
+                🎧 {round.titleBadge}
+              </div>
+              <p className="text-sm font-semibold text-slate-600 max-w-md mx-auto">
+                {round.instruction}
+              </p>
+
+              <div className="flex flex-col items-center gap-2 py-2">
+                <button
+                  type="button"
+                  onClick={playAuditorySequence}
+                  disabled={audioPlaying || audioReplaysUsed >= (round.maxReplays || 2) || isChecked}
+                  className="px-6 py-3.5 rounded-2xl bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white font-black flex items-center gap-2 shadow-sm cursor-pointer"
+                >
+                  <Volume2 size={20} />
+                  {audioPlaying
+                    ? 'Dikkatle Dinle...'
+                    : audioReplaysUsed === 0
+                      ? 'Sesi Dinle'
+                      : `Tekrar Dinle (${Math.max(0, (round.maxReplays || 2) - audioReplaysUsed)} hak)`}
+                </button>
+                <span className="text-xs font-bold text-slate-400">
+                  {audioReplaysUsed === 0
+                    ? 'Önce “Sesi Dinle” düğmesine bas.'
+                    : `Dinlenen öğe sayısı: ${round.spokenItems?.length || 0}`}
+                </span>
+              </div>
+
+              {isChecked && (
+                <div className="flex justify-center gap-1.5 flex-wrap">
+                  {(round.spokenItems || []).map((item, idx) => (
+                    <span
+                      key={idx}
+                      className="w-10 h-10 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 font-black flex items-center justify-center"
+                    >
+                      {item}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <input
+                value={input}
+                disabled={isChecked || audioReplaysUsed === 0}
+                onChange={(event) => setInput(event.target.value)}
+                inputMode={round.mode === 'letter_number' ? 'text' : 'numeric'}
+                placeholder={
+                  round.mode === 'letter_number'
+                    ? 'Önce rakamlar, sonra harfler (örn: 24AK)'
+                    : round.mode === 'backward_digits'
+                      ? 'Duyduğun sayıları TERSTEN yaz...'
+                      : 'Duyduğun sayıları SIRAYLA yaz...'
+                }
+                className="w-full max-w-sm mx-auto block px-4 py-3 rounded-xl border-2 border-slate-300 text-center text-xl font-black uppercase tracking-widest disabled:bg-slate-100"
+              />
+            </div>
+          )}
+
+          {gameId === 'melody_ear' && round && (
+            <div className="space-y-4 text-center">
+              <p className="text-sm font-semibold text-slate-600 max-w-md mx-auto">
+                {round.instruction}
+              </p>
+
+              <button
+                type="button"
+                onClick={playMelodyComparison}
+                disabled={rhythmPlaying}
+                className="mx-auto px-6 py-3.5 rounded-2xl bg-violet-600 hover:bg-violet-700 disabled:opacity-60 text-white font-black flex items-center gap-2 shadow-sm cursor-pointer"
+              >
+                <Volume2 size={20} />
+                {rhythmPlaying
+                  ? melodyCursor.phrase === 'B'
+                    ? '2. Ezgi Çalıyor...'
+                    : '1. Ezgi Çalıyor...'
+                  : round.phraseB
+                    ? 'İki Ezgiyi Dinle'
+                    : 'Ezgiyi Dinle'}
+              </button>
+
+              {rhythmError && (
+                <p role="alert" className="text-center text-sm font-bold text-rose-700">
+                  {rhythmError}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center justify-center gap-4 py-1">
+                <div className="px-3.5 py-2.5 rounded-2xl bg-violet-50 border border-violet-200 flex items-center gap-2">
+                  <span className="text-xs font-black text-violet-800">
+                    {round.phraseB ? '1. Ezgi' : 'Ezgi'}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {(round.phraseA || []).map((_, idx) => (
+                      <span
+                        key={idx}
+                        className={`w-4 h-4 rounded-full transition-transform ${
+                          melodyCursor.phrase === 'A' && melodyCursor.index === idx
+                            ? 'bg-violet-600 scale-125'
+                            : 'bg-violet-200'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                {round.phraseB && (
+                  <div className="px-3.5 py-2.5 rounded-2xl bg-fuchsia-50 border border-fuchsia-200 flex items-center gap-2">
+                    <span className="text-xs font-black text-fuchsia-800">2. Ezgi</span>
+                    <div className="flex items-center gap-1.5">
+                      {round.phraseB.map((_, idx) => (
+                        <span
+                          key={idx}
+                          className={`w-4 h-4 rounded-full transition-transform ${
+                            melodyCursor.phrase === 'B' && melodyCursor.index === idx
+                              ? 'bg-fuchsia-600 scale-125'
+                              : 'bg-fuchsia-200'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                {(round.options || []).map((opt) => {
+                  const active = selected[0] === opt.id;
+                  const isCorrectOpt = isChecked && opt.id === round.answer;
+                  const isWrongSelected = isChecked && active && opt.id !== round.answer;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={isChecked}
+                      onClick={() => setSelected([opt.id])}
+                      className={`py-3.5 px-4 rounded-2xl border-2 font-black text-sm transition cursor-pointer ${
+                        isCorrectOpt
+                          ? 'bg-emerald-100 border-emerald-500 text-emerald-900'
+                          : isWrongSelected
+                            ? 'bg-rose-100 border-rose-500 text-rose-900'
+                            : active
+                              ? 'bg-violet-100 border-violet-600 text-violet-950'
+                              : 'bg-white border-slate-200 text-slate-800 hover:border-violet-300'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {!isChecked ? (
@@ -587,16 +900,34 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
               (gameId === 'constellation' && sequenceInput.length === 0) ||
               (gameId === 'memory_wheel' && (memoryVisible || input.trim() === '')) ||
               (gameId === 'balance_scale' && selected.length === 0) ||
-              (gameId === 'rhythm_repeat' && sequenceInput.length === 0)
+              (gameId === 'rhythm_repeat' && sequenceInput.length === 0) ||
+              (gameId === 'auditory_memory' && (audioReplaysUsed === 0 || input.trim() === '')) ||
+              (gameId === 'melody_ear' && selected.length === 0)
             }
             className="w-full py-3.5 rounded-2xl bg-orange-600 text-white font-extrabold disabled:opacity-50"
           >
             Cevabı Kontrol Et
           </button>
         ) : (
-          <button onClick={nextRound} className="w-full py-3.5 rounded-2xl bg-indigo-600 text-white font-extrabold flex items-center justify-center gap-2">
-            {roundIndex + 1 < roundCount ? 'Sonraki Tur' : 'Özeti Gör'} <ArrowRight size={18} />
-          </button>
+          <div className="space-y-3">
+            {round && (
+              <div
+                className={`rounded-2xl border-2 p-3.5 text-sm font-semibold ${
+                  getAnswer()
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                    : 'bg-amber-50 border-amber-200 text-amber-950'
+                }`}
+              >
+                <div className="font-black mb-0.5">
+                  {getAnswer() ? '✓ Harika! Doğru Cevap' : 'Çözüm İpucu:'}
+                </div>
+                {round.hint}
+              </div>
+            )}
+            <button onClick={nextRound} className="w-full py-3.5 rounded-2xl bg-indigo-600 text-white font-extrabold flex items-center justify-center gap-2 cursor-pointer">
+              {roundIndex + 1 < roundCount ? 'Sonraki Tur' : 'Özeti Gör'} <ArrowRight size={18} />
+            </button>
+          </div>
         )}
       </div>
     </div>

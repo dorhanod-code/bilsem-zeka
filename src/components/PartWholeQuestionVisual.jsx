@@ -3,17 +3,29 @@ import { PartWholeRuleExample } from './PartWholeRuleExample';
 
 export function PartWholeQuestionVisual({ visualData, size = 300 }) {
   if (visualData?.layout === 'polyomino') {
+    const pieces = visualData.pieces || [];
+    const pieceSize = Math.min(92, Math.floor(size / Math.max(2.3, pieces.length + 0.5)));
     return (
-      <div className="flex items-center justify-center gap-3 sm:gap-5">
-        {(visualData.pieces || []).map((piece, index) => (
-          <ShapeSvg
-            key={index}
-            kind="polyomino"
-            gridSize={piece.gridSize || 3}
-            cells={piece.cells.map((cell) => ({ ...cell, color: piece.color }))}
-            size={Math.min(96, Math.floor(size / Math.max(2, visualData.pieces.length)))}
-          />
+      <div className="flex items-center justify-center flex-wrap gap-2 sm:gap-3">
+        {pieces.map((piece, index) => (
+          <div key={index} className="flex items-center gap-2 sm:gap-3">
+            <div className="p-2 rounded-2xl bg-slate-50 border border-slate-200">
+              <ShapeSvg
+                kind="polyomino"
+                gridSize={piece.gridSize || 3}
+                cells={piece.cells.map((cell) => ({ ...cell, color: piece.color }))}
+                size={pieceSize}
+              />
+            </div>
+            {index < pieces.length - 1 && (
+              <span className="text-xl font-black text-slate-400" aria-hidden="true">+</span>
+            )}
+          </div>
         ))}
+        <span className="text-xl font-black text-slate-400" aria-hidden="true">=</span>
+        <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl border-2 border-dashed border-emerald-400 bg-emerald-50 flex items-center justify-center text-2xl font-black text-emerald-600">
+          ?
+        </div>
       </div>
     );
   }

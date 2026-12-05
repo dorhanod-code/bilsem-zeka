@@ -30,6 +30,7 @@ import { useDialogFocus } from '../hooks/useDialogFocus';
 import { CipherQuestionBoard } from './CipherQuestionBoard';
 import { PartWholeAnswerVisual, PartWholeQuestionVisual } from './PartWholeQuestionVisual';
 import { VisualAnswer, VisualQuestionBoard } from './VisualQuestionBoard';
+import { getGradeLabel, getGradeShortLabel } from '../config/gradeRules';
 
 const MODULE_META = [
   { id: 'matrix', label: 'Matris ve Örüntü', emoji: '🧩' },
@@ -37,8 +38,10 @@ const MODULE_META = [
   { id: 'part_whole', label: 'Parça – Bütün', emoji: '🧱' },
   { id: 'symmetry', label: 'Simetri Aynası', emoji: '🪞' },
   { id: 'analogy', label: 'Benzeşim', emoji: '🔗' },
+  { id: 'visual_classification', label: 'Görsel Sınıflandırma', emoji: '🎯' },
+  { id: 'visual_attention', label: 'Görsel Dikkat', emoji: '🔎' },
   { id: 'number_sequence', label: 'Sayı Dizisi', emoji: '🔢' },
-  { id: 'verbal_antonym', label: 'Eş – Zıt Anlam', emoji: '📖' },
+  { id: 'verbal_antonym', label: 'Sözel Akıl Yürütme', emoji: '📖' },
   { id: 'memory', label: 'Kısa Süreli Bellek', emoji: '🧠' },
   { id: 'spatial', label: 'Küp ve Perspektif', emoji: '🧊' },
   { id: 'shadow_reflection', label: 'Gölge ve Yansıma', emoji: '🪞' },
@@ -50,8 +53,10 @@ const MODULE_LABELS = {
   part_whole: 'Parça – Bütün',
   symmetry: 'Simetri Aynası',
   analogy: 'Benzeşim',
+  visual_classification: 'Görsel Sınıflandırma',
+  visual_attention: 'Görsel Dikkat ve Tarama',
   number_sequence: 'Sayı Dizisi ve Mantık',
-  verbal_antonym: 'Eş – Zıt Anlam',
+  verbal_antonym: 'Sözel Akıl Yürütme',
   memory: 'Kısa Süreli Bellek',
   spatial: 'Küp ve Perspektif',
   shadow_reflection: 'Gölge ve Yansıma',
@@ -77,7 +82,7 @@ function buildDiagnosticText(item) {
   return [
     `[BİLSEM DENETİM KAYDI]`,
     `Tarih: ${item.createdAt}`,
-    `Modül: ${MODULE_LABELS[item.category] || item.category} | Sınıf: ${item.grade}. Sınıf | Seviye: ${item.level}`,
+    `Modül: ${MODULE_LABELS[item.category] || item.category} | Düzey: ${getGradeLabel(item.grade)} | Seviye: ${item.level}`,
     `Sebep: ${item.reason}${item.note ? ` | Not: ${item.note}` : ''}`,
     `Soru: ${item.promptText}`,
     item.correctOptionId ? `Doğru Şık: ${item.correctOptionId}` : null,
@@ -662,7 +667,7 @@ export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
                                 : 'bg-white border border-slate-200 text-slate-600'
                             }`}
                           >
-                            {g}. Sın
+                            {getGradeShortLabel(g)}
                           </button>
                         ))}
                       </div>
@@ -737,7 +742,7 @@ export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
                       {previewModule === 'part_whole' && (
                         <PartWholePreview question={sample} showAnswer={showAnswer} />
                       )}
-                      {['analogy', 'number_sequence', 'verbal_antonym', 'memory', 'spatial', 'shadow_reflection'].includes(previewModule) && (
+                      {['analogy', 'visual_classification', 'visual_attention', 'number_sequence', 'verbal_antonym', 'memory', 'spatial', 'shadow_reflection'].includes(previewModule) && (
                         <LogicPreview question={sample} showAnswer={showAnswer} />
                       )}
 
@@ -803,7 +808,7 @@ export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
                                 {MODULE_LABELS[item.category] || item.category}
                               </span>
                               <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold">
-                                {item.grade}. Sınıf • Sv.{item.level}
+                                {getGradeShortLabel(item.grade)} • Sv.{item.level}
                               </span>
                               <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[11px] font-bold">
                                 {item.reason}
@@ -864,7 +869,7 @@ export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
                   <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-start gap-2">
                     <AlertTriangle size={16} className="text-amber-500 shrink-0 mt-0.5" />
                     <span>
-                      <strong>{profile.name} ({profile.grade}. Sınıf)</strong> için aktif modüllerdeki başarı oranı ve seviye ilerlemesine göre otomatik zorluk değerlendirmesi:
+                      <strong>{profile.name} ({getGradeLabel(profile.grade)})</strong> için aktif modüllerdeki başarı oranı ve seviye ilerlemesine göre otomatik zorluk değerlendirmesi:
                     </span>
                   </div>
 
