@@ -203,12 +203,40 @@ async function createServer() {
   const app = express();
   app.use(express.json({ limit: '64kb' }));
 
+  const publicAudioDir = path.join(__dirname, 'public', 'audio');
+  const distAudioDir = path.join(__dirname, 'dist', 'audio');
+
+  // Yerel ses dosyalarını (/audio/leda/*.wav ve /audio/*.mp3) public/audio klasöründen sun
+  app.use(
+    '/audio',
+    express.static(publicAudioDir, {
+      maxAge: IS_PROD ? '1d' : 0,
+      fallthrough: true,
+    })
+  );
+  if (IS_PROD) {
+    app.use(
+      '/audio',
+      express.static(distAudioDir, {
+        maxAge: '1d',
+        fallthrough: true,
+      })
+    );
+  }
+  // Eksik ses dosyalarında SPA index.html dönmek yerine anında 404 döndür (Emel MP3 / speechSynthesis yedeği için)
+  app.use('/audio', (_req, res) => {
+    res.status(404).end();
+  });
+
   app.get('/api/health', (_req, res) => {
-    const ready = Boolean(getTtsAi());
+    const geminiReady = Boolean(getTtsAi());
     res.json({
       ok: true,
-      ttsReady: ready,
-      ttsEngine: GEMINI_TTS_MODEL,
+      audioMode: 'local',
+      localAudioReady: true,
+      ttsReady: true,
+      geminiTtsReady: geminiReady,
+      ttsEngine: 'local-audio',
     });
   });
 
@@ -257,7 +285,7 @@ async function createServer() {
       const status = isQuota ? 429 : rawStatus;
       const code = isQuota ? 'QUOTA_EXCEEDED' : error?.code || '';
       const message = isQuota
-        ? 'Gemini TTS günlük ücretsiz kotası doldu. Daha fazla kullanım için Settings > Secrets üzerinden faturalı anahtar seçebilirsiniz.'
+        ? 'Gemini TTS günlük ücretsiz kotası doldu.'
         : rawMessage || 'Ses şu an yanıt vermedi, tekrar dene.';
 
       if (code === 'MISSING_API_KEY' || code === 'TIMEOUT' || code === 'QUOTA_EXCEEDED') {
@@ -272,9 +300,6 @@ async function createServer() {
     }
   });
 
-  // Hazır MP3 ses dosyaları: /audio/... istekleri public/audio klasöründen sunulur
-  app.use('/audio', express.static(path.join(__dirname, 'public', 'audio')));
-
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -286,7 +311,11 @@ async function createServer() {
     const distDir = path.join(__dirname, 'dist');
     app.use(express.static(distDir));
     app.use((req, res, next) => {
-      if (req.method === 'GET' && !req.path.startsWith('/api/')) {
+      if (
+        req.method === 'GET' &&
+        !req.path.startsWith('/api/') &&
+        !req.path.startsWith('/audio/')
+      ) {
         return res.sendFile(path.join(distDir, 'index.html'));
       }
       return next();

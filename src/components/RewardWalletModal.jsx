@@ -20,9 +20,9 @@ import {
 } from '../config/rewards';
 import { getAvatarMeta } from '../config/avatars';
 import {
-  CHILD_VOICE_PROFILES,
   DEFAULT_VOICE_PROFILE_ID,
-  getVoiceProfile,
+  PRIMARY_VOICE_PROFILES,
+  getPrimaryVoiceProfile,
 } from '../config/voices';
 import { soundService } from '../services/soundService';
 import { voiceService } from '../services/voiceService';
@@ -70,10 +70,12 @@ export function RewardWalletModal({
   const earnedCoupons = Array.isArray(profile.earnedCoupons) ? profile.earnedCoupons : [];
   const hasStep10Coupon = earnedCoupons.some((c) => c.step === 10);
   const hasStep16Coupon = earnedCoupons.some((c) => c.step === 16);
-  const activeVoiceId = getVoiceProfile(profile.voiceProfileId || DEFAULT_VOICE_PROFILE_ID).id;
+  const activeVoiceId = getPrimaryVoiceProfile(
+    profile.voiceProfileId || DEFAULT_VOICE_PROFILE_ID
+  ).id;
 
   const handleSelectAvatarVoice = (voiceId) => {
-    const chosen = getVoiceProfile(voiceId);
+    const chosen = getPrimaryVoiceProfile(voiceId);
     soundService.playVoiceCue(chosen.id);
     voiceService.configure({
       voiceProfileId: chosen.id,
@@ -87,15 +89,12 @@ export function RewardWalletModal({
       });
     }
     const mascot = getAvatarMeta(profile.avatar);
-    voiceService.speak(
-      `Merhaba ${profile.name}! Ben ${mascot.label}. Artık seninle bu sesle konuşacağım!`,
-      {
-        force: true,
-        voiceProfileId: chosen.id,
-        grade: profile.grade,
-        tone: 'welcome',
-      }
-    );
+    voiceService.testVoice({
+      text: `Merhaba ${profile.name}! Ben ${mascot.label}. Artık seninle bu sesle konuşacağım!`,
+      audioKey: 'welcome_owl',
+      voiceProfileId: chosen.id,
+      grade: profile.grade,
+    });
   };
 
   const handleUnlockParent = async (e) => {
@@ -130,12 +129,12 @@ export function RewardWalletModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
-      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="wallet-modal-title" className="bg-white w-full max-w-xl max-h-[88vh] rounded-3xl shadow-xl border border-slate-200 flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] overflow-y-auto">
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="wallet-modal-title" className="bg-white w-full max-w-xl max-h-[85dvh] rounded-3xl shadow-xl border border-slate-200 flex flex-col overflow-hidden my-auto">
         {/* Başlık */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
           <h2 id="wallet-modal-title" className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
-            <Gift className="text-amber-500" /> Hediye Cüzdanı & Avatarlar
+            <Gift className="text-amber-500" /> Hediye Cüzdanı, Avatar & Ses
           </h2>
           <button
             onClick={onClose}
@@ -167,7 +166,7 @@ export function RewardWalletModal({
                 : 'bg-white text-slate-600 border border-slate-200'
             }`}
           >
-            <Sparkles size={16} /> Avatarlar ({unlockedAvatars.length}/{SECRET_AVATARS.length})
+            <Sparkles size={16} /> Avatar & Ses ({unlockedAvatars.length}/{SECRET_AVATARS.length})
           </button>
 
           <button
@@ -310,25 +309,26 @@ export function RewardWalletModal({
           {/* SEKME 2: AVATARLARIM & AVATAR SESİ */}
           {tab === 'avatars' && (
             <div className="space-y-5">
-              {/* Avatar Sesi Seçimi (4 Gemini TTS Karakteri) */}
+              {/* Avatar Sesi Seçimi (Öğretmen Emel / Çocuk Leda) */}
               <div className="rounded-2xl border border-indigo-100 bg-indigo-50/45 p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-xs font-extrabold uppercase tracking-wide text-indigo-700 inline-flex items-center gap-1.5">
-                    <Volume2 size={14} /> Yapay Zeka Avatar Sesi
+                    <Volume2 size={14} /> Konuşan Ses Profili
                   </h3>
                   <span className="text-[11px] font-semibold text-slate-500">
                     Dinlemek için dokun
                   </span>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {CHILD_VOICE_PROFILES.map((vp) => {
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {PRIMARY_VOICE_PROFILES.map((vp) => {
                     const isSelected = vp.id === activeVoiceId;
                     return (
                       <button
                         key={vp.id}
                         type="button"
+                        aria-pressed={isSelected}
                         onClick={() => handleSelectAvatarVoice(vp.id)}
-                        className={`p-2.5 rounded-xl border-2 text-left transition cursor-pointer ${
+                        className={`p-3 rounded-xl border-2 text-left transition cursor-pointer ${
                           isSelected
                             ? 'bg-white border-indigo-600 shadow-xs'
                             : 'bg-white/80 border-slate-200 hover:border-indigo-300'
@@ -336,7 +336,7 @@ export function RewardWalletModal({
                       >
                         <div className="flex items-center justify-between gap-1.5">
                           <span className="text-xs font-extrabold text-slate-900 leading-tight">
-                            {vp.label}
+                            {vp.displayLabel}
                           </span>
                           {isSelected && (
                             <span className="w-4 h-4 rounded-full bg-indigo-600 text-white flex items-center justify-center shrink-0">
@@ -345,7 +345,7 @@ export function RewardWalletModal({
                           )}
                         </div>
                         <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                          {vp.badge}
+                          {vp.desc}
                         </div>
                       </button>
                     );
@@ -408,7 +408,7 @@ export function RewardWalletModal({
                 <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-400 mb-2.5">
                   Başlangıç Avatarları
                 </h3>
-                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+                <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
                   {STARTER_AVATARS.map((av) => {
                     const isEquipped = profile.avatar === av.emoji;
                     return (

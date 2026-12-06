@@ -245,6 +245,7 @@ function makeMissingPieceQuestion(grade, level, index, optionCount) {
     grade,
     difficulty: level,
     level,
+    audioKey: 'prompt_part_missing',
     promptText: useFillRule
       ? 'Her satırda renk ve dolgu, her sütunda şekil aynı kalıyor. Eksik taşı bul.'
       : 'Her satırda renk, her sütunda şekil aynı kalıyor. Eksik taşı bul.',
@@ -357,6 +358,7 @@ function makePolyominoQuestion(grade, level, index, optionCount) {
     grade,
     difficulty: level,
     level,
+    audioKey: 'prompt_part_puzzle',
     promptText: 'Verilen parçaları döndürmeden birleştir. Oluşan bütünü seç.',
     voiceText: 'Parçaları döndürmeden bir araya getirince oluşan şekli bul.',
     visualData: {
@@ -481,6 +483,7 @@ export function generatePartWholeTour(grade = 1, level = 1, count = 10) {
       grade,
       difficulty: level,
       level,
+      audioKey: operation === 'xor' ? 'prompt_part_xor' : 'prompt_part_union',
       promptText: operation === 'xor'
         ? 'Ortak dilimleri sil. Farklı kalan parçalar hangi seçenekte?'
         : 'Parçaları birleştirerek eksik sağ alt yapboz parçasını bul.',

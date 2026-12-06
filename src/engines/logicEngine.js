@@ -4,6 +4,7 @@ import { generateVisualMemoryQuestion } from './memoryEngine';
 import { generateShadowReflectionQuestion } from './shadowEngine';
 import { generateVisualClassificationQuestion } from './visualClassificationEngine';
 import { generateVisualAttentionQuestion } from './visualAttentionEngine';
+import { generateFigureGroundQuestion, generateStoryOrderQuestion } from './pictorialEngine';
 
 const OPTION_IDS = ['A', 'B', 'C', 'D', 'E'];
 const CUBE_FACES = ['ön yüz', 'arka yüz', 'sol yüz', 'sağ yüz', 'üst yüz', 'alt yüz'];
@@ -436,6 +437,7 @@ function makeTopViewQuestion(grade, level, index, optionCount, random) {
     grade,
     level,
     difficulty: level,
+    audioKey: rotate90Top ? 'prompt_cube_top_rotate' : 'prompt_cube_top',
     promptText: rotate90Top
       ? 'Küp yığınının üstten görünüşü saat yönünde 90° döndürülürse hangisi elde edilir?'
       : 'Küp yığınına tam üstten bakınca hangi kareler dolu görünür?',
@@ -500,6 +502,7 @@ function makeCubeNetQuestion(grade, level, index, optionCount, random) {
     grade,
     level,
     difficulty: level,
+    audioKey: 'prompt_cube_net',
     promptText: `Küp açınımı katlanınca ${byId.A.symbol} üstte, ${byId.C.symbol} önde olursa hangi küp oluşur?`,
     voiceText: 'Küp açınımını zihninde katla. Üst, ön ve sağ yüzleri doğru eşleşen küpü seç.',
     explanation: `Açınım katlandığında ${byId.B.symbol} ile ${byId.D.symbol}, ${byId.A.symbol} ile ${byId.E.symbol}, ${byId.C.symbol} ile ${byId.F.symbol} karşılıklı yüzler olur; sağ yüzde ${byId.D.symbol} görünür.`,
@@ -510,7 +513,7 @@ function makeCubeNetQuestion(grade, level, index, optionCount, random) {
   };
 }
 
-export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1, random = Math.random) {
+export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1, random = Math.random, config = {}) {
   const normalizedGrade = Math.min(4, Math.max(1, Number(grade) || 1));
   const normalizedDifficulty = Math.min(5, Math.max(1, Number(difficulty) || 1));
   const optionCount = GRADE_RULES[normalizedGrade]?.optionsCount || 4;
@@ -529,6 +532,12 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
   if (category === 'visual_attention') {
     return generateVisualAttentionQuestion(normalizedGrade, normalizedDifficulty, index, random);
   }
+  if (category === 'story_order') {
+    return generateStoryOrderQuestion(normalizedGrade, normalizedDifficulty, index, random);
+  }
+  if (category === 'figure_ground') {
+    return generateFigureGroundQuestion(normalizedGrade, normalizedDifficulty, index, random);
+  }
   let promptText;
   let answer;
   let explanation;
@@ -536,9 +545,13 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
   let questionData = {};
   let visualData = null;
   let optionVisualData = {};
+  let audioKey = '';
 
   if (category === 'spatial') {
-    const mode = index % 6;
+    const visualOnly = Boolean(config?.visualOnly) || normalizedGrade === 1;
+    // 1. sınıfta ve Saf Görsel Modda yalnızca görsel (metinsiz) uzamsal sorular üretilir
+    const rawMode = index % 6;
+    const mode = visualOnly && rawMode === 0 ? 1 : rawMode;
     if (mode === 0) {
       const faceIndex = (Math.floor(index / 6) + normalizedDifficulty) % 3;
       const facePairs = [
@@ -549,6 +562,7 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
       const flip = (index + normalizedGrade) % 2 === 1;
       const [face, opposite] = flip ? [facePairs[faceIndex][1], facePairs[faceIndex][0]] : facePairs[faceIndex];
       answer = opposite;
+      audioKey = 'prompt_cube_opposite';
       promptText = `Bir küpte “${face}” yüzünün tam karşısında hangi yüz bulunur?`;
       explanation = `Küpün karşılıklı yüz çiftleri: ön-arka, sol-sağ ve üst-alt. Bu nedenle cevap “${opposite}”dır.`;
       pool = CUBE_FACES;
@@ -556,11 +570,12 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
     } else if (mode === 1) {
       const stacks = makeMonotonicCubeStacks(random);
       const total = stacks.flat().reduce((sum, height) => sum + height, 0);
-      const askMissing = index >= 7 && total < 27;
+      const askMissing = !visualOnly && index >= 7 && total < 27;
       if (askMissing) {
         const targetVolume = 27;
         const missing = targetVolume - total;
         answer = missing;
+        audioKey = 'prompt_cube_missing';
         promptText = 'Bu yapıyı 3×3×3 boyutunda eksiksiz büyük bir küpe tamamlamak için en az kaç küp daha gerekir?';
         explanation = `Tam bir 3×3×3 küp 27 birim küpten oluşur. Yapıda ${total} küp olduğu için 27 − ${total} = ${missing} küp daha gerekir.`;
         pool = [-3, -2, -1, 1, 2, 3, 4]
@@ -570,6 +585,7 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
         questionData = { mode: 'cube_stack_count', subMode: 'missing_to_prism', total, missing };
       } else {
         answer = total;
+        audioKey = 'prompt_cube_count';
         promptText = 'Yığındaki bütün küpleri say. Alttaki, görünmeyen küpleri de unutma.';
         explanation = `Sütunlardaki küp yüksekliklerini topladığında ${total} küp eder.`;
         pool = [-2, -1, 1, 2, 3, 4]
@@ -584,6 +600,7 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
       answer = projection.answer;
       pool = projection.pool;
       optionVisualData = projection.optionVisualData;
+      audioKey = 'prompt_cube_right';
       promptText = 'Küp yığınına sağdan bak. Her sıradaki en yüksek kuleyi gösteren görünümü seç.';
       explanation = `Sağ görünüşte her sıranın en yüksek sütunu alınır: ${projection.correct.join(', ')}.`;
       visualData = { kind: 'cube_stack', stacks: heights };
@@ -594,6 +611,7 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
       answer = paperFold.answer;
       pool = paperFold.pool;
       optionVisualData = paperFold.optionVisualData;
+      audioKey = 'prompt_paper_fold';
       promptText = 'Kare kâğıt ortadan dikey ve yatay katlandı. Katlı kâğıttaki deliği açınca delikler nasıl görünür?';
       explanation = `Delik iki kat çizgisinde yansır ve açıldığında ${paperFold.correct.length} konumda görünür.`;
       visualData = { kind: 'paper_fold', cut };
@@ -722,6 +740,7 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
     grade: normalizedGrade,
     level: normalizedDifficulty,
     difficulty: normalizedDifficulty,
+    ...(audioKey ? { audioKey } : {}),
     promptText,
     voiceText: promptText,
     explanation,

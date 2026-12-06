@@ -64,6 +64,7 @@ const EMPTY_SESSION = {
   questionText: '',
   hintText: '',
   category: '',
+  audioKey: '',
   isAnswered: false,
   autoSpeak: true,
   onRepeat: null,
@@ -198,6 +199,8 @@ export function HelperAvatarProvider({
         force = false,
         bubble = null,
         showBubble = true,
+        audioKey = '',
+        category = '',
       } = {}
     ) => {
       const speechText = String(text || '').trim();
@@ -224,7 +227,12 @@ export function HelperAvatarProvider({
 
       const canSpeak = speak && (!mutedRef.current || force);
       if (canSpeak) {
-        voiceService.speak(speechText, { force, tone: resolvedTone });
+        voiceService.speak(speechText, {
+          force,
+          tone: resolvedTone,
+          audioKey,
+          category: category || sessionRef.current.category || '',
+        });
       } else if (showBubble) {
         scheduleBubbleAutoHide(BUBBLE_AUTOHIDE_MUTED_MS);
       }
@@ -233,18 +241,17 @@ export function HelperAvatarProvider({
   );
 
   const toggleMute = useCallback(() => {
-    setMuted((prev) => {
-      const next = !prev;
-      writeStoredMuted(next);
-      voiceService.configure({ enabled: !next });
-      if (next) {
-        voiceService.stop();
-      }
-      if (onSetSpeechEnabled) {
-        onSetSpeechEnabled(!next);
-      }
-      return next;
-    });
+    const next = !mutedRef.current;
+    mutedRef.current = next;
+    writeStoredMuted(next);
+    voiceService.configure({ enabled: !next });
+    if (next) {
+      voiceService.stop();
+    }
+    setMuted(next);
+    if (onSetSpeechEnabled) {
+      onSetSpeechEnabled(!next);
+    }
   }, [onSetSpeechEnabled]);
 
   const repeatQuestion = useCallback(() => {
@@ -267,6 +274,7 @@ export function HelperAvatarProvider({
       say(current.questionText, {
         mood: 'talking',
         tone: 'question',
+        audioKey: current.audioKey || '',
         speak: !mutedRef.current,
         bubble: current.questionText,
       });
@@ -290,13 +298,13 @@ export function HelperAvatarProvider({
   }, [say]);
 
   const celebrateCorrect = useCallback(
-    (streak = 1, customText = '', { speak = true, bubble = null } = {}) => {
+    (streak = 1, customText = '') => {
       const line = customText || pickCorrectPraise(streak);
       say(line, {
         mood: 'celebrating',
         tone: 'celebration',
-        speak,
-        bubble: bubble ?? line,
+        speak: !mutedRef.current,
+        bubble: line,
       });
       return line;
     },
@@ -304,13 +312,13 @@ export function HelperAvatarProvider({
   );
 
   const encourageWrong = useCallback(
-    (category = '', customText = '', { speak = true, bubble = null } = {}) => {
+    (category = '', customText = '') => {
       const line = customText || pickEncouragingWrong(category || sessionRef.current.category);
       say(line, {
         mood: 'encouraging',
         tone: 'encouraging',
-        speak,
-        bubble: bubble ?? line,
+        speak: !mutedRef.current,
+        bubble: line,
       });
       return line;
     },
@@ -330,7 +338,8 @@ export function HelperAvatarProvider({
       const ratio = total > 0 ? correct / total : 1;
       say(closing, {
         mood: ratio >= 0.45 ? 'celebrating' : 'encouraging',
-        tone: ratio >= 0.45 ? 'celebration' : 'encouraging',
+        tone: 'finish',
+        audioKey: 'finish_great',
         speak: !mutedRef.current,
         bubble: closing,
       });
@@ -366,6 +375,7 @@ export function HelperAvatarProvider({
         say(session.questionText, {
           mood: 'talking',
           tone: 'question',
+          audioKey: session.audioKey || '',
           speak: true,
           bubble: session.questionText,
         });
@@ -380,6 +390,7 @@ export function HelperAvatarProvider({
     session.mode,
     session.questionKey,
     session.questionText,
+    session.audioKey,
     session.autoSpeak,
     clearBubbleTimer,
     say,
@@ -451,6 +462,7 @@ export function HelperAvatarProvider({
         prev.questionText === next.questionText &&
         prev.hintText === next.hintText &&
         prev.category === next.category &&
+        prev.audioKey === next.audioKey &&
         prev.isAnswered === next.isAnswered &&
         prev.autoSpeak === next.autoSpeak &&
         prev.onRepeat === next.onRepeat
@@ -557,6 +569,7 @@ export function useHelperAvatarSession(config) {
   const questionText = config?.questionText || '';
   const hintText = config?.hintText || '';
   const category = config?.category || '';
+  const audioKey = config?.audioKey || '';
   const isAnswered = Boolean(config?.isAnswered);
   const autoSpeak = config?.autoSpeak !== false;
   const hasCustomRepeat = typeof config?.onRepeat === 'function';
@@ -569,6 +582,7 @@ export function useHelperAvatarSession(config) {
       questionText,
       hintText,
       category,
+      audioKey,
       isAnswered,
       autoSpeak,
       onRepeat: hasCustomRepeat ? stableOnRepeat : null,
@@ -582,6 +596,7 @@ export function useHelperAvatarSession(config) {
     questionText,
     hintText,
     category,
+    audioKey,
     isAnswered,
     autoSpeak,
     hasCustomRepeat,

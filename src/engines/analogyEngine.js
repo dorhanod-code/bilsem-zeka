@@ -1,3 +1,5 @@
+import { generatePictorialAnalogyQuestion } from './pictorialEngine.js';
+
 const SHAPES = ['circle', 'square', 'triangle', 'diamond', 'star', 'arrow'];
 const DIR_SHAPES = ['arrow', 'triangle'];
 const OUTER_SHAPES = ['circle', 'square', 'diamond'];
@@ -188,6 +190,13 @@ function buildRuleExplanation(rules) {
 export function generateAnalogyQuestion(grade = 1, level = 1, index = 0, random = Math.random) {
   const normalizedGrade = Math.min(4, Math.max(1, Number(grade) || 1));
   const normalizedLevel = Math.min(5, Math.max(1, Number(level) || 1));
+
+  // Okuma gerektirmeyen BİLSEM resimli kavramsal benzeşim karması (1-2. sınıfta %50, 3-4. sınıfta %33)
+  const usePictorial = normalizedGrade <= 2 ? index % 2 === 1 : index % 3 === 2;
+  if (usePictorial) {
+    return generatePictorialAnalogyQuestion(normalizedGrade, normalizedLevel, index, random);
+  }
+
   const optionCount = normalizedGrade <= 2 ? 4 : 5;
   const rules = getRuleSet(normalizedLevel, index);
   const sourceA = createSourceVisual(index, normalizedGrade, rules);
@@ -203,6 +212,7 @@ export function generateAnalogyQuestion(grade = 1, level = 1, index = 0, random 
     grade: normalizedGrade,
     difficulty: normalizedLevel,
     level: normalizedLevel,
+    audioKey: 'prompt_analogy',
     promptText: 'A’dan B’ye değişimi bul. Aynı değişimi C’ye uygula.',
     voiceText: 'A şeklinin B şekline nasıl dönüştüğüne bak. Aynı değişimi C şekline uygula.',
     visualData: {

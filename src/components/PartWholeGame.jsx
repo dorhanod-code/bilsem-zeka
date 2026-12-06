@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { generatePartWholeTour } from '../engines/partWholeEngine';
 import { PartWholeAnswerVisual, PartWholeQuestionVisual } from './PartWholeQuestionVisual';
+import { VisualRuleCue } from './VisualRuleCue';
 import { GameHeader } from './GameHeader';
 import { useGameKeyboard } from '../hooks/useGameKeyboard';
 import { storageService } from '../services/storageService';
@@ -58,6 +59,7 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated, onToggleVoice
     questionText: current?.voiceText || current?.promptText || '',
     hintText: current ? buildGuidingHint({ question: current, category: 'part_whole' }) : '',
     category: 'part_whole',
+    audioKey: current?.audioKey || '',
     isAnswered: selectedId !== null,
     autoSpeak: view === 'playing',
   });
@@ -104,14 +106,13 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated, onToggleVoice
 
     const nextStreak = isCorrect ? streak + 1 : 0;
     if (profile.voiceEnabled) {
-      if (isCorrect) {
-        voiceService.playCorrect();
-        celebrateCorrect(nextStreak, '', { speak: false });
-      } else {
-        voiceService.playWrong();
-        encourageWrong('part_whole', '', { speak: false });
-      }
+      if (isCorrect) soundService.playCorrect(nextStreak);
+      else soundService.playWrong();
     }
+    window.setTimeout(() => {
+      if (isCorrect) celebrateCorrect(nextStreak);
+      else encourageWrong('part_whole');
+    }, 220);
   };
 
   const handleNext = () => {
@@ -366,7 +367,12 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated, onToggleVoice
           </p>
           <button
             type="button"
-            onClick={() => voiceService.speak(current.voiceText || current.promptText)}
+            onClick={() =>
+              voiceService.speak(current.voiceText || current.promptText, {
+                category: 'part_whole',
+                audioKey: current.audioKey || '',
+              })
+            }
             title="Soruyu sesli dinle"
             aria-label="Soruyu sesli dinle"
             className="p-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shrink-0 transition cursor-pointer"
@@ -375,7 +381,8 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated, onToggleVoice
           </button>
         </div>
 
-        <div className="bg-white rounded-3xl border border-slate-200 p-5 shadow-xs flex justify-center">
+        <div className="bg-white rounded-3xl border border-slate-200 p-5 shadow-xs flex flex-col items-center gap-3">
+          <VisualRuleCue question={current} compact />
           <PartWholeQuestionVisual visualData={current.visualData} size={320} />
         </div>
 
@@ -451,7 +458,7 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated, onToggleVoice
                   </span>
                   <button
                     type="button"
-                    onClick={() => voiceService.speak(current.explanation)}
+                    onClick={() => voiceService.speak(current.explanation, { dynamic: true })}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/90 border border-slate-200 text-xs font-bold text-slate-700 hover:bg-white cursor-pointer"
                   >
                     <Volume2 size={13} /> Çözümü Dinle
