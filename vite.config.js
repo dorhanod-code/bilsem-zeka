@@ -50,6 +50,10 @@ export default defineConfig({
       },
     }),
   ],
+  server: {
+    hmr: false,
+    ws: false,
+  },
   build: {
     rolldownOptions: {
       output: {

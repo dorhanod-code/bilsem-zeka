@@ -803,7 +803,15 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
     const claimedSteps = Array.isArray(latest.adventureClaimedSteps)
       ? latest.adventureClaimedSteps
       : [];
-    if (claimedSteps.includes(step)) return;
+    if (claimedSteps.includes(step)) {
+      if (advanceMap && (latest.adventureStep || 1) <= step) {
+        storageService.updateProfileSettings(latest.id, {
+          adventureStep: step + 1,
+        });
+        refreshProfiles();
+      }
+      return;
+    }
 
     const reward = getRewardForStep(latest, step);
     const prevAvatars = Array.isArray(latest.unlockedAvatars) ? latest.unlockedAvatars : [];
