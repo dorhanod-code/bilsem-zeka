@@ -241,6 +241,34 @@ class SoundService {
     });
   }
 
+  // Sürpriz yumurta / sandık sallanma ve kilit açma tınısı
+  playUnlock() {
+    const notes = [440.0, 554.37, 659.25];
+    notes.forEach((n, idx) => {
+      this._playWarmTone(n, {
+        duration: 0.16,
+        delay: idx * 0.08,
+        gainPeak: 0.15,
+        wave: 'triangle',
+        cutoff: 2800,
+      });
+    });
+  }
+
+  // Sürpriz yumurta veya hazine sandığı açıldığında parıltılı kutlama akoru
+  playChest() {
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    notes.forEach((n, idx) => {
+      this._playWarmTone(n, {
+        duration: idx === notes.length - 1 ? 0.55 : 0.22,
+        delay: idx * 0.075,
+        gainPeak: 0.18,
+        wave: idx >= 3 ? 'sine' : 'triangle',
+        cutoff: 3800,
+      });
+    });
+  }
+
   // Ses karakteri değiştirildiğinde her karaktere özgü kısa imza tınısı
   playVoiceCue(voiceProfileId) {
     const cues = {

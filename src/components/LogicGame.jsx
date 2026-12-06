@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { generateLogicTour } from '../engines/logicEngine';
 import { VisualAnswer, VisualQuestionBoard } from './VisualQuestionBoard';
+import { VisualRuleCue } from './VisualRuleCue';
 import { FlagQuestionButton } from './FlagQuestionButton';
 import { GameHeader } from './GameHeader';
 import { MemoryCountdownBar } from './MemoryCountdownBar';
@@ -35,6 +36,8 @@ const MODULES = {
   memory: { title: 'Kısa Süreli Bellek', accent: 'rose' },
   spatial: { title: '3B Küp ve Perspektif', accent: 'indigo' },
   shadow_reflection: { title: 'Gölge ve Yansıma', accent: 'indigo' },
+  story_order: { title: 'Görsel Olay Sıralama', accent: 'amber' },
+  figure_ground: { title: 'Şekil–Zemin Algısı', accent: 'sky' },
 };
 
 export function LogicGame({ profile, category, onBack, onProfileUpdated, onToggleVoice }) {
@@ -84,6 +87,7 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated, onToggl
     questionText: current?.voiceText || current?.promptText || '',
     hintText: current ? buildGuidingHint({ question: current, category }) : '',
     category,
+    audioKey: current?.audioKey || '',
     isAnswered: selectedId !== null || showMemorySequence,
     autoSpeak: !showLevelSelect && !summary,
   });
@@ -268,7 +272,7 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated, onToggl
 
   if (summary) {
     return (
-      <div className="min-h-screen bg-[#f6f8fc] p-4 flex items-center justify-center">
+      <div className="min-h-screen bg-[#f6f8fc] p-4 pb-28 flex items-center justify-center">
         <div className="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-sm p-7 text-center space-y-5">
           <div className="flex justify-center gap-2">
             {[1, 2, 3].map((s) => (
@@ -359,8 +363,8 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated, onToggl
   const isCorrect = selectedId === current.correctOptionId;
 
   return (
-    <div className="min-h-screen bg-[#f6f8fc] p-3 sm:p-5 pb-24 sm:pb-16 flex flex-col items-center">
-      <div className="w-full max-w-2xl space-y-4">
+    <div className="min-h-screen bg-[#f6f8fc] px-2.5 pt-2 sm:p-5 pb-28 sm:pb-28 flex flex-col items-center">
+      <div className="w-full max-w-2xl space-y-2.5 sm:space-y-4">
         <GameHeader
           backLabel="Testler"
           onBack={() => {
@@ -390,24 +394,34 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated, onToggl
         />
 
         {/* Soru Yönerge Bandı */}
-        <div className="bg-white rounded-2xl border border-slate-200 px-4 py-3.5 shadow-xs flex items-center justify-between gap-3">
-          <p className="font-extrabold text-slate-900 text-base sm:text-lg leading-snug">
+        <div className="bg-white rounded-2xl border border-slate-200 px-3 py-2 sm:px-4 sm:py-3.5 shadow-xs flex items-center justify-between gap-2.5">
+          <p className="font-extrabold text-slate-900 text-sm sm:text-lg leading-snug">
             {current.promptText}
           </p>
           <button
             type="button"
-            onClick={() => voiceService.speak(current.voiceText || current.promptText)}
+            onClick={() =>
+              voiceService.speak(current.voiceText || current.promptText, {
+                category,
+                audioKey: current.audioKey || '',
+                subMode: current.questionData?.subMode || current.questionData?.mode || '',
+              })
+            }
             title="Soruyu sesli dinle"
             aria-label="Soruyu sesli dinle"
-            className="p-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shrink-0 transition cursor-pointer"
+            className="p-2 sm:p-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shrink-0 transition cursor-pointer"
           >
-            <Volume2 size={18} />
+            <Volume2 size={17} />
           </button>
         </div>
 
         {/* Görsel Soru Tahtası */}
         {(current.visualData || category === 'memory') && (
-          <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4 text-center">
+          <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200 p-3 sm:p-6 shadow-xs space-y-2.5 sm:space-y-4 text-center">
+            <div className="flex justify-center">
+              <VisualRuleCue question={current} compact />
+            </div>
+
             {category === 'memory' && showMemorySequence && (
               <MemoryCountdownBar
                 durationMs={previewDurationMs}
@@ -417,15 +431,29 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated, onToggl
             )}
 
             {category === 'memory' && !showMemorySequence ? (
-              <div className="py-6 flex flex-col items-center justify-center gap-2 text-slate-500">
-                <EyeOff size={32} className="text-rose-400" />
-                <p className="text-sm font-bold text-slate-700">
-                  Desen gizlendi. Hatırladığın doğru seçeneği aşağıdan seç.
-                </p>
-              </div>
+              current.questionData?.mode === 'changed_frame' ? (
+                <div className="flex justify-center">
+                  <VisualQuestionBoard visualData={current.visualData} size={210} memoryPhase="after" />
+                </div>
+              ) : (
+                <div className="py-4 sm:py-6 flex flex-col items-center justify-center gap-2 text-slate-500">
+                  <EyeOff size={28} className="text-rose-400" />
+                  <p className="text-xs sm:text-sm font-bold text-slate-700">
+                    Desen gizlendi. Hatırladığın doğru seçeneği aşağıdan seç.
+                  </p>
+                </div>
+              )
             ) : current.visualData ? (
               <div className="flex justify-center">
-                <VisualQuestionBoard visualData={current.visualData} size={228} />
+                <VisualQuestionBoard
+                  visualData={current.visualData}
+                  size={210}
+                  memoryPhase={
+                    category === 'memory' && current.questionData?.mode === 'changed_frame'
+                      ? 'before'
+                      : 'both'
+                  }
+                />
               </div>
             ) : null}
           </div>
@@ -433,7 +461,7 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated, onToggl
 
         {/* Şıklar (4 ve 5 şıklı uyumlu simetrik düzen) */}
         <div
-          className={`grid gap-3 ${
+          className={`grid gap-2 sm:gap-3 ${
             current.options.length === 5
               ? 'grid-cols-2 sm:grid-cols-5'
               : 'grid-cols-2 sm:grid-cols-4'
@@ -464,12 +492,12 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated, onToggl
                 type="button"
                 disabled={isAnswered || (category === 'memory' && showMemorySequence)}
                 onClick={() => handleAnswer(option.id)}
-                className={`relative min-h-24 p-3.5 rounded-2xl border-2 text-lg font-extrabold flex items-center justify-center gap-2 cursor-pointer disabled:cursor-default transition ${btnStyle} ${spanLastOnMobile}`}
+                className={`relative min-h-20 sm:min-h-24 p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border-2 text-base sm:text-lg font-extrabold flex items-center justify-center gap-2 cursor-pointer disabled:cursor-default transition ${btnStyle} ${spanLastOnMobile}`}
               >
-                <span className="absolute top-2 left-2.5 text-xs font-extrabold text-slate-400">
+                <span className="absolute top-1.5 left-2 sm:top-2 sm:left-2.5 text-[11px] sm:text-xs font-extrabold text-slate-400">
                   {option.id}
                 </span>
-                <VisualAnswer option={option} size={92} />
+                <VisualAnswer option={option} size={74} />
               </button>
             );
           })}
@@ -482,10 +510,10 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated, onToggl
           </p>
         )}
 
-        {/* Yapışkan Sonuç ve Sonraki Soru Çubuğu */}
+        {/* Sonuç ve Sonraki Soru Çubuğu */}
         {isAnswered && (
           <div
-            className={`sticky bottom-2 z-30 shadow-xl p-4 rounded-2xl border-2 flex flex-col sm:flex-row items-center justify-between gap-3 ${
+            className={`relative z-20 shadow-lg p-3.5 sm:p-4 rounded-2xl border-2 flex flex-col sm:flex-row items-center justify-between gap-3 ${
               isCorrect ? 'bg-emerald-50 border-emerald-300' : 'bg-amber-50 border-amber-300'
             }`}
           >
@@ -508,13 +536,13 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated, onToggl
                   </span>
                   <button
                     type="button"
-                    onClick={() => voiceService.speak(current.explanation)}
+                    onClick={() => voiceService.speak(current.explanation, { dynamic: true })}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/90 border border-slate-200 text-xs font-bold text-slate-700 hover:bg-white cursor-pointer"
                   >
                     <Volume2 size={13} /> Çözümü Dinle
                   </button>
                 </div>
-                <p className="text-xs sm:text-sm text-slate-700 mt-1 leading-relaxed">
+                <p className="text-xs sm:text-sm text-slate-700 mt-1 leading-relaxed break-words">
                   {current.explanation}
                 </p>
               </div>

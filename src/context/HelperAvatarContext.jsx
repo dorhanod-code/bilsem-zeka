@@ -45,15 +45,10 @@ function writeStoredMuted(muted) {
   }
 }
 
-function formatBubbleExcerpt(text, maxChars = 118) {
-  const cleaned = String(text || '')
+function formatBubbleText(text) {
+  return String(text || '')
     .replace(/\s+/g, ' ')
     .trim();
-  if (!cleaned) return '';
-  if (cleaned.length <= maxChars) return cleaned;
-  const sliced = cleaned.slice(0, maxChars - 1);
-  const lastSpace = sliced.lastIndexOf(' ');
-  return `${(lastSpace > 50 ? sliced.slice(0, lastSpace) : sliced).trim()}…`;
 }
 
 const EMPTY_SESSION = {
@@ -64,6 +59,7 @@ const EMPTY_SESSION = {
   questionText: '',
   hintText: '',
   category: '',
+  audioKey: '',
   isAnswered: false,
   autoSpeak: true,
   onRepeat: null,
@@ -197,7 +193,9 @@ export function HelperAvatarProvider({
         speak = true,
         force = false,
         bubble = null,
-        showBubble = true,
+        showBubble = false,
+        audioKey = '',
+        category = '',
       } = {}
     ) => {
       const speechText = String(text || '').trim();
@@ -207,7 +205,7 @@ export function HelperAvatarProvider({
       setMood(nextMood === 'talking' ? 'idle' : nextMood);
 
       if (showBubble) {
-        const displayBubble = formatBubbleExcerpt(bubble ?? speechText, 128);
+        const displayBubble = formatBubbleText(bubble ?? speechText);
         setBubbleText(displayBubble);
         setBubbleVisible(true);
       }
@@ -224,7 +222,12 @@ export function HelperAvatarProvider({
 
       const canSpeak = speak && (!mutedRef.current || force);
       if (canSpeak) {
-        voiceService.speak(speechText, { force, tone: resolvedTone });
+        voiceService.speak(speechText, {
+          force,
+          tone: resolvedTone,
+          audioKey,
+          category: category || sessionRef.current.category || '',
+        });
       } else if (showBubble) {
         scheduleBubbleAutoHide(BUBBLE_AUTOHIDE_MUTED_MS);
       }
@@ -233,18 +236,17 @@ export function HelperAvatarProvider({
   );
 
   const toggleMute = useCallback(() => {
-    setMuted((prev) => {
-      const next = !prev;
-      writeStoredMuted(next);
-      voiceService.configure({ enabled: !next });
-      if (next) {
-        voiceService.stop();
-      }
-      if (onSetSpeechEnabled) {
-        onSetSpeechEnabled(!next);
-      }
-      return next;
-    });
+    const next = !mutedRef.current;
+    mutedRef.current = next;
+    writeStoredMuted(next);
+    voiceService.configure({ enabled: !next });
+    if (next) {
+      voiceService.stop();
+    }
+    setMuted(next);
+    if (onSetSpeechEnabled) {
+      onSetSpeechEnabled(!next);
+    }
   }, [onSetSpeechEnabled]);
 
   const repeatQuestion = useCallback(() => {
@@ -255,7 +257,7 @@ export function HelperAvatarProvider({
       if (current.questionText) {
         clearBubbleTimer();
         setMood('idle');
-        setBubbleText(formatBubbleExcerpt(current.questionText, 124));
+        setBubbleText(formatBubbleText(current.questionText));
         setBubbleVisible(true);
         if (mutedRef.current) {
           scheduleBubbleAutoHide(BUBBLE_AUTOHIDE_MUTED_MS);
@@ -267,8 +269,10 @@ export function HelperAvatarProvider({
       say(current.questionText, {
         mood: 'talking',
         tone: 'question',
+        audioKey: current.audioKey || '',
         speak: !mutedRef.current,
         bubble: current.questionText,
+        showBubble: true,
       });
     }
   }, [clearBubbleTimer, say, scheduleBubbleAutoHide]);
@@ -286,6 +290,7 @@ export function HelperAvatarProvider({
       tone: 'hint',
       speak: !mutedRef.current,
       bubble: hint,
+      showBubble: true,
     });
   }, [say]);
 
@@ -330,7 +335,8 @@ export function HelperAvatarProvider({
       const ratio = total > 0 ? correct / total : 1;
       say(closing, {
         mood: ratio >= 0.45 ? 'celebrating' : 'encouraging',
-        tone: ratio >= 0.45 ? 'celebration' : 'encouraging',
+        tone: 'finish',
+        audioKey: 'finish_great',
         speak: !mutedRef.current,
         bubble: closing,
       });
@@ -362,15 +368,16 @@ export function HelperAvatarProvider({
     const timer = window.setTimeout(() => {
       if (sessionRef.current.questionKey !== qKey) return;
       setNudging(false);
+      setBubbleVisible(false);
       if (session.autoSpeak !== false && session.questionText && !mutedRef.current) {
         say(session.questionText, {
           mood: 'talking',
           tone: 'question',
+          audioKey: session.audioKey || '',
           speak: true,
-          bubble: session.questionText,
+          showBubble: false,
         });
       } else {
-        setBubbleVisible(false);
         setMood('idle');
       }
     }, 160);
@@ -380,10 +387,21 @@ export function HelperAvatarProvider({
     session.mode,
     session.questionKey,
     session.questionText,
+    session.audioKey,
     session.autoSpeak,
     clearBubbleTimer,
     say,
   ]);
+
+  // Soru cevaplandığında (sonuç kutusu açıldığında) açık konuşma balonunu anında kapat
+  useEffect(() => {
+    if (!session.isAnswered) return;
+    clearBubbleTimer();
+    const t = window.setTimeout(() => {
+      setBubbleVisible(false);
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [session.isAnswered, clearBubbleTimer]);
 
   // 20 saniye boyunca hiçbir şıkka dokunulmazsa (sadece Alıştırma modunda) nazik hatırlatma
   useEffect(() => {
@@ -451,6 +469,7 @@ export function HelperAvatarProvider({
         prev.questionText === next.questionText &&
         prev.hintText === next.hintText &&
         prev.category === next.category &&
+        prev.audioKey === next.audioKey &&
         prev.isAnswered === next.isAnswered &&
         prev.autoSpeak === next.autoSpeak &&
         prev.onRepeat === next.onRepeat
@@ -557,6 +576,7 @@ export function useHelperAvatarSession(config) {
   const questionText = config?.questionText || '';
   const hintText = config?.hintText || '';
   const category = config?.category || '';
+  const audioKey = config?.audioKey || '';
   const isAnswered = Boolean(config?.isAnswered);
   const autoSpeak = config?.autoSpeak !== false;
   const hasCustomRepeat = typeof config?.onRepeat === 'function';
@@ -569,6 +589,7 @@ export function useHelperAvatarSession(config) {
       questionText,
       hintText,
       category,
+      audioKey,
       isAnswered,
       autoSpeak,
       onRepeat: hasCustomRepeat ? stableOnRepeat : null,
@@ -582,6 +603,7 @@ export function useHelperAvatarSession(config) {
     questionText,
     hintText,
     category,
+    audioKey,
     isAnswered,
     autoSpeak,
     hasCustomRepeat,

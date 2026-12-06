@@ -28,23 +28,23 @@ export function GameHeader({
   const clampedPct = Math.max(0, Math.min(100, progressPct));
 
   return (
-    <div className="space-y-2.5">
-      <header className="bg-white rounded-2xl border border-slate-200 px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 shadow-xs">
+    <div className="space-y-1.5 sm:space-y-2.5">
+      <header className="bg-white rounded-2xl border border-slate-200 px-2.5 sm:px-4 py-1.5 sm:py-2.5 flex items-center justify-between gap-2 shadow-xs">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold text-sm transition cursor-pointer whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1 px-2 py-1.5 sm:px-2.5 sm:py-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold text-xs sm:text-sm transition cursor-pointer whitespace-nowrap shrink-0"
         >
-          <ArrowLeft size={18} />
+          <ArrowLeft size={16} />
           <span className="hidden xs:inline sm:inline">{backLabel}</span>
         </button>
 
         <div className="min-w-0 flex-1 text-center px-1">
-          <div className="font-extrabold text-slate-900 text-sm sm:text-base truncate">
+          <div className="font-extrabold text-slate-900 text-xs sm:text-base truncate">
             {title}
           </div>
           {progressText && (
-            <div className="flex items-center justify-center gap-2 text-xs font-semibold text-slate-500 tabular-nums">
+            <div className="flex items-center justify-center gap-2 text-[11px] sm:text-xs font-semibold text-slate-500 tabular-nums">
               <span>{progressText}</span>
               {streak >= 2 && (
                 <span className="inline-flex items-center gap-0.5 text-orange-600 font-extrabold">
@@ -56,14 +56,14 @@ export function GameHeader({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           {levelLabel && onSelectLevel && (
             <button
               type="button"
               onClick={onSelectLevel}
               title="Seviye Değiştir"
               aria-label="Seviye değiştir"
-              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-2 py-1.5 sm:px-2.5 sm:py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer whitespace-nowrap shrink-0"
             >
               <Layers size={14} />
               <span>{levelLabel}</span>
@@ -78,13 +78,13 @@ export function GameHeader({
               onClick={onToggleVoice}
               title={voiceEnabled ? 'Sesi kapat' : 'Sesi aç'}
               aria-label={voiceEnabled ? 'Sesi kapat' : 'Sesi aç'}
-              className={`p-2 rounded-xl border transition cursor-pointer shrink-0 ${
+              className={`p-1.5 sm:p-2 rounded-xl border transition cursor-pointer shrink-0 ${
                 voiceEnabled
                   ? 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100'
                   : 'bg-slate-100 border-slate-200 text-slate-500 hover:bg-slate-200'
               }`}
             >
-              {voiceEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
+              {voiceEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
             </button>
           )}
 
@@ -101,7 +101,7 @@ export function GameHeader({
       </header>
 
       <div
-        className="w-full h-2 bg-slate-200/90 rounded-full overflow-hidden"
+        className="w-full h-1.5 sm:h-2 bg-slate-200/90 rounded-full overflow-hidden"
         role="progressbar"
         aria-valuenow={Math.round(clampedPct)}
         aria-valuemin={0}

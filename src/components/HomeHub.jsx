@@ -42,6 +42,7 @@ import { AudioSettingsPopover } from './AudioSettingsPopover';
 import { voiceService } from '../services/voiceService';
 import { getWelcomeGreeting } from '../config/pedagogicalHelper';
 import { useHelperAvatar } from '../context/HelperAvatarContext';
+import { formatStudentName } from '../utils/formatStudentName';
 
 function getRecommendedModule(activeProfile) {
   const activeModules = TEST_MODULES.filter((mod) => mod.active);
@@ -103,6 +104,7 @@ export function HomeHub({
   onStartAdventureNode,
   onClaimAdventureEgg,
   onClaimDailyGift,
+  onClaimWeeklyGift,
   onEquipAvatar,
 }) {
   const [avatarMotion, setAvatarMotion] = useState('welcome');
@@ -218,11 +220,16 @@ export function HomeHub({
     const timer = window.setTimeout(() => {
       sessionStorage.setItem(key, 'shown');
       setAvatarMotion('welcome');
-      voiceService.speak(welcomeText, { tone: 'welcome' });
+      voiceService.speak(welcomeText, {
+        tone: 'welcome',
+        mascotEmoji: activeProfile.avatar,
+        audioKey: activeProfile.avatar === '🦉' ? 'welcome_owl' : 'welcome_general',
+      });
     }, 650);
 
     return () => window.clearTimeout(timer);
   }, [
+    activeProfile.avatar,
     activeProfile.id,
     activeProfile.speechEnabled,
     activeProfile.voiceEnabled,
@@ -276,7 +283,7 @@ export function HomeHub({
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 truncate">
-                  {activeProfile.name}
+                  {formatStudentName(activeProfile.name)}
                 </h1>
                 <span className="text-xs font-semibold text-indigo-700 whitespace-nowrap">
                   · {getGradeLabel(activeProfile.grade)}
@@ -437,7 +444,12 @@ export function HomeHub({
               type="button"
               onClick={() => {
                 setAvatarMotion('welcome');
-                voiceService.speak(welcomeText, { force: true, tone: 'welcome' });
+                voiceService.speak(welcomeText, {
+                  force: true,
+                  tone: 'welcome',
+                  mascotEmoji: activeProfile.avatar,
+                  audioKey: activeProfile.avatar === '🦉' ? 'welcome_owl' : 'welcome_general',
+                });
               }}
               title="Karşılamayı dinle"
               aria-label="Karşılamayı dinle"
@@ -489,7 +501,12 @@ export function HomeHub({
                   type="button"
                   onClick={() => {
                     setAvatarMotion('welcome');
-                    voiceService.speak(welcomeText, { force: true, tone: 'welcome' });
+                    voiceService.speak(welcomeText, {
+                      force: true,
+                      tone: 'welcome',
+                      mascotEmoji: activeProfile.avatar,
+                      audioKey: activeProfile.avatar === '🦉' ? 'welcome_owl' : 'welcome_general',
+                    });
                   }}
                   className="inline-flex items-center gap-1.5 text-xs font-extrabold text-indigo-700 hover:text-indigo-900 cursor-pointer"
                 >
@@ -565,6 +582,7 @@ export function HomeHub({
             onStartNode={onStartAdventureNode}
             onClaimEgg={onClaimAdventureEgg}
             onClaimDailyGift={onClaimDailyGift}
+            onClaimWeeklyGift={onClaimWeeklyGift}
             onEquipAvatar={onEquipAvatar}
             onStartMistakeReview={onStartMistakeReview}
           />
@@ -875,7 +893,7 @@ export function HomeHub({
                     Tablet Sınav Simülasyonu
                   </h2>
                   <p className="text-xs sm:text-sm text-slate-600 mt-0.5 leading-relaxed">
-                    9 bilişsel alanda 2 puansız alıştırma sorusu, <strong>Saf MEB Görsel Modu</strong> ve Seç → Onayla deneyimiyle süreli sınav provası.
+                    11 bilişsel alanda <strong>4 adımlı MEB Alışma Ekranı</strong>, 30/40/60/70 soru seçenekleri ve <strong>Saf MEB Görsel Modu</strong> ile gerçek tablet sınavı provası.
                   </p>
                 </div>
               </div>

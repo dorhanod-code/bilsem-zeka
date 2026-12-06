@@ -54,7 +54,7 @@ test('readiness analytics computes top percentile band for strong multi-domain p
   assert.equal(report.hasEnoughData, true);
   assert.ok(report.readinessIndex >= 86, `expected >= 86, got ${report.readinessIndex}`);
   assert.equal(report.estimatedTopPercent, 10);
-  assert.equal(report.domainScores.length, 4);
+  assert.equal(report.domainScores.length, 5);
   assert.equal(report.corePracticed, 10);
 });
 

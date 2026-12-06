@@ -129,11 +129,17 @@ function RotateGrid({ round, selected, onSelect, isChecked, size, sourceVisible 
   );
 }
 
-export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
+export function WorkshopGame({
+  profile,
+  gameId,
+  onBack,
+  onProfileUpdated,
+  adventureMission = null,
+}) {
   const meta = GAME_META[gameId];
   const stat = profile?.stats?.[gameId] || { unlockedLevel: 1, levelStars: {} };
-  const [level, setLevel] = useState(1);
-  const [view, setView] = useState('levels');
+  const [level, setLevel] = useState(adventureMission?.node?.level || 1);
+  const [view, setView] = useState(adventureMission ? 'playing' : 'levels');
   const [roundIndex, setRoundIndex] = useState(0);
   const [round, setRound] = useState(null);
   const [selected, setSelected] = useState([]);
@@ -141,6 +147,7 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
   const [sequenceInput, setSequenceInput] = useState([]);
   const [isChecked, setIsChecked] = useState(false);
   const [correctCount, setCorrectCount] = useState(0);
+  const [totalTimeMs, setTotalTimeMs] = useState(0);
   const [showHint, setShowHint] = useState(false);
   const [memoryVisible, setMemoryVisible] = useState(false);
   const [constellationStep, setConstellationStep] = useState(-1);
@@ -152,7 +159,8 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
   const [summary, setSummary] = useState(null);
   const roundStartRef = useRef(0);
   const timeoutIdsRef = useRef(new Set());
-  const roundCount = 5;
+  const missionInitRef = useRef(null);
+  const roundCount = adventureMission?.roundCount || 5;
   const { celebrateCorrect, encourageWrong, announceSummary } = useHelperAvatar();
 
   useHelperAvatarSession({
@@ -252,14 +260,23 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
   };
 
   const startLevel = (lvl) => {
-    if (profile?.voiceEnabled) soundService.playClick();
+    if (profile?.voiceEnabled && !adventureMission) soundService.playClick();
     setLevel(lvl);
     setRoundIndex(0);
     setCorrectCount(0);
+    setTotalTimeMs(0);
     setSummary(null);
     setView('playing');
     setupRound(lvl, 0);
   };
+
+  useEffect(() => {
+    if (!adventureMission) return;
+    const key = `${gameId}_${adventureMission.node?.step}_${adventureMission.roundCount || 3}`;
+    if (missionInitRef.current === key) return;
+    missionInitRef.current = key;
+    startLevel(adventureMission.node?.level || 1);
+  }, [adventureMission, gameId]);
 
   const getAnswer = () => {
     if (gameId === 'rotate_look') {
@@ -292,6 +309,7 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
     const isCorrect = getAnswer();
     setIsChecked(true);
     if (isCorrect) setCorrectCount((count) => count + 1);
+    setTotalTimeMs((t) => t + elapsed);
     storageService.recordAnswer(profile.id, {
       category: gameId,
       isCorrect,
@@ -325,6 +343,16 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
       setRoundIndex(nextIndex);
       setupRound(level, nextIndex);
     } else {
+      const avgTimeSec = Number((totalTimeMs / Math.max(1, roundCount) / 1000).toFixed(1));
+      if (adventureMission && typeof adventureMission.onComplete === 'function') {
+        adventureMission.onComplete({
+          correct: correctCount,
+          total: roundCount,
+          avgTimeSec,
+          categoryResults: { [gameId]: { correct: correctCount, total: roundCount } },
+        });
+        return;
+      }
       const outcome = storageService.recordTourCompletion(profile.id, {
         category: gameId,
         level,
@@ -475,7 +503,7 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
 
   if (view === 'summary') {
     return (
-      <div className="min-h-screen bg-slate-50 p-4 flex items-center justify-center">
+      <div className="min-h-screen bg-slate-50 p-4 pb-28 flex items-center justify-center">
         <div className="w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 text-center space-y-4">
           {summary?.passed ? <CheckCircle2 size={48} className="mx-auto text-emerald-600" /> : <XCircle size={48} className="mx-auto text-rose-500" />}
           <h1 className="text-2xl font-black">Seviye {level} Tamamlandı</h1>
@@ -495,13 +523,30 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 pb-24 sm:pb-16 flex flex-col items-center">
-      <div className="w-full max-w-2xl space-y-4">
-        <div className="bg-white px-4 py-3 rounded-2xl border border-slate-200 flex items-center justify-between">
-          <button onClick={() => setView('levels')} className="text-slate-600 font-bold flex items-center gap-1">
-            <ArrowLeft size={18} /> Seviye
+    <div className="min-h-screen bg-slate-50 px-2.5 pt-2 sm:p-5 pb-28 sm:pb-28 flex flex-col items-center">
+      <div className="w-full max-w-2xl space-y-2.5 sm:space-y-4">
+        <div className="bg-white px-4 py-3 rounded-2xl border border-slate-200 flex items-center justify-between gap-2">
+          <button
+            onClick={() => {
+              voiceService.stop();
+              clearScheduledTimeouts();
+              if (adventureMission) onBack();
+              else setView('levels');
+            }}
+            className="text-slate-600 hover:text-slate-900 font-bold flex items-center gap-1 cursor-pointer"
+          >
+            <ArrowLeft size={18} /> {adventureMission ? 'Harita' : 'Seviye'}
           </button>
-          <strong>{roundIndex + 1} / {roundCount}</strong>
+          <div className="text-center min-w-0">
+            {adventureMission && (
+              <div className="text-[11px] font-black text-teal-700 truncate">
+                Macera · Durak {adventureMission.node.step} · {adventureMission.node.title}
+              </div>
+            )}
+            <strong className="text-sm text-slate-900 tabular-nums">
+              {roundIndex + 1} / {roundCount}
+            </strong>
+          </div>
           <div className="flex items-center gap-1">
             {round && (
               <FlagQuestionButton
@@ -535,8 +580,8 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
           </div>
         )}
 
-        <div className="bg-white border border-slate-200 rounded-3xl p-5 space-y-4">
-          <p className="font-extrabold text-slate-900 text-center">{meta.prompt}</p>
+        <div className="bg-white border border-slate-200 rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 space-y-3 sm:space-y-4">
+          <p className="font-extrabold text-slate-900 text-sm sm:text-base text-center">{meta.prompt}</p>
 
           {gameId === 'rotate_look' && round && (
             <RotateGrid round={round} selected={selected} size={round.size} isChecked={isChecked}

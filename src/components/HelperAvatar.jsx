@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, AudioLines, Lightbulb, Sparkles, Volume2, VolumeX, X } from 'lucide-react';
+import { AlertTriangle, AudioLines, Lightbulb, Volume2, VolumeX, X } from 'lucide-react';
 import { AnimatedAvatar } from './AnimatedAvatar';
 import { useHelperAvatar } from '../context/HelperAvatarContext';
 import { voiceService } from '../services/voiceService';
@@ -71,7 +71,7 @@ export function HelperAvatar({
       }`}
     >
       <div className="flex items-start gap-2">
-        <p className="text-xs sm:text-sm font-semibold leading-snug line-clamp-2 flex-1">
+        <p className="text-xs sm:text-sm font-semibold leading-relaxed break-words flex-1">
           {bubbleText}
         </p>
         {onDismissBubble && (
@@ -98,19 +98,19 @@ export function HelperAvatar({
     >
       {bubblePlacement === 'top' && bubbleNode}
 
-      <div className="inline-flex items-center gap-2">
+      <div className="inline-flex items-center gap-1.5">
         {/* 3 kompakt, anlaşılır kontrol butonu */}
         {showControls && (
-          <div className="inline-flex items-center gap-1.5 rounded-2xl bg-white/95 backdrop-blur-xs border border-slate-200/90 p-1.5 shadow-md shadow-slate-900/8">
+          <div className="inline-flex items-center gap-1 rounded-xl bg-white/95 backdrop-blur-xs border border-slate-200/90 p-1 shadow-md shadow-slate-900/8">
             {canRepeat && (
               <button
                 type="button"
                 onClick={onRepeat}
                 title="Soruyu tekrar oku"
                 aria-label="Soruyu tekrar oku"
-                className="inline-flex items-center justify-center w-9 h-9 min-h-[36px] sm:w-9 sm:h-9 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 active:scale-95 transition-all cursor-pointer"
+                className="inline-flex items-center justify-center w-8 h-8 min-h-[32px] sm:w-9 sm:h-9 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 active:scale-95 transition-all cursor-pointer"
               >
-                <Volume2 className="w-4 h-4" />
+                <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </button>
             )}
 
@@ -120,9 +120,9 @@ export function HelperAvatar({
                 onClick={onHint}
                 title="Küçük ipucu al"
                 aria-label="Küçük ipucu al"
-                className="inline-flex items-center justify-center w-9 h-9 min-h-[36px] sm:w-9 sm:h-9 rounded-xl bg-amber-50 text-amber-700 hover:bg-amber-100 active:scale-95 transition-all cursor-pointer"
+                className="inline-flex items-center justify-center w-8 h-8 min-h-[32px] sm:w-9 sm:h-9 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 active:scale-95 transition-all cursor-pointer"
               >
-                <Lightbulb className="w-4 h-4" />
+                <Lightbulb className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </button>
             )}
 
@@ -133,13 +133,13 @@ export function HelperAvatar({
                 title={muted ? 'Sesi aç' : 'Sesi kapat'}
                 aria-label={muted ? 'Sesi aç' : 'Sesi kapat'}
                 aria-pressed={muted}
-                className={`inline-flex items-center justify-center w-9 h-9 min-h-[36px] sm:w-9 sm:h-9 rounded-xl active:scale-95 transition-all cursor-pointer ${
+                className={`inline-flex items-center justify-center w-8 h-8 min-h-[32px] sm:w-9 sm:h-9 rounded-lg active:scale-95 transition-all cursor-pointer ${
                   muted
                     ? 'bg-rose-100 text-rose-700 hover:bg-rose-200'
                     : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
                 }`}
               >
-                {muted ? <VolumeX className="w-4 h-4" /> : <AudioLines className="w-4 h-4" />}
+                {muted ? <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <AudioLines className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
               </button>
             )}
           </div>
@@ -151,7 +151,7 @@ export function HelperAvatar({
           onClick={canRepeat ? onRepeat : undefined}
           title={canRepeat ? avatarLabel : undefined}
           aria-label={canRepeat ? avatarLabel : 'Yardımcı maskot'}
-          className={`relative inline-flex items-center justify-center rounded-2xl border-2 p-1 shadow-lg transition-transform active:scale-95 ${ringClass} ${
+          className={`relative inline-flex items-center justify-center rounded-xl border-2 p-0.5 shadow-md transition-transform active:scale-95 ${ringClass} ${
             canRepeat ? 'cursor-pointer hover:scale-[1.03]' : 'cursor-default'
           }`}
         >
@@ -163,7 +163,7 @@ export function HelperAvatar({
             size={size}
           />
           {speaking && (
-            <span className="absolute -left-2 -top-2 inline-flex items-center rounded-xl bg-white border border-indigo-200 px-1.5 py-1 shadow-xs">
+            <span className="absolute -left-2 -top-2 inline-flex items-center rounded-lg bg-white border border-indigo-200 px-1 py-0.5 shadow-xs">
               <SoundWaves active compact={compact} />
             </span>
           )}
@@ -226,34 +226,23 @@ export function HelperAvatarDock() {
 
   const isPractice = session.mode === 'practice';
   const showRepeat = session.mode === 'practice' || session.mode === 'exam';
-  const lifted = session.isAnswered;
-  const showAiVoiceTag = voiceState.isSpeaking || voiceState.isLoading;
 
   return (
     <>
       {errorBanner}
       <aside
         aria-label="Yardımcı avatar"
-        className={`fixed right-3 sm:right-5 z-40 pointer-events-none transition-all duration-200 ${
-          lifted ? 'bottom-24 sm:bottom-24' : 'bottom-3 sm:bottom-5'
-        }`}
+        className={`${
+          session.isAnswered ? 'hidden ' : ''
+        }fixed right-2.5 bottom-2.5 sm:right-4 sm:bottom-4 z-40 pointer-events-none transition-all duration-200`}
       >
         <div className="pointer-events-auto flex flex-col items-end gap-1.5">
-          {showAiVoiceTag && (
-            <div className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 text-white px-2.5 py-1 text-[11px] font-bold shadow-md">
-              <Sparkles className="w-3 h-3" />
-              <span>
-                Yapay Zeka Sesi: {voiceState.activeVoiceName}
-                {voiceState.isLoading ? '…' : ''}
-              </span>
-            </div>
-          )}
           <HelperAvatar
             emoji={avatarEmoji}
             mood={mood}
             speaking={isSpeaking}
             nudge={nudging}
-            size="sm"
+            size="xs"
             compact
             bubblePlacement="top"
             bubbleText={bubbleText}

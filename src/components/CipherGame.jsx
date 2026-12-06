@@ -299,8 +299,8 @@ export function CipherGame({
     const isCorrect = selectedId === currentQ.correctOptionId;
 
     return (
-      <div className="min-h-screen bg-[#f6f8fc] p-3 sm:p-5 pb-24 sm:pb-16 flex flex-col items-center">
-        <div className="w-full max-w-4xl space-y-3.5">
+      <div className="min-h-screen bg-[#f6f8fc] px-2.5 pt-2 sm:p-5 pb-28 sm:pb-28 flex flex-col items-center">
+        <div className="w-full max-w-4xl space-y-2.5 sm:space-y-3.5">
           <GameHeader
             backLabel="Seviyeler"
             onBack={() => {
@@ -328,19 +328,19 @@ export function CipherGame({
           />
 
           {/* Yönerge */}
-          <div className="flex items-center justify-between gap-3 bg-amber-50 border border-amber-200 px-4 py-2.5 rounded-2xl">
-            <p className="font-bold text-amber-950 text-sm sm:text-base">{currentQ.promptText}</p>
+          <div className="flex items-center justify-between gap-2.5 bg-amber-50 border border-amber-200 px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl">
+            <p className="font-bold text-amber-950 text-xs sm:text-base leading-snug">{currentQ.promptText}</p>
             <button
               onClick={() => voiceService.speak(currentQ.voiceText)}
               title="Sesli Dinle"
-              className="p-2 rounded-xl bg-amber-500 text-white hover:bg-amber-600 shrink-0 cursor-pointer"
+              className="p-1.5 sm:p-2 rounded-xl bg-amber-500 text-white hover:bg-amber-600 shrink-0 cursor-pointer"
             >
-              <Volume2 size={18} />
+              <Volume2 size={16} className="sm:w-[18px] sm:h-[18px]" />
             </button>
           </div>
 
           {/* MASAÜSTÜNDE 2 SÜTUN, MOBİLDE TEK SÜTUN */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-3 items-start">
             {/* SOL PANEL: İPUÇLARI / SÖZLÜK / KARIŞIK TABLO */}
             <div className="lg:col-span-7 bg-white p-4 rounded-3xl shadow-xs border border-slate-200 space-y-3">
               {/* 1) Şifre Sözlüğü (Seviye 1 ve Seviye 4 Makine) */}
@@ -511,20 +511,20 @@ export function CipherGame({
             </div>
           </div>
 
-          {/* YAPIŞKAN SONUÇ VE SONRAKİ SORU ÇUBUĞU (KAYDIRMA GEREKTİRMEZ) */}
+          {/* SONUÇ VE SONRAKİ SORU KARTI */}
           {isAnswered && (
             <div
-              className={`sticky bottom-2 z-30 shadow-xl p-3.5 sm:p-4 rounded-2xl border-2 flex flex-col sm:flex-row items-center justify-between gap-3 ${
+              className={`relative z-20 shadow-md p-3.5 sm:p-4 rounded-2xl border-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
                 isCorrect ? 'bg-emerald-50 border-emerald-300' : 'bg-amber-50 border-amber-300'
               }`}
             >
-              <div className="flex items-start gap-2.5">
+              <div className="flex items-start gap-2.5 min-w-0">
                 {isCorrect ? (
                   <CheckCircle2 size={24} className="text-emerald-600 shrink-0 mt-0.5" />
                 ) : (
                   <XCircle size={24} className="text-amber-600 shrink-0 mt-0.5" />
                 )}
-                <div>
+                <div className="min-w-0">
                   <div
                     className={`font-extrabold text-sm sm:text-base ${
                       isCorrect ? 'text-emerald-900' : 'text-amber-950'
@@ -534,7 +534,7 @@ export function CipherGame({
                       ? 'Harika! Doğru Şifre (+10 ⭐)'
                       : `Doğru Cevap: ${currentQ.correctOptionId} şıkkı`}
                   </div>
-                  <p className="text-xs sm:text-sm text-slate-700 mt-0.5">
+                  <p className="text-xs sm:text-sm text-slate-700 mt-0.5 leading-relaxed break-words">
                     <CipherText text={currentQ.explanation} />
                   </p>
                 </div>
@@ -559,7 +559,7 @@ export function CipherGame({
   // ==========================================
   if (view === 'summary' && summary) {
     return (
-      <div className="min-h-screen bg-slate-50 p-4 flex items-center justify-center">
+      <div className="min-h-screen bg-slate-50 p-4 pb-28 flex items-center justify-center">
         <div className="w-full max-w-md bg-white rounded-3xl shadow-sm border border-slate-200 p-7 text-center space-y-5">
           <div className="flex justify-center gap-2">
             {[1, 2, 3].map((s) => (
