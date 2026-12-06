@@ -829,13 +829,14 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
 
     const nextStreak = isCorrect ? tourStreak + 1 : 0;
     if (activeProfile.voiceEnabled) {
-      if (isCorrect) soundService.playCorrect(nextStreak);
-      else soundService.playWrong();
+      if (isCorrect) {
+        voiceService.playCorrect();
+        celebrateCorrect(nextStreak, '', { speak: false });
+      } else {
+        voiceService.playWrong();
+        encourageWrong(currentQ.category || 'matrix', '', { speak: false });
+      }
     }
-    window.setTimeout(() => {
-      if (isCorrect) celebrateCorrect(nextStreak);
-      else encourageWrong(currentQ.category || 'matrix');
-    }, 220);
   };
 
   const handleNextTourQuestion = () => {
@@ -1007,19 +1008,18 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
       refreshProfiles();
 
       if (activeProfile.voiceEnabled) {
-        soundService.playCorrect();
+        if (isCorrect) {
+          voiceService.playCorrect();
+          celebrateCorrect(
+            1,
+            'Harika yakaladın! Bu soruyu artık çok güzel çözdün!',
+            { speak: false }
+          );
+        } else {
+          voiceService.playWrong();
+          encourageWrong(q.category || 'matrix', '', { speak: false });
+        }
       }
-      window.setTimeout(() => {
-        celebrateCorrect(1, 'Harika yakaladın! Bu soruyu artık çok güzel çözdün!');
-      }, 220);
-    } else {
-      if (activeProfile.voiceEnabled) {
-        soundService.playWrong();
-      }
-      window.setTimeout(() => {
-        encourageWrong(q.category || 'matrix');
-      }, 220);
-    }
   };
 
   const handleNextMistake = () => {

@@ -290,13 +290,13 @@ export function HelperAvatarProvider({
   }, [say]);
 
   const celebrateCorrect = useCallback(
-    (streak = 1, customText = '') => {
+    (streak = 1, customText = '', { speak = true, bubble = null } = {}) => {
       const line = customText || pickCorrectPraise(streak);
       say(line, {
         mood: 'celebrating',
         tone: 'celebration',
-        speak: !mutedRef.current,
-        bubble: line,
+        speak,
+        bubble: bubble ?? line,
       });
       return line;
     },
@@ -304,13 +304,13 @@ export function HelperAvatarProvider({
   );
 
   const encourageWrong = useCallback(
-    (category = '', customText = '') => {
+    (category = '', customText = '', { speak = true, bubble = null } = {}) => {
       const line = customText || pickEncouragingWrong(category || sessionRef.current.category);
       say(line, {
         mood: 'encouraging',
         tone: 'encouraging',
-        speak: !mutedRef.current,
-        bubble: line,
+        speak,
+        bubble: bubble ?? line,
       });
       return line;
     },

@@ -385,18 +385,9 @@ export function WelcomeStudio({
     return WELCOME_GREETING_DEFAULT;
   }, [activeMascot, activeMode, hoveredProfile, name, step]);
 
-  const speakGreeting = (
-    customText = mascotSpeech,
-    motion = 'success',
-    overrideVoiceId = selectedVoiceId
-  ) => {
+  const speakGreeting = (motion = 'success') => {
     setAvatarMotion(motion);
-    voiceService.speak(customText, {
-      voiceProfileId: overrideVoiceId,
-      grade: effectiveGrade,
-      tone: 'welcome',
-      force: true,
-    });
+    voiceService.playWelcome({ force: true });
   };
 
   const stopGreeting = () => {
@@ -413,7 +404,7 @@ export function WelcomeStudio({
       // yoksay
     }
     soundService.playVoiceCue(profile.id);
-    speakGreeting(mascotSpeech, 'welcome', profile.id);
+    voiceService.playSelectProfile({ force: true });
   };
 
   const openWizard = () => {

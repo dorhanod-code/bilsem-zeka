@@ -104,13 +104,14 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated, onToggleVoice
 
     const nextStreak = isCorrect ? streak + 1 : 0;
     if (profile.voiceEnabled) {
-      if (isCorrect) soundService.playCorrect(nextStreak);
-      else soundService.playWrong();
+      if (isCorrect) {
+        voiceService.playCorrect();
+        celebrateCorrect(nextStreak, '', { speak: false });
+      } else {
+        voiceService.playWrong();
+        encourageWrong('part_whole', '', { speak: false });
+      }
     }
-    window.setTimeout(() => {
-      if (isCorrect) celebrateCorrect(nextStreak);
-      else encourageWrong('part_whole');
-    }, 220);
   };
 
   const handleNext = () => {

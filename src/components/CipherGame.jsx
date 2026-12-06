@@ -139,13 +139,14 @@ export function CipherGame({
 
     const nextStreak = isCorrect ? streak + 1 : 0;
     if (profile?.voiceEnabled) {
-      if (isCorrect) soundService.playCorrect(nextStreak);
-      else soundService.playWrong();
+      if (isCorrect) {
+        voiceService.playCorrect();
+        celebrateCorrect(nextStreak, '', { speak: false });
+      } else {
+        voiceService.playWrong();
+        encourageWrong('cipher', '', { speak: false });
+      }
     }
-    window.setTimeout(() => {
-      if (isCorrect) celebrateCorrect(nextStreak);
-      else encourageWrong('cipher');
-    }, 220);
   };
 
   const handleNext = () => {

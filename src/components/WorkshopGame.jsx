@@ -309,13 +309,14 @@ export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
     onProfileUpdated();
     const nextCorrect = isCorrect ? correctCount + 1 : correctCount;
     if (profile?.voiceEnabled) {
-      if (isCorrect) soundService.playCorrect(nextCorrect);
-      else soundService.playWrong();
+      if (isCorrect) {
+        voiceService.playCorrect();
+        celebrateCorrect(nextCorrect, '', { speak: false });
+      } else {
+        voiceService.playWrong();
+        encourageWrong(gameId, '', { speak: false });
+      }
     }
-    window.setTimeout(() => {
-      if (isCorrect) celebrateCorrect(nextCorrect);
-      else encourageWrong(gameId);
-    }, 220);
   };
 
   const nextRound = () => {

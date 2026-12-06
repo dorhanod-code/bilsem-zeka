@@ -127,13 +127,14 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated, onToggl
     onProfileUpdated();
     const nextStreak = isCorrect ? streak + 1 : 0;
     if (profile.voiceEnabled) {
-      if (isCorrect) soundService.playCorrect(nextStreak);
-      else soundService.playWrong();
+      if (isCorrect) {
+        voiceService.playCorrect();
+        celebrateCorrect(nextStreak, '', { speak: false });
+      } else {
+        voiceService.playWrong();
+        encourageWrong(category, '', { speak: false });
+      }
     }
-    window.setTimeout(() => {
-      if (isCorrect) celebrateCorrect(nextStreak);
-      else encourageWrong(category);
-    }, 220);
   };
 
   const handleNext = () => {

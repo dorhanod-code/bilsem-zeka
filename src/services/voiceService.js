@@ -1,12 +1,10 @@
-// Yalnızca Gemini TTS (gemini-2.5-flash-preview-tts) kullanan hızlı, zaman aşımı korumalı ve önbellekli seslendirme servisi.
-// Tarayıcı speechSynthesis yedeği devre dışıdır; hatalar console.error ve 3 saniyelik bildirimle gösterilir.
+// Yerel MP3/WAV ses dosyalarına dayalı, çift klasörlü ve yedekli (fallback) ses servisi.
+// - Leda (Çocuk) profili: önce /audio/leda/<dosya>.wav, yoksa /audio/<dosya>.mp3 (Emel) fallback
+// - Diğer profiller: doğrudan /audio/<dosya>.mp3
+// - Eşleşen dosya olmayan dinamik cümleler: window.speechSynthesis yedeği (Tolga çıkar, Emel/Google Türkçe öncelikli)
+// Canlı Gemini TTS API çağrısı varsayılan değildir (kota/429 hatası alınmaz).
 
-import {
-  DEFAULT_VOICE_PROFILE_ID,
-  GEMINI_TTS_MODEL,
-  getVoiceProfile,
-  normalizeTtsTone,
-} from '../config/voices';
+import { DEFAULT_VOICE_PROFILE_ID, getVoiceProfile } from '../config/voices';
 
 export const SPEECH_RATE_PRESETS = {
   slow: 0.9,
@@ -17,6 +15,26 @@ export const SPEECH_RATE_PRESETS = {
 const TTS_TIMEOUT_MS = 8000;
 const ERROR_NOTICE_DURATION_MS = 3000;
 const MAX_BLOB_CACHE = 150;
+
+const AUDIO_BASE = '/audio';
+const LEDA_BASE = '/audio/leda';
+
+const WELCOME_CLIPS = ['welcome_owl', 'welcome_general'];
+const CORRECT_CLIPS = ['correct_1', 'correct_2', 'correct_3', 'correct_4', 'correct_5'];
+const WRONG_CLIPS = ['wrong_1', 'wrong_2', 'wrong_3'];
+const PROMPT_CLIPS = {
+  matrix: 'prompt_matrix',
+  odd: 'prompt_odd',
+  pattern: 'prompt_pattern',
+  memory: 'prompt_memory',
+  shadow: 'prompt_shadow',
+  rotation: 'prompt_rotation',
+  symmetry: 'prompt_symmetry',
+  cube: 'prompt_cube',
+  count: 'prompt_count',
+};
+const FINISH_CLIP = 'finish_great';
+const SELECT_PROFILE_CLIP = 'select_profile';
 
 const PRAISE_POOL = [
   'Harika yakaladın!',
@@ -117,8 +135,8 @@ class VoiceService {
     this.isSpeaking = false;
     this.isLoading = false;
     this.lastError = null;
-    this.ttsMode = 'gemini';
-    this.engineModel = GEMINI_TTS_MODEL;
+    this.ttsMode = 'browser';
+    this.engineModel = 'speechSynthesis';
     this.activeVoiceName = initialProfile.voiceName;
     this.activeVoiceLabel = initialProfile.label;
 
@@ -129,11 +147,8 @@ class VoiceService {
     this.lastPraiseIndex = -1;
 
     this.currentAudio = null;
-    this.activeAbort = null;
-    this.activePlaybackResolve = null;
+    this.activeUtterance = null;
     this.errorTimer = null;
-    // Bellek içi ses önbelleği: `${voiceName}::${cleanText}` -> Blob URL
-    this.blobCache = new Map();
   }
 
   configure({ enabled, rate, volume, voiceProfileId, grade } = {}) {
@@ -292,113 +307,218 @@ class VoiceService {
     return PRAISE_POOL[idx];
   }
 
-  // sesAdi + metin anahtarıyla 0 ms bellek önbelleği
-  _cacheKey(voiceName, cleanText) {
-    return `${voiceName}::${cleanText}`;
-  }
+  // Hazır MP3/WAV klipini yerel klasörlerden çalar. Çift klasörlü fallback yapısı (Leda .wav -> Emel .mp3) içerir.
+  playClip(baseName, { volume, playbackRate, token, force } = {}) {
+    return new Promise((resolve) => {
+      if (typeof window === 'undefined') {
+        resolve();
+        return;
+      }
+      if (!this.enabled && !force) {
+        resolve();
+        return;
+      }
+      const checkToken = token !== undefined ? token : this.sequenceToken;
+      if (checkToken !== this.sequenceToken) {
+        resolve();
+        return;
+      }
 
-  _getBlobUrl(key) {
-    if (!this.blobCache.has(key)) return null;
-    const url = this.blobCache.get(key);
-    this.blobCache.delete(key);
-    this.blobCache.set(key, url);
-    return url;
-  }
-
-  _storeBlobUrl(key, url) {
-    if (this.blobCache.has(key)) {
-      this.blobCache.delete(key);
-    } else if (this.blobCache.size >= MAX_BLOB_CACHE) {
-      const oldestKey = this.blobCache.keys().next().value;
-      if (oldestKey) {
-        const oldUrl = this.blobCache.get(oldestKey);
-        this.blobCache.delete(oldestKey);
+      // Mevcut sesi anında durdur
+      if (this.currentAudio) {
         try {
-          URL.revokeObjectURL(oldUrl);
+          this.currentAudio.pause();
+          this.currentAudio.currentTime = 0;
+          this.currentAudio.onended = null;
+          this.currentAudio.onerror = null;
         } catch {
           // yoksay
         }
+        this.currentAudio = null;
       }
-    }
-    this.blobCache.set(key, url);
-  }
 
-  async _fetchGeminiAudioUrl({ text, voiceProfileId, tone, signal }) {
-    const profile = getVoiceProfile(voiceProfileId);
-    const safeTone = normalizeTtsTone(tone);
-    const key = this._cacheKey(profile.voiceName, text);
-    const cached = this._getBlobUrl(key);
-    if (cached) return cached;
+      const isLeda = this.voiceProfileId === 'cocuk';
+      const cleanName = baseName.replace(/\.(mp3|wav)$/i, '');
+      const ledaPath = `${LEDA_BASE}/${cleanName}.wav`;
+      const emelPath = `${AUDIO_BASE}/${cleanName}.mp3`;
 
-    const response = await fetch('/api/tts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        text,
-        voiceProfileId: profile.id,
-        voiceName: profile.voiceName,
-        tone: safeTone,
-      }),
-      signal,
+      let audio = null;
+      const finalVolume = Math.max(0, Math.min(1, typeof volume === 'number' ? volume : this.volume));
+      const finalRate = typeof playbackRate === 'number' ? playbackRate : 1.0;
+
+      const cleanup = () => {
+        if (audio) {
+          audio.onended = null;
+          audio.onerror = null;
+          if (this.currentAudio === audio) {
+            this.currentAudio = null;
+          }
+        }
+      };
+
+      const finalize = () => {
+        cleanup();
+        if (checkToken === this.sequenceToken) {
+          this._updateState({ isSpeaking: false, isLoading: false });
+        }
+        resolve();
+      };
+
+      const tryPlay = (src) => {
+        audio = new Audio(src);
+        audio.volume = finalVolume;
+        audio.playbackRate = finalRate;
+        this.currentAudio = audio;
+        audio.onended = finalize;
+
+        audio.play().catch((err) => {
+          console.warn(`Ses çalınamadı (${src}):`, err);
+          if (isLeda && src === ledaPath) {
+            // Leda wav başarısızsa Emel mp3 dene
+            tryPlay(emelPath);
+          } else {
+            finalize();
+          }
+        });
+
+        audio.onerror = () => {
+          if (isLeda && src === ledaPath) {
+            tryPlay(emelPath);
+          } else {
+            finalize();
+          }
+        };
+      };
+
+      this._updateState({ isLoading: false, isSpeaking: true });
+      tryPlay(isLeda ? ledaPath : emelPath);
     });
-
-    if (!response.ok) {
-      let errMessage = 'Ses şu an yanıt vermedi, tekrar dene.';
-      let errCode = '';
-      try {
-        const payload = await response.json();
-        if (payload?.error) errMessage = payload.error;
-        if (payload?.code) errCode = payload.code;
-      } catch {
-        // yoksay
-      }
-      const err = new Error(errMessage);
-      err.status = response.status;
-      err.code = errCode;
-      throw err;
-    }
-
-    const arrayBuffer = await response.arrayBuffer();
-    if (!arrayBuffer || arrayBuffer.byteLength === 0) {
-      throw new Error('Ses verisi boş döndü, tekrar dene.');
-    }
-
-    const wavBlob = ensureWavBlob(arrayBuffer, 24000);
-    const objectUrl = URL.createObjectURL(wavBlob);
-    this._storeBlobUrl(key, objectUrl);
-    return objectUrl;
   }
 
-  prefetch(text, options = {}) {
-    if (typeof window === 'undefined' || !text) return;
-    const cleanText = sanitizeTurkishSpeech(text);
-    if (!cleanText) return;
-    const profile = getVoiceProfile(options.voiceProfileId || this.voiceProfileId);
-    const key = this._cacheKey(profile.voiceName, cleanText);
-    if (this._getBlobUrl(key)) return;
+  playWelcome(options = {}) {
+    const token = this.sequenceToken;
+    const file = WELCOME_CLIPS[Math.floor(Math.random() * WELCOME_CLIPS.length)];
+    const playbackRate =
+      typeof options.playbackRate === 'number'
+        ? options.playbackRate
+        : SPEECH_RATE_PRESETS[options.speed || this.ratePreset] || 1.0;
+    return this.playClip(file, {
+      volume: options.volume,
+      playbackRate,
+      token,
+      force: options.force,
+    });
+  }
 
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), TTS_TIMEOUT_MS);
-    this._fetchGeminiAudioUrl({
-      text: cleanText,
-      voiceProfileId: profile.id,
-      tone: normalizeTtsTone(options.tone),
-      signal: controller.signal,
-    })
-      .catch(() => {})
-      .finally(() => window.clearTimeout(timer));
+  playCorrect(options = {}) {
+    const token = this.sequenceToken;
+    const file = CORRECT_CLIPS[Math.floor(Math.random() * CORRECT_CLIPS.length)];
+    return this.playClip(file, { ...options, token });
+  }
+
+  playWrong(options = {}) {
+    const token = this.sequenceToken;
+    const file = WRONG_CLIPS[Math.floor(Math.random() * WRONG_CLIPS.length)];
+    return this.playClip(file, { ...options, token });
+  }
+
+  playPrompt(kind, options = {}) {
+    const token = this.sequenceToken;
+    const file = PROMPT_CLIPS[kind];
+    if (!file) return Promise.resolve();
+    return this.playClip(file, { ...options, token });
+  }
+
+  playFinish(options = {}) {
+    const token = this.sequenceToken;
+    return this.playClip(FINISH_CLIP, { ...options, token });
+  }
+
+  playSelectProfile(options = {}) {
+    const token = this.sequenceToken;
+    return this.playClip(SELECT_PROFILE_CLIP, { ...options, token });
+  }
+
+  playTest(options = {}) {
+    // "Sesi Test Et": doğrudan welcome_owl klipini çalar
+    const token = this.sequenceToken;
+    const playbackRate =
+      typeof options.playbackRate === 'number'
+        ? options.playbackRate
+        : SPEECH_RATE_PRESETS[options.speed || this.ratePreset] || 1.0;
+    return this.playClip('welcome_owl', {
+      volume: options.volume,
+      playbackRate,
+      token,
+      force: options.force,
+    });
+  }
+
+  // Tarayıcı speechSynthesis için ses seçimi: "Tolga" çıkar, "Emel" / "Google Türkçe" öncelikli
+  _selectSynthesisVoice() {
+    if (typeof window === 'undefined' || !window.speechSynthesis) return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    const trVoices = voices.filter((v) =>
+      String(v.lang || '').toLowerCase().startsWith('tr')
+    );
+    const nonTolga = trVoices.filter((v) => !/Tolga/i.test(String(v.name || '')));
+
+    let selected = null;
+    const preferred = nonTolga.find(
+      (v) =>
+        /Emel/i.test(String(v.name || '')) ||
+        /Google Türkçe/i.test(String(v.name || ''))
+    );
+    if (preferred) selected = preferred;
+    else if (nonTolga.length) selected = nonTolga[0];
+    else if (trVoices.length) selected = trVoices[0];
+    else if (voices.length) selected = voices[0];
+    return selected;
+  }
+
+  speakSynthesis(text, { rate, volume, token } = {}) {
+    return new Promise((resolve) => {
+      if (typeof window === 'undefined' || !window.speechSynthesis) {
+        resolve();
+        return;
+      }
+      if (token !== undefined && token !== this.sequenceToken) {
+        resolve();
+        return;
+      }
+
+      window.speechSynthesis.cancel();
+
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'tr-TR';
+      utterance.rate = typeof rate === 'number' ? rate : 1.0;
+      utterance.volume = typeof volume === 'number' ? volume : this.volume;
+
+      const voice = this._selectSynthesisVoice();
+      if (voice) {
+        utterance.voice = voice;
+        this.activeVoiceName = voice.name;
+        this.activeVoiceLabel = voice.name;
+      }
+
+      this.activeUtterance = utterance;
+      const finalize = () => {
+        this.activeUtterance = null;
+        if (token === undefined || token === this.sequenceToken) {
+          this._updateState({ isSpeaking: false, isLoading: false });
+        }
+        resolve();
+      };
+      utterance.onend = finalize;
+      utterance.onerror = finalize;
+
+      this._updateState({ isLoading: false, isSpeaking: true });
+      window.speechSynthesis.speak(utterance);
+    });
   }
 
   stop() {
     this.sequenceToken += 1;
-    if (this.activeAbort) {
-      try {
-        this.activeAbort.abort();
-      } catch {
-        // yoksay
-      }
-      this.activeAbort = null;
-    }
     if (this.currentAudio) {
       try {
         this.currentAudio.onplay = null;
@@ -411,93 +531,26 @@ class VoiceService {
       }
       this.currentAudio = null;
     }
-    if (this.activePlaybackResolve) {
-      const done = this.activePlaybackResolve;
-      this.activePlaybackResolve = null;
-      done();
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // yoksay
+      }
     }
+    this.activeUtterance = null;
     this._updateState({ isSpeaking: false, isLoading: false });
-  }
-
-  async _playAudioUrl(url, { volume, playbackRate, token, internalQueue }) {
-    if (token !== this.sequenceToken) return;
-
-    const audio = new Audio(url);
-    audio.volume = Math.max(0, Math.min(1, volume));
-    audio.playbackRate = playbackRate;
-    this.currentAudio = audio;
-
-    const cleanup = () => {
-      audio.onplay = null;
-      audio.onended = null;
-      audio.onerror = null;
-      if (this.currentAudio === audio) {
-        this.currentAudio = null;
-      }
-      this.activePlaybackResolve = null;
-    };
-
-    const endedPromise = new Promise((resolve, reject) => {
-      let settled = false;
-      const safeResolve = () => {
-        if (settled) return;
-        settled = true;
-        cleanup();
-        resolve();
-      };
-      this.activePlaybackResolve = safeResolve;
-
-      audio.onended = () => {
-        if (!internalQueue && token === this.sequenceToken) {
-          this._updateState({ isSpeaking: false, isLoading: false });
-        }
-        safeResolve();
-      };
-      audio.onerror = () => {
-        if (settled) return;
-        settled = true;
-        cleanup();
-        reject(new Error('Ses dosyası oynatılamadı.'));
-      };
-    });
-
-    try {
-      // Tarayıcı otomatik oynatma engelini await ile yakala ve yükleme kilidini anında aç
-      await audio.play();
-      if (token !== this.sequenceToken) {
-        audio.pause();
-        cleanup();
-        return;
-      }
-      this._updateState({ isLoading: false, isSpeaking: true });
-    } catch (playErr) {
-      cleanup();
-      if (token === this.sequenceToken) {
-        this._updateState({ isLoading: false, isSpeaking: false });
-      }
-      throw playErr;
-    }
-
-    await endedPromise;
   }
 
   async speak(text, options = {}) {
     const force = Boolean(options.force);
-    if (typeof window === 'undefined' || !text || (!this.enabled && !force)) {
-      return;
-    }
+    if (typeof window === 'undefined' || (!this.enabled && !force)) return;
 
     const cleanText = sanitizeTurkishSpeech(text);
-    if (!cleanText) return;
 
-    // Yeni tıklamada devam eden eski API isteğini ve çalan sesi anında iptal et
-    if (!options._internalQueue) {
-      this.stop();
-    }
-
+    if (!options._internalQueue) this.stop();
     const token = this.sequenceToken;
-    const profile = getVoiceProfile(options.voiceProfileId || this.voiceProfileId);
-    const tone = normalizeTtsTone(options.tone);
+
     const playbackRate =
       SPEECH_RATE_PRESETS[options.speed || this.ratePreset] || 1.0;
     const finalVolume =
@@ -507,88 +560,46 @@ class VoiceService {
           ? Math.max(0.75, this.volume)
           : this.volume;
 
-    this._updateState({
-      activeVoiceName: profile.voiceName,
-      activeVoiceLabel: profile.label,
-    });
+    const clipOptions = { volume: finalVolume, playbackRate, token };
 
-    const cacheKey = this._cacheKey(profile.voiceName, cleanText);
-    const cachedUrl = this._getBlobUrl(cacheKey);
-
-    let controller = null;
-    let timeoutId = null;
-    let timedOut = false;
-
-    try {
-      let audioUrl = cachedUrl;
-
-      if (!audioUrl) {
-        this._updateState({ isLoading: true });
-        controller = new AbortController();
-        this.activeAbort = controller;
-
-        timeoutId = window.setTimeout(() => {
-          timedOut = true;
-          try {
-            controller.abort();
-          } catch {
-            // yoksay
-          }
-        }, TTS_TIMEOUT_MS);
-
-        audioUrl = await this._fetchGeminiAudioUrl({
-          text: cleanText,
-          voiceProfileId: profile.id,
-          tone,
-          signal: controller.signal,
-        });
-      }
-
-      if (token !== this.sequenceToken) return;
-
-      await this._playAudioUrl(audioUrl, {
-        volume: finalVolume,
-        playbackRate,
-        token,
-        internalQueue: Boolean(options._internalQueue),
-      });
-    } catch (error) {
-      const isUserCancelled =
-        !timedOut && (token !== this.sequenceToken || error?.name === 'AbortError');
-      if (isUserCancelled) {
-        return;
-      }
-
-      const isAutoplayBlocked = error?.name === 'NotAllowedError';
-      const userMessage = timedOut
-        ? 'Ses şu an yanıt vermedi, tekrar dene.'
-        : isAutoplayBlocked
-          ? 'Sesi duymak için butona tekrar dokun.'
-          : error?.code === 'MISSING_API_KEY' || error?.code === 'QUOTA_EXCEEDED'
-            ? error.message
-            : 'Ses şu an yanıt vermedi, tekrar dene.';
-
-      console.error('[Gemini TTS Hatası]', {
-        model: GEMINI_TTS_MODEL,
-        voice: profile.voiceName,
-        timedOut,
-        error: error?.message || userMessage,
-        raw: error,
-      });
-
-      this._showTemporaryError(userMessage);
-    } finally {
-      if (timeoutId !== null) {
-        window.clearTimeout(timeoutId);
-      }
-      if (controller && this.activeAbort === controller) {
-        this.activeAbort = null;
-      }
-      // Hata, zaman aşımı veya iptal ne olursa olsun yükleme kilidini mutlaka kapat
-      if (token === this.sequenceToken) {
-        this._updateState({ isLoading: false });
-      }
+    // 1) Belirtilmiş hazır MP3 klip
+    if (options.clip) {
+      await this.playClip(options.clip, clipOptions);
+      return;
     }
+    // 2) Tür bazlı hazır MP3 klip (karşılama, doğru/yanlış, yönerge, bitiş, profil seçimi)
+    if (options.type === 'welcome') {
+      await this.playWelcome({ ...clipOptions, force });
+      return;
+    }
+    if (options.type === 'correct') {
+      await this.playCorrect({ ...clipOptions, force });
+      return;
+    }
+    if (options.type === 'wrong') {
+      await this.playWrong({ ...clipOptions, force });
+      return;
+    }
+    if (options.type === 'finish') {
+      await this.playFinish({ ...clipOptions, force });
+      return;
+    }
+    if (options.type === 'select_profile') {
+      await this.playSelectProfile({ ...clipOptions, force });
+      return;
+    }
+    if (options.type === 'prompt' && options.promptKind) {
+      await this.playPrompt(options.promptKind, { ...clipOptions, force });
+      return;
+    }
+
+    // 3) Eşleşen hazır MP3 dosyası olmayan dinamik cümle → speechSynthesis yedeği
+    if (!cleanText) return;
+    await this.speakSynthesis(cleanText, {
+      rate: playbackRate,
+      volume: finalVolume,
+      token,
+    });
   }
 
   async speakSequence(items = [], options = {}) {

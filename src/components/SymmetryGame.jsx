@@ -187,13 +187,14 @@ export function SymmetryGame({
 
     const nextStreak = allMatch ? streak + 1 : 0;
     if (profile?.voiceEnabled) {
-      if (allMatch) soundService.playCorrect(nextStreak);
-      else soundService.playWrong();
+      if (allMatch) {
+        voiceService.playCorrect();
+        celebrateCorrect(nextStreak, '', { speak: false });
+      } else {
+        voiceService.playWrong();
+        encourageWrong('symmetry', '', { speak: false });
+      }
     }
-    window.setTimeout(() => {
-      if (allMatch) celebrateCorrect(nextStreak);
-      else encourageWrong('symmetry');
-    }, 220);
   };
 
   const handleNextRound = () => {

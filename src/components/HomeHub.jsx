@@ -218,7 +218,7 @@ export function HomeHub({
     const timer = window.setTimeout(() => {
       sessionStorage.setItem(key, 'shown');
       setAvatarMotion('welcome');
-      voiceService.speak(welcomeText, { tone: 'welcome' });
+      voiceService.playWelcome();
     }, 650);
 
     return () => window.clearTimeout(timer);
@@ -437,7 +437,7 @@ export function HomeHub({
               type="button"
               onClick={() => {
                 setAvatarMotion('welcome');
-                voiceService.speak(welcomeText, { force: true, tone: 'welcome' });
+                voiceService.playWelcome({ force: true });
               }}
               title="Karşılamayı dinle"
               aria-label="Karşılamayı dinle"
@@ -489,7 +489,7 @@ export function HomeHub({
                   type="button"
                   onClick={() => {
                     setAvatarMotion('welcome');
-                    voiceService.speak(welcomeText, { force: true, tone: 'welcome' });
+                    voiceService.playWelcome({ force: true });
                   }}
                   className="inline-flex items-center gap-1.5 text-xs font-extrabold text-indigo-700 hover:text-indigo-900 cursor-pointer"
                 >

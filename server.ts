@@ -272,6 +272,9 @@ async function createServer() {
     }
   });
 
+  // Hazır MP3 ses dosyaları: /audio/... istekleri public/audio klasöründen sunulur
+  app.use('/audio', express.static(path.join(__dirname, 'public', 'audio')));
+
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

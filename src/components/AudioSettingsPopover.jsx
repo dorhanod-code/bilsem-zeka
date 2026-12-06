@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX, Music, MessageSquare, Play, Loader2 } from 'lucide-react';
 import { soundService } from '../services/soundService';
 import { voiceService } from '../services/voiceService';
-import { getAvatarMeta } from '../config/avatars';
 import {
   CHILD_VOICE_PROFILES,
   DEFAULT_VOICE_PROFILE_ID,
@@ -75,18 +74,9 @@ export function AudioSettingsPopover({ profile, onUpdateSettings }) {
     });
   };
 
-  const handleTestAudio = (overrideVoiceId = voiceProfileId) => {
-    const mascot = getAvatarMeta(profile.avatar);
-    soundService.playCorrect(3);
-    voiceService.speak(
-      `Merhaba ${profile.name}! Ben ${mascot.label}. Sesler harika çalışıyor!`,
-      {
-        force: true,
-        voiceProfileId: overrideVoiceId,
-        grade: profile.grade,
-        tone: 'welcome',
-      }
-    );
+  const handleTestAudio = () => {
+    // Doğrudan hazır MP3 dosyasını çalar; ses seviyesi/okuma hızı ayarları uygulanır
+    voiceService.playTest({ force: true });
   };
 
   return (
@@ -182,7 +172,6 @@ export function AudioSettingsPopover({ profile, onUpdateSettings }) {
                     onClick={() => {
                       soundService.playVoiceCue(vp.id);
                       applyAudioUpdate({ voiceProfileId: vp.id });
-                      handleTestAudio(vp.id);
                     }}
                     className={`px-2.5 py-2 rounded-xl border text-left transition cursor-pointer ${
                       active
