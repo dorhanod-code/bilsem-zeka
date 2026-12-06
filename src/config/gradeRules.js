@@ -9,8 +9,6 @@ export const CATEGORIES = {
   memory: { id: 'memory', label: 'Kısa Süreli Bellek', group: 'test', activeInMvp: true },
   spatial: { id: 'spatial', label: 'Üç Boyutlu Düşünme & Küp', group: 'test', activeInMvp: true },
   shadow_reflection: { id: 'shadow_reflection', label: 'Gölge ve Yansıma', group: 'test', activeInMvp: true },
-  story_order: { id: 'story_order', label: 'Görsel Olay Sıralama', group: 'test', activeInMvp: true },
-  figure_ground: { id: 'figure_ground', label: 'Şekil–Zemin Algısı', group: 'test', activeInMvp: true },
   number_sequence: { id: 'number_sequence', label: 'Sayı Dizisi ve Mantık', group: 'test', activeInMvp: true },
   verbal_antonym: { id: 'verbal_antonym', label: 'Sözel Akıl Yürütme', group: 'test', activeInMvp: true },
 

@@ -17,30 +17,21 @@ function getRankSummary(stars = 0) {
 }
 
 export const COGNITIVE_DOMAINS = [
-  {
-    id: 'visual',
-    label: 'Görsel Akıl Yürütme',
-    categories: ['matrix', 'analogy', 'visual_classification', 'story_order'],
-  },
+  { id: 'visual', label: 'Görsel Akıl Yürütme', categories: ['matrix', 'analogy', 'visual_classification'] },
   {
     id: 'spatial',
-    label: 'Uzamsal-Görsel Zekâ',
-    categories: ['part_whole', 'spatial', 'shadow_reflection', 'symmetry', 'rotate_look', 'figure_ground'],
+    label: 'Uzamsal Zekâ',
+    categories: ['part_whole', 'spatial', 'shadow_reflection', 'symmetry'],
   },
   {
     id: 'memory',
     label: 'Kısa Süreli Bellek',
-    categories: ['memory', 'memory_wheel', 'constellation'],
+    categories: ['memory', 'memory_wheel', 'auditory_memory', 'rotate_look', 'constellation'],
   },
   {
     id: 'attention',
-    label: 'Dikkat ve İşlem Hızı',
-    categories: ['visual_attention', 'cipher', 'number_sequence', 'balance_scale'],
-  },
-  {
-    id: 'auditory_verbal',
-    label: 'Sözel, İşitsel & Müziksel',
-    categories: ['verbal_antonym', 'auditory_memory', 'rhythm_repeat', 'melody_ear'],
+    label: 'Dikkat ve Hız',
+    categories: ['visual_attention', 'cipher', 'number_sequence', 'verbal_antonym', 'balance_scale', 'rhythm_repeat', 'melody_ear'],
   },
 ];
 
@@ -55,8 +46,6 @@ const CORE_TEST_CATEGORIES = [
   'shadow_reflection',
   'memory',
   'number_sequence',
-  'story_order',
-  'figure_ground',
 ];
 
 const GRADE_TARGET_SECONDS = {

@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import { generateLogicTour } from '../engines/logicEngine';
 import { VisualAnswer, VisualQuestionBoard } from './VisualQuestionBoard';
-import { VisualRuleCue } from './VisualRuleCue';
 import { FlagQuestionButton } from './FlagQuestionButton';
 import { GameHeader } from './GameHeader';
 import { MemoryCountdownBar } from './MemoryCountdownBar';
@@ -36,8 +35,6 @@ const MODULES = {
   memory: { title: 'Kısa Süreli Bellek', accent: 'rose' },
   spatial: { title: '3B Küp ve Perspektif', accent: 'indigo' },
   shadow_reflection: { title: 'Gölge ve Yansıma', accent: 'indigo' },
-  story_order: { title: 'Görsel Olay Sıralama', accent: 'amber' },
-  figure_ground: { title: 'Şekil–Zemin Algısı', accent: 'sky' },
 };
 
 export function LogicGame({ profile, category, onBack, onProfileUpdated, onToggleVoice }) {
@@ -87,7 +84,6 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated, onToggl
     questionText: current?.voiceText || current?.promptText || '',
     hintText: current ? buildGuidingHint({ question: current, category }) : '',
     category,
-    audioKey: current?.audioKey || '',
     isAnswered: selectedId !== null || showMemorySequence,
     autoSpeak: !showLevelSelect && !summary,
   });
@@ -400,13 +396,7 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated, onToggl
           </p>
           <button
             type="button"
-            onClick={() =>
-              voiceService.speak(current.voiceText || current.promptText, {
-                category,
-                audioKey: current.audioKey || '',
-                subMode: current.questionData?.subMode || current.questionData?.mode || '',
-              })
-            }
+            onClick={() => voiceService.speak(current.voiceText || current.promptText)}
             title="Soruyu sesli dinle"
             aria-label="Soruyu sesli dinle"
             className="p-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shrink-0 transition cursor-pointer"
@@ -418,10 +408,6 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated, onToggl
         {/* Görsel Soru Tahtası */}
         {(current.visualData || category === 'memory') && (
           <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4 text-center">
-            <div className="flex justify-center">
-              <VisualRuleCue question={current} compact />
-            </div>
-
             {category === 'memory' && showMemorySequence && (
               <MemoryCountdownBar
                 durationMs={previewDurationMs}
@@ -431,29 +417,15 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated, onToggl
             )}
 
             {category === 'memory' && !showMemorySequence ? (
-              current.questionData?.mode === 'changed_frame' ? (
-                <div className="flex justify-center">
-                  <VisualQuestionBoard visualData={current.visualData} size={228} memoryPhase="after" />
-                </div>
-              ) : (
-                <div className="py-6 flex flex-col items-center justify-center gap-2 text-slate-500">
-                  <EyeOff size={32} className="text-rose-400" />
-                  <p className="text-sm font-bold text-slate-700">
-                    Desen gizlendi. Hatırladığın doğru seçeneği aşağıdan seç.
-                  </p>
-                </div>
-              )
+              <div className="py-6 flex flex-col items-center justify-center gap-2 text-slate-500">
+                <EyeOff size={32} className="text-rose-400" />
+                <p className="text-sm font-bold text-slate-700">
+                  Desen gizlendi. Hatırladığın doğru seçeneği aşağıdan seç.
+                </p>
+              </div>
             ) : current.visualData ? (
               <div className="flex justify-center">
-                <VisualQuestionBoard
-                  visualData={current.visualData}
-                  size={228}
-                  memoryPhase={
-                    category === 'memory' && current.questionData?.mode === 'changed_frame'
-                      ? 'before'
-                      : 'both'
-                  }
-                />
+                <VisualQuestionBoard visualData={current.visualData} size={228} />
               </div>
             ) : null}
           </div>
@@ -536,7 +508,7 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated, onToggl
                   </span>
                   <button
                     type="button"
-                    onClick={() => voiceService.speak(current.explanation, { dynamic: true })}
+                    onClick={() => voiceService.speak(current.explanation)}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/90 border border-slate-200 text-xs font-bold text-slate-700 hover:bg-white cursor-pointer"
                   >
                     <Volume2 size={13} /> Çözümü Dinle

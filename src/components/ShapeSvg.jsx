@@ -1,5 +1,3 @@
-import { FigureGroundSvg, PictogramSvg } from './PictogramSvg';
-
 const COLOR_MAP = {
   blue: '#2563eb',
   red: '#dc2626',
@@ -115,19 +113,6 @@ function renderBaseShape(shape, { fillColor, strokeColor, strokeWidth, dotted })
           {dotted && <circle cx="50" cy="54" r="8" fill="#ffffff" stroke={strokeColor} strokeWidth="2.5" />}
         </>
       );
-    case 'hexagon':
-      return (
-        <>
-          <polygon
-            points="50,10 86,30 86,70 50,90 14,70 14,30"
-            fill={fillColor}
-            stroke={strokeColor}
-            strokeWidth={strokeWidth}
-            strokeLinejoin="round"
-          />
-          {dot}
-        </>
-      );
     default:
       return <circle cx="50" cy="50" r="34" fill={fillColor} stroke={strokeColor} strokeWidth={strokeWidth} />;
   }
@@ -159,31 +144,7 @@ export function ShapeSvg({
   top = null,
   front = null,
   right = null,
-  pictogram = '',
-  label = '',
-  flipX = false,
-  wireframe = false,
-  layers = [],
 }) {
-  if (kind === 'pictogram') {
-    return (
-      <PictogramSvg
-        pictogram={pictogram}
-        size={size}
-        silhouette={silhouette}
-        flipX={flipX}
-        rotation={rotation}
-        wireframe={wireframe}
-        color={color}
-        label={label}
-      />
-    );
-  }
-
-  if (kind === 'figure_ground') {
-    return <FigureGroundSvg layers={layers} size={size} />;
-  }
-
   const mainColor = resolveColor(color);
 
   if (kind === 'polyomino') {

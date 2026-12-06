@@ -19,11 +19,7 @@ import {
 } from 'lucide-react';
 import { CATEGORIES, GRADE_RULES, getGradeLabel, getGradeShortLabel } from '../config/gradeRules';
 import { TEST_MODULES } from '../config/catalog';
-import {
-  DEFAULT_VOICE_PROFILE_ID,
-  PRIMARY_VOICE_PROFILES,
-  getPrimaryVoiceProfile,
-} from '../config/voices';
+import { CHILD_VOICE_PROFILES, DEFAULT_VOICE_PROFILE_ID } from '../config/voices';
 import { voiceService } from '../services/voiceService';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useDialogFocus } from '../hooks/useDialogFocus';
@@ -513,22 +509,15 @@ export function ParentModal({
                   </div>
                 </div>
 
-                {/* 5 Boyutlu Bilişsel Beceri Haritası */}
+                {/* 4 Boyutlu Bilişsel Beceri Haritası */}
                 <div className="space-y-3 pt-1">
                   <div className="flex items-center justify-between">
                     <h3 className="font-bold text-slate-900 text-sm">Bilişsel Beceri Haritası</h3>
-                    <span className="text-xs text-slate-500">5 Temel BİLSEM Boyutu</span>
+                    <span className="text-xs text-slate-500">4 Temel BİLSEM Boyutu</span>
                   </div>
                   <div className="grid sm:grid-cols-2 gap-3 tabular-nums">
-                    {analytics.domainScores.map((skill, idx) => (
-                      <div
-                        key={skill.id}
-                        className={`p-3.5 rounded-2xl bg-slate-50/70 border border-slate-200/80 ${
-                          analytics.domainScores.length % 2 === 1 && idx === analytics.domainScores.length - 1
-                            ? 'sm:col-span-2'
-                            : ''
-                        }`}
-                      >
+                    {analytics.domainScores.map((skill) => (
+                      <div key={skill.id} className="p-3.5 rounded-2xl bg-slate-50/70 border border-slate-200/80">
                         <div className="flex items-center justify-between gap-2 text-sm">
                           <span className="font-bold text-slate-800">{skill.label}</span>
                           <span className="font-black text-indigo-700">%{skill.accuracy}</span>
@@ -1030,30 +1019,24 @@ export function ParentModal({
 
                     <div className="space-y-2 pt-2 border-t border-slate-200/70">
                       <div>
-                        <div className="font-bold text-sm text-slate-800">Konuşan Ses Profili</div>
+                        <div className="font-bold text-sm text-slate-800">Yaşa Uygun Konuşan Ses</div>
                         <div className="text-xs text-slate-500">
-                          Öğrencinin dinleyeceği yerel Türkçe ses karakterini seçin
+                          Öğrencinin sınıf düzeyine uyumlu çocuk dostu Türkçe ses karakterini seçin
                         </div>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {PRIMARY_VOICE_PROFILES.map((vp) => {
-                          const active =
-                            getPrimaryVoiceProfile(
-                              profile.voiceProfileId || DEFAULT_VOICE_PROFILE_ID
-                            ).id === vp.id;
+                        {CHILD_VOICE_PROFILES.map((vp) => {
+                          const active = (profile.voiceProfileId || DEFAULT_VOICE_PROFILE_ID) === vp.id;
                           return (
                             <button
                               key={vp.id}
                               type="button"
-                              aria-pressed={active}
                               onClick={() => {
                                 onUpdateSettings({ voiceProfileId: vp.id });
-                                voiceService.testVoice({
-                                  text: `Merhaba ${profile.name}! Yeni sesin hazır, birlikte öğrenmeye devam edelim!`,
-                                  audioKey: 'welcome_owl',
-                                  voiceProfileId: vp.id,
-                                  grade: profile.grade,
-                                });
+                                voiceService.speak(
+                                  `Merhaba ${profile.name}! Yeni sesin hazır, birlikte öğrenmeye devam edelim!`,
+                                  { voiceProfileId: vp.id, grade: profile.grade, force: true }
+                                );
                               }}
                               className={`p-3 rounded-xl border-2 text-left transition cursor-pointer ${
                                 active
@@ -1062,16 +1045,10 @@ export function ParentModal({
                               }`}
                             >
                               <div className="flex items-center justify-between gap-2">
-                                <span className="text-xs font-extrabold text-slate-900">
-                                  {vp.displayLabel}
-                                </span>
-                                <span className="text-[10px] font-bold text-indigo-700">
-                                  {vp.badge}
-                                </span>
+                                <span className="text-xs font-extrabold text-slate-900">{vp.label}</span>
+                                <span className="text-[10px] font-bold text-indigo-700">{vp.badge}</span>
                               </div>
-                              <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                                {vp.desc}
-                              </p>
+                              <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">{vp.desc}</p>
                             </button>
                           );
                         })}

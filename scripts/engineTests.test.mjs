@@ -271,22 +271,14 @@ test('logic tours use visual analogies and both composite shadow modes', async (
   );
 
   const shadowQuestions = generateLogicTour('shadow_reflection', 1, 10, 1, () => 0.37);
-  const shadowModes = new Set(shadowQuestions.map((question) => question.questionData.mode));
-  assert.equal(shadowModes.has('shadow'), true);
-  assert.equal(shadowModes.has('reflection'), true);
+  assert.deepEqual(new Set(shadowQuestions.map((question) => question.questionData.mode)), new Set(['shadow', 'reflection']));
   shadowQuestions.forEach((question) => {
     const correct = question.options.find((option) => option.id === question.correctOptionId);
-    if (question.questionData.mode === 'silhouette_shadow') {
-      assert.equal(correct.visualData.kind, 'pictogram');
-      assert.equal(correct.visualData.silhouette, true);
-      assert.equal(new Set(question.options.map((option) => JSON.stringify(option.visualData))).size, question.options.length);
-    } else {
-      assert.deepEqual(
-        correct.visualData.cells.map(({ row, column }) => [row, column]),
-        question.questionData.answerCells.map(({ row, column }) => [row, column])
-      );
-      assert.equal(new Set(question.options.map((option) => JSON.stringify(option.visualData.cells))).size, question.options.length);
-    }
+    assert.deepEqual(
+      correct.visualData.cells.map(({ row, column }) => [row, column]),
+      question.questionData.answerCells.map(({ row, column }) => [row, column])
+    );
+    assert.equal(new Set(question.options.map((option) => JSON.stringify(option.visualData.cells))).size, question.options.length);
   });
 });
 
@@ -527,10 +519,10 @@ test('tablet simulations cover all areas, progress in difficulty, and use grade-
 
   assert.deepEqual(TABLET_SIMULATION_SECONDS_BY_GRADE, { 1: 60, 2: 55, 3: 50, 4: 45 });
   assert.deepEqual(VISUAL_MEMORY_SECONDS_BY_GRADE, { 1: 5, 2: 5, 3: 5, 4: 4 });
-  assert.equal(TABLET_SIMULATION_AREAS.length, 11);
+  assert.equal(TABLET_SIMULATION_AREAS.length, 7);
 
   for (const grade of [1, 2, 3, 4]) {
-    for (const count of [30, 40, 60, 70]) {
+    for (const count of [40, 49]) {
       const questions = generateTabletSimulationQuestions(grade, count);
       assert.equal(questions.length, count);
       assert.deepEqual(
@@ -568,14 +560,16 @@ test('tablet simulations cover all areas, progress in difficulty, and use grade-
           if (question.questionData.mode !== 'opposite_faces') assert.ok(question.visualData?.kind);
         }
         if (question.category === 'shadow_reflection') {
-          assert.ok(['polyomino', 'pictogram'].includes(question.visualData.kind));
-          assert.ok(['shadow', 'reflection', 'reflection_double', 'silhouette_shadow'].includes(question.questionData.mode));
+          assert.equal(question.visualData.kind, 'polyomino');
+          assert.ok(['shadow', 'reflection'].includes(question.questionData.mode));
         }
         if (question.category === 'analogy') {
-          assert.ok(['visual_analogy', 'pictorial_analogy'].includes(question.questionData.mode));
+          assert.equal(question.questionData.mode, 'visual_analogy');
           const [source, result, secondSource, missing] = question.visualData.sequence;
-          assert.ok(source && result && secondSource);
+          assert.ok(source.shape && result.shape && secondSource.shape);
           assert.equal(missing, null);
+          assert.deepEqual(question.options.find((option) => option.id === question.correctOptionId).visualData,
+            question.questionData.answer);
         }
       });
     }

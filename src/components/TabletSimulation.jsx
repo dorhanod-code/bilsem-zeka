@@ -1,78 +1,35 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  EyeOff,
-  Timer,
-  ArrowRight,
-  CheckCircle2,
-  Home,
-  RotateCcw,
-  Volume2,
-  Sparkles,
-  Check,
-  ShieldCheck,
-} from 'lucide-react';
+import { EyeOff, Timer, ArrowRight, CheckCircle2, Home, RotateCcw, Volume2, Sparkles } from 'lucide-react';
 import { ShapeSvg } from './ShapeSvg';
 import { CipherSymbolStrip } from './CipherSymbol';
 import { CipherQuestionBoard } from './CipherQuestionBoard';
 import { PartWholeAnswerVisual, PartWholeQuestionVisual } from './PartWholeQuestionVisual';
 import { VisualQuestionBoard } from './VisualQuestionBoard';
-import { VisualRuleCue } from './VisualRuleCue';
 import { MemoryCountdownBar } from './MemoryCountdownBar';
 import { voiceService } from '../services/voiceService';
 import { getGradeLabel } from '../config/gradeRules';
 import { generateMatrixQuestion } from '../engines/matrixEngine';
-import { generateVisualMemoryQuestion } from '../engines/memoryEngine';
+import { makeLogicQuestion } from '../engines/logicEngine';
 import {
   generateTabletSimulationQuestions,
-  getCutoffReference,
-  RECOMMENDED_COUNT_BY_GRADE,
-  TABLET_SIMULATION_COUNTS,
   TABLET_SIMULATION_SECONDS_BY_GRADE,
+  UNOFFICIAL_CUTOFF_REFERENCES,
   VISUAL_MEMORY_SECONDS_BY_GRADE,
 } from '../engines/tabletSimulationEngine';
 import {
   useHelperAvatar,
   useHelperAvatarSession,
 } from '../context/HelperAvatarContext';
+import { buildGuidingHint } from '../config/pedagogicalHelper';
 
-const COUNT_DESCRIPTIONS = {
-  30: { label: 'Hızlı Prova', desc: 'Kısa süreyle sınav ısınması' },
-  40: { label: 'Standart Prova', desc: 'Dengeli karma simülasyon' },
-  60: { label: 'MEB 1. Sınıf', desc: '1. sınıf tam tablet ölçeği' },
-  70: { label: 'MEB 2–3. Sınıf', desc: 'Üst sınıf tam tablet ölçeği' },
-};
-
-const CATEGORY_LABELS = {
-  matrix: 'Matris ve Örüntü',
-  visual_classification: 'Görsel Sınıflandırma',
-  visual_attention: 'Görsel Dikkat ve Tarama',
-  cipher: 'Şifreleme',
-  memory: 'Görsel Bellek',
-  part_whole: 'Parça–Bütün',
-  spatial: 'Uzamsal Düşünme',
-  shadow_reflection: 'Gölge ve Yansıma',
-  analogy: 'Benzeşim (Analoji)',
-  story_order: 'Görsel Olay Sıralama',
-  figure_ground: 'Şekil–Zemin Algısı',
-};
-
-function VisualBoard({ visualData, compact = false, blankMark = true, memoryPhase = 'both' }) {
+function VisualBoard({ visualData, compact = false, blankMark = true }) {
   if (
     visualData?.layout === 'memory_change' ||
     visualData?.layout === 'attention_search' ||
     visualData?.relationStyle === 'analogy' ||
-    visualData?.relationStyle === 'story' ||
     visualData?.mirrorAxis
   ) {
-    return (
-      <VisualQuestionBoard
-        visualData={visualData}
-        size={compact ? 140 : 220}
-        compact={compact}
-        blankMark={blankMark}
-        memoryPhase={memoryPhase}
-      />
-    );
+    return <VisualQuestionBoard visualData={visualData} size={compact ? 140 : 220} compact={compact} blankMark={blankMark} />;
   }
   if (visualData?.layout === 'sequence') {
     return (
@@ -89,7 +46,10 @@ function VisualBoard({ visualData, compact = false, blankMark = true, memoryPhas
     );
   }
 
-  if (visualData?.layout === 'part_whole' || visualData?.layout === 'polyomino') {
+  if (visualData?.layout === 'part_whole') {
+    return <PartWholeQuestionVisual visualData={visualData} size={220} />;
+  }
+  if (visualData?.layout === 'polyomino') {
     return <PartWholeQuestionVisual visualData={visualData} size={220} />;
   }
 
@@ -108,11 +68,7 @@ function VisualBoard({ visualData, compact = false, blankMark = true, memoryPhas
         </div>
       );
     }
-    const shapeSize =
-      visualData.kind === 'figure_ground'
-        ? compact ? 76 : 220
-        : compact ? 64 : 160;
-    return <ShapeSvg {...visualData} size={shapeSize} />;
+    return <ShapeSvg {...visualData} size={compact ? 64 : 160} />;
   }
 
   const { gridSize = 3, grid = [] } = visualData || {};
@@ -148,7 +104,7 @@ function AnswerContent({ question, option }) {
     if (option.visualData.layout) {
       return <VisualBoard visualData={option.visualData} compact blankMark={false} />;
     }
-    return <ShapeSvg {...option.visualData} size={58} />;
+    return <ShapeSvg {...option.visualData} size={54} />;
   }
   if (question.category === 'matrix') {
     return <VisualBoard visualData={option.visualData} compact />;
@@ -174,31 +130,23 @@ function AnswerContent({ question, option }) {
 }
 
 function getReferenceResult(grade, correct, total) {
-  const cutoff = getCutoffReference(grade, total);
+  const cutoff = UNOFFICIAL_CUTOFF_REFERENCES[grade];
   if (!cutoff) return 'Bu sınıf için karşılaştırma eşiği verilmedi.';
+  if (cutoff > total) return `Paylaşılan ${cutoff} doğru referansı bu ${total} soruluk modda karşılanamaz.`;
   return correct >= cutoff
-    ? `${total} soruluk ölçekte tahmini ${cutoff} doğru referansının üzerindesin.`
-    : `${total} soruluk ölçekte tahmini ${cutoff} doğru referansına ${cutoff - correct} doğru kaldı.`;
+    ? `Paylaşılan ${cutoff} doğru referansının üzerindesin.`
+    : `Paylaşılan ${cutoff} doğru referansına ${cutoff - correct} doğru kaldı.`;
 }
 
 export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeReview }) {
   const isFirstGrade = Number(profile.grade) === 1;
-  const recommendedCount = RECOMMENDED_COUNT_BY_GRADE[profile.grade] || 60;
-
-  const [phase, setPhase] = useState('intro'); // 'intro' | 'warmup' | 'running' | 'saving' | 'save_error' | 'result'
-  const [questionCount, setQuestionCount] = useState(recommendedCount);
+  const [phase, setPhase] = useState('intro');
+  const [questionCount, setQuestionCount] = useState(null);
   const [pureVisualMode, setPureVisualMode] = useState(isFirstGrade);
-  const [includeWarmup, setIncludeWarmup] = useState(true);
-
-  // 4-Adımlı İnteraktif MEB Alışma Ekranı durumu
-  const [warmupStep, setWarmupStep] = useState(0); // 0: Ses, 1: Dokun-Onayla, 2: Bellek Kapanma, 3: Hazırım
-  const [warmupAudioTested, setWarmupAudioTested] = useState(false);
-  const [warmupTapQuestion, setWarmupTapQuestion] = useState(null);
-  const [warmupTapSubmitted, setWarmupTapSubmitted] = useState(false);
-  const [warmupMemoryQuestion, setWarmupMemoryQuestion] = useState(null);
-  const [warmupMemoryHidden, setWarmupMemoryHidden] = useState(false);
-  const [warmupMemorySubmitted, setWarmupMemorySubmitted] = useState(false);
-
+  const [includeDemo, setIncludeDemo] = useState(true);
+  const [demoQuestions, setDemoQuestions] = useState([]);
+  const [demoIndex, setDemoIndex] = useState(0);
+  const [demoSubmitted, setDemoSubmitted] = useState(false);
   const [questions, setQuestions] = useState([]);
   const [index, setIndex] = useState(0);
   const [selectedOptionId, setSelectedOptionId] = useState(null);
@@ -206,7 +154,6 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
   const [memoryHiddenIndex, setMemoryHiddenIndex] = useState(-1);
   const [summary, setSummary] = useState(null);
   const [saveError, setSaveError] = useState('');
-
   const resultsRef = useRef([]);
   const questionStartRef = useRef(0);
   const deadlineRef = useRef(0);
@@ -215,8 +162,8 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
   const { announceSummary } = useHelperAvatar();
 
   const secondsPerQuestion = TABLET_SIMULATION_SECONDS_BY_GRADE[profile.grade] || 60;
-  const previewDurationSec = VISUAL_MEMORY_SECONDS_BY_GRADE[profile.grade] || 5;
-  const currentQuestion = phase === 'running' ? questions[index] : null;
+  const currentQuestion = phase === 'demo' ? demoQuestions[demoIndex] : questions[index];
+  const previewDurationSec = VISUAL_MEMORY_SECONDS_BY_GRADE[profile.grade] || 6;
   const isShowingMemory =
     phase === 'running' && currentQuestion?.category === 'memory' && memoryHiddenIndex !== index;
 
@@ -224,19 +171,7 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
     selectedOptionRef.current = selectedOptionId;
   }, [selectedOptionId]);
 
-  useEffect(() => () => voiceService.stop(), []);
-
-  // Alışma 3. Adım (Bellek Kapanma Demosu) 4 saniye sonra deseni gizle
-  useEffect(() => {
-    if (phase !== 'warmup' || warmupStep !== 2 || warmupMemoryHidden) return undefined;
-    const timer = window.setTimeout(() => {
-      setWarmupMemoryHidden(true);
-    }, 4000);
-    return () => window.clearTimeout(timer);
-  }, [phase, warmupStep, warmupMemoryHidden]);
-
   const beginRealExam = useCallback(() => {
-    voiceService.stop();
     setIndex(0);
     setSelectedOptionId(null);
     selectedOptionRef.current = null;
@@ -251,9 +186,7 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
 
   const startSimulation = (count) => {
     try {
-      const batch = generateTabletSimulationQuestions(profile.grade, count, {
-        visualOnly: pureVisualMode || isFirstGrade,
-      });
+      const batch = generateTabletSimulationQuestions(profile.grade, count);
       setQuestions(batch);
       setQuestionCount(count);
       setSummary(null);
@@ -261,15 +194,15 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
       setSelectedOptionId(null);
       selectedOptionRef.current = null;
 
-      if (includeWarmup) {
-        setWarmupStep(0);
-        setWarmupAudioTested(false);
-        setWarmupTapQuestion(generateMatrixQuestion(profile.grade, 1));
-        setWarmupTapSubmitted(false);
-        setWarmupMemoryQuestion(generateVisualMemoryQuestion(profile.grade, 1, 0));
-        setWarmupMemoryHidden(false);
-        setWarmupMemorySubmitted(false);
-        setPhase('warmup');
+      if (includeDemo) {
+        const demos = [
+          generateMatrixQuestion(profile.grade, 1),
+          makeLogicQuestion('analogy', profile.grade, 0, 1),
+        ];
+        setDemoQuestions(demos);
+        setDemoIndex(0);
+        setDemoSubmitted(false);
+        setPhase('demo');
       } else {
         setIndex(0);
         setTimeLeft(secondsPerQuestion);
@@ -354,7 +287,7 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
     const timer = window.setInterval(() => {
       const remainingMs = deadlineRef.current - Date.now();
       const remainingSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
-      setTimeLeft((previous) => (previous === remainingSeconds ? previous : remainingSeconds));
+      setTimeLeft((previous) => previous === remainingSeconds ? previous : remainingSeconds);
       if (remainingMs <= 0) submitAnswer(selectedOptionRef.current || null);
     }, 100);
     return () => window.clearInterval(timer);
@@ -371,85 +304,75 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
 
   const speakCurrentInstruction = useCallback(() => {
     if (!currentQuestion) return;
-    const fallbackText =
-      currentQuestion.voiceText ||
-      currentQuestion.promptText ||
-      'Soruyu dikkatle incele, seçeneği seç ve onayla.';
-    voiceService.speak(fallbackText, {
-      category: currentQuestion.category,
-      audioKey: currentQuestion.audioKey || '',
-      subMode: currentQuestion.questionData?.subMode || currentQuestion.questionData?.mode || '',
-      tone: 'question',
-    });
+    const instructions = {
+      matrix: 'Eksik şekli bul, doğru seçeneği seç ve onayla.',
+      cipher: 'Sembollerin sayı karşılığını bul, seçeneği seç ve onayla.',
+      memory: 'Desene dikkat et. Birazdan eşleşen seçeneği seçip onaylayacaksın.',
+      part_whole: 'Parçaları incele, eksik şekli seç ve onayla.',
+      spatial: 'Küp yığınını, görünüşü veya küp açınımını dikkatle incele.',
+      shadow_reflection: currentQuestion.voiceText || 'Şeklin gölgesini veya ayna yansımasını dikkatle incele.',
+      analogy: currentQuestion.voiceText || 'Şekiller arasındaki dönüşümü bul ve doğru seçeneği onayla.',
+    };
+    voiceService.speak(instructions[currentQuestion.category] || 'Soruyu dikkatle incele, seçeneği seç ve onayla.');
   }, [currentQuestion]);
 
   useEffect(() => {
-    if (phase !== 'running' || !pureVisualMode || !profile.voiceEnabled || !currentQuestion) {
+    if ((phase !== 'running' && phase !== 'demo') || !pureVisualMode || !profile.voiceEnabled || !currentQuestion) {
       return undefined;
     }
     speakCurrentInstruction();
     return () => voiceService.stop();
-  }, [phase, index, pureVisualMode, profile.voiceEnabled, currentQuestion, speakCurrentInstruction]);
+  }, [phase, index, demoIndex, pureVisualMode, profile.voiceEnabled, currentQuestion, speakCurrentInstruction]);
 
   useHelperAvatarSession({
-    visible: phase === 'running' || phase === 'result',
-    mode: phase === 'running' ? 'exam' : phase === 'result' ? 'summary' : 'hidden',
+    visible: phase === 'demo' || phase === 'running' || phase === 'result',
+    mode: phase === 'demo' ? 'practice' : phase === 'running' ? 'exam' : phase === 'result' ? 'summary' : 'hidden',
     questionKey:
-      phase === 'running' && currentQuestion
-        ? `tablet_run_${index}_${currentQuestion.id || index}`
-        : '',
+      phase === 'demo' && currentQuestion
+        ? `tablet_demo_${demoIndex}_${currentQuestion.id || demoIndex}`
+        : phase === 'running' && currentQuestion
+          ? `tablet_run_${index}_${currentQuestion.id || index}`
+          : '',
     questionText: currentQuestion?.voiceText || currentQuestion?.promptText || '',
-    hintText: '',
+    hintText:
+      phase === 'demo' && currentQuestion
+        ? buildGuidingHint({ question: currentQuestion, category: currentQuestion.category })
+        : '',
     category: currentQuestion?.category || 'matrix',
-    audioKey: currentQuestion?.audioKey || '',
-    isAnswered: isShowingMemory,
-    autoSpeak: phase === 'running' && !pureVisualMode,
+    isAnswered: phase === 'demo' ? demoSubmitted : isShowingMemory,
+    autoSpeak: (phase === 'demo' || phase === 'running') && !pureVisualMode,
     onRepeat: speakCurrentInstruction,
   });
 
-  // ======================================================
-  // 1. GİRİŞ EKRANI (INTRO)
-  // ======================================================
   if (phase === 'intro') {
     return (
       <main className="min-h-screen bg-slate-50 p-4 sm:p-6 flex items-center justify-center">
         <section className="w-full max-w-2xl bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-8 space-y-5">
           <div className="text-center">
             <div className="text-4xl mb-2">📱</div>
-            <h1 className="text-2xl font-black text-slate-900">MEB Uyumlu Tablet Sınav Simülasyonu</h1>
+            <h1 className="text-2xl font-black text-slate-900">Tablet Sınav Simülasyonu</h1>
             <p className="text-sm text-slate-600 mt-2">
-              Matris, sınıflandırma, dikkat-tarama, şifreleme, bellek, parça-bütün, uzamsal düşünme, gölge-yansıma, benzeşim, olay sıralama ve şekil–zemin alanlarında sınıf düzeyine göre ağırlıklandırılmış tablet provası.
+              Matris, görsel sınıflandırma, dikkat-tarama, şifreleme, bellek, parça-bütün, uzamsal düşünme, yansıma ve benzeşimden oluşan 9 bilişsel alanda gerçekçi tablet provası.
             </p>
           </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            {TABLET_SIMULATION_COUNTS.map((count) => {
-              const info = COUNT_DESCRIPTIONS[count] || { label: `${count} Soru`, desc: '' };
-              const isRecommended = count === recommendedCount;
-              const isActive = questionCount === count;
-              return (
-                <button
-                  key={count}
-                  type="button"
-                  onClick={() => setQuestionCount(count)}
-                  aria-pressed={isActive}
-                  className={`relative rounded-2xl border-2 p-3.5 text-left transition cursor-pointer ${
-                    isActive
-                      ? 'border-indigo-500 bg-indigo-50 shadow-xs'
-                      : 'border-slate-200 bg-white hover:border-indigo-300'
-                  }`}
-                >
-                  {isRecommended && (
-                    <span className="absolute -top-2.5 right-2 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black">
-                      Önerilen
-                    </span>
-                  )}
-                  <span className="block text-xl font-black text-indigo-700">{count} Soru</span>
-                  <span className="block text-xs font-extrabold text-slate-800 mt-0.5">{info.label}</span>
-                  <span className="block text-[11px] text-slate-500 mt-0.5 leading-tight">{info.desc}</span>
-                </button>
-              );
-            })}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {[40, 49].map((count) => (
+              <button
+                key={count}
+                onClick={() => setQuestionCount(count)}
+                aria-pressed={questionCount === count}
+                className={`rounded-2xl border-2 p-4 text-left transition cursor-pointer ${
+                  questionCount === count
+                    ? 'border-indigo-500 bg-indigo-50'
+                    : 'border-slate-200 hover:border-indigo-300'
+                }`}
+              >
+                <span className="block text-2xl font-black text-indigo-700">{count} Soru</span>
+                <span className="text-xs text-slate-600">
+                  {count === 49 ? 'Tam simülasyon seçeneği' : 'Standart simülasyon seçeneği'}
+                </span>
+              </button>
+            ))}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -470,38 +393,38 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
                 </span>
               </div>
               <p className="text-xs text-slate-600 mt-1">
-                Yazı ve kategori adı gizlenir; gerçek tabletteki gibi görsel ipucu şeridi ve sesli yönerge sunulur.
+                Yazı ve kategori adı gizlenir; gerçek tabletteki gibi yalnızca görsel ve sesli yönerge sunulur.
               </p>
             </button>
 
             <button
               type="button"
-              onClick={() => setIncludeWarmup((v) => !v)}
-              aria-pressed={includeWarmup}
+              onClick={() => setIncludeDemo((v) => !v)}
+              aria-pressed={includeDemo}
               className={`rounded-2xl border-2 p-3.5 text-left transition cursor-pointer ${
-                includeWarmup
+                includeDemo
                   ? 'border-indigo-500 bg-indigo-50/70'
                   : 'border-slate-200 bg-white hover:border-slate-300'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-extrabold text-sm text-slate-900">4 Adımlı MEB Alışma</span>
-                <span className={`text-[11px] font-black px-2 py-0.5 rounded-full ${includeWarmup ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-600'}`}>
-                  {includeWarmup ? 'Açık' : 'Kapalı'}
+                <span className="font-extrabold text-sm text-slate-900">2 Alıştırma (Demo) Sorusu</span>
+                <span className={`text-[11px] font-black px-2 py-0.5 rounded-full ${includeDemo ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-600'}`}>
+                  {includeDemo ? 'Açık' : 'Kapalı'}
                 </span>
               </div>
               <p className="text-xs text-slate-600 mt-1">
-                Sınavdan önce ses kontrolü, “Dokun ve Onayla” provası ve bellek kapanma demosu yapılır.
+                1. sorudan önce süresiz ve puansız 2 ısınma sorusuyla “Seç ve Onayla” pratiği yapılır.
               </p>
             </button>
           </div>
 
           <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-950 space-y-1">
             <p>Her soru için {secondsPerQuestion} saniye verilir; seçeneğe dokunup “Cevabı Onayla ve Geç” ile ilerlenir.</p>
-            <p>Önceki soruya dönülmez ve sınav sırasında doğru/yanlış bildirimi gösterilmez.</p>
+            <p>Önceki soruya dönülmez ve gerçek sınav sırasında doğru/yanlış bildirimi gösterilmez.</p>
             <p>Görsel bellek sorularında desen {previewDurationSec} saniye gösterilir, sonra gizlenir.</p>
             <p className="text-xs font-semibold pt-1">
-              Bu, resmi MEB tablet uygulaması değildir; MEB ön değerlendirme mantığına uygun çalışma simülasyonudur.
+              Bu, resmi MEB tablet uygulaması veya resmi soru/süre formatı değildir; çalışma amaçlı simülasyondur.
             </p>
           </div>
           <div className="flex gap-3">
@@ -513,305 +436,10 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
               disabled={!questionCount}
               className="flex-1 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold disabled:bg-slate-300 cursor-pointer"
             >
-              {includeWarmup ? 'Alışma ile Başlat' : 'Sınavı Başlat'}
+              Simülasyonu Başlat
             </button>
           </div>
         </section>
-      </main>
-    );
-  }
-
-  // ======================================================
-  // 2. 4 ADIMLI İNTERAKTİF MEB ALIŞMA (WARM-UP) EKRANI
-  // ======================================================
-  if (phase === 'warmup') {
-    const stepLabels = ['Ses Kontrolü', 'Dokun & Onayla', 'Bellek Provası', 'Hazırım'];
-
-    return (
-      <main className="min-h-screen bg-slate-50 p-4 pb-20 flex flex-col items-center">
-        <div className="w-full max-w-3xl space-y-4">
-          <header className="flex items-center justify-between gap-2 bg-white px-4 py-3 rounded-2xl border border-slate-200">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-black">
-                <Sparkles size={14} /> MEB Alışma Ekranı · Adım {warmupStep + 1}/4
-              </span>
-              <span className="hidden sm:inline text-xs font-bold text-slate-500">
-                {stepLabels[warmupStep]}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={beginRealExam}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-extrabold text-slate-600 hover:bg-slate-50 cursor-pointer"
-            >
-              Alıştırmayı Atla
-            </button>
-          </header>
-
-          {/* 4 Adımlı İlerleme Göstergesi */}
-          <div className="grid grid-cols-4 gap-2">
-            {stepLabels.map((label, idx) => (
-              <div
-                key={label}
-                className={`rounded-xl px-2.5 py-2 text-center border text-xs font-extrabold transition ${
-                  idx < warmupStep
-                    ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
-                    : idx === warmupStep
-                      ? 'bg-indigo-600 border-indigo-600 text-white'
-                      : 'bg-white border-slate-200 text-slate-400'
-                }`}
-              >
-                {idx + 1}. {label}
-              </div>
-            ))}
-          </div>
-
-          {/* ADIM 1: SES KONTROLÜ */}
-          {warmupStep === 0 && (
-            <section className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 text-center space-y-5 shadow-xs">
-              <div className="w-20 h-20 mx-auto rounded-3xl bg-indigo-50 border-2 border-indigo-200 flex items-center justify-center text-indigo-600">
-                <Volume2 size={38} />
-              </div>
-              <div className="space-y-2 max-w-md mx-auto">
-                <h2 className="text-xl sm:text-2xl font-black text-slate-900">1. Adım: Kulaklık ve Ses Kontrolü</h2>
-                <p className="text-sm text-slate-600">
-                  Sınavdaki tüm yönergeler sesli okunur. Aşağıdaki düğmeye dokunarak sesi test et.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setWarmupAudioTested(true);
-                  voiceService.testVoice();
-                }}
-                className="inline-flex items-center justify-center gap-2 px-6 py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-base shadow-sm cursor-pointer"
-              >
-                <Volume2 size={20} /> Sesi Test Et
-              </button>
-              {warmupAudioTested && (
-                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-bold">
-                  <Check size={16} /> Ses çalındı! Kulaklık veya hoparlörün hazırsa devam edebilirsin.
-                </div>
-              )}
-              <div className="pt-2 flex justify-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    voiceService.stop();
-                    setSelectedOptionId(null);
-                    setWarmupTapSubmitted(false);
-                    setWarmupStep(1);
-                  }}
-                  className="px-6 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black inline-flex items-center gap-2 cursor-pointer"
-                >
-                  Sesi Duydum, İleri <ArrowRight size={18} />
-                </button>
-              </div>
-            </section>
-          )}
-
-          {/* ADIM 2: DOKUN VE ONAYLA PROVASI */}
-          {warmupStep === 1 && warmupTapQuestion && (
-            <div className="space-y-4">
-              <section className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 flex flex-col items-center gap-4 shadow-xs">
-                <div className="text-center space-y-1">
-                  <h2 className="text-lg font-black text-slate-900">2. Adım: Seçeneğe Dokun ve Onayla</h2>
-                  <p className="text-xs sm:text-sm text-slate-600">
-                    Gerçek tablette şıkka basınca soru hemen geçmez; önce bir seçeneği işaretle, sonra alttaki onay düğmesine dokun.
-                  </p>
-                </div>
-                <VisualBoard visualData={warmupTapQuestion.visualData} />
-              </section>
-
-              <div className={`grid gap-3 ${warmupTapQuestion.options.length === 5 ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-4'}`}>
-                {warmupTapQuestion.options.map((option) => {
-                  const isSelected = selectedOptionId === option.id;
-                  const showRight = warmupTapSubmitted && option.id === warmupTapQuestion.correctOptionId;
-                  const showWrong = warmupTapSubmitted && isSelected && option.id !== warmupTapQuestion.correctOptionId;
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      disabled={warmupTapSubmitted}
-                      onClick={() => setSelectedOptionId(option.id)}
-                      className={`relative min-h-24 p-3 rounded-2xl border-2 flex items-center justify-center transition cursor-pointer ${
-                        showRight
-                          ? 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-200'
-                          : showWrong
-                            ? 'bg-rose-50 border-rose-500 ring-2 ring-rose-200'
-                            : isSelected
-                              ? 'bg-indigo-50 border-indigo-600 ring-2 ring-indigo-200'
-                              : 'bg-white border-slate-200 hover:border-indigo-400'
-                      }`}
-                    >
-                      <span className="absolute top-2 left-2.5 text-xs font-extrabold text-slate-400">{option.id}</span>
-                      <AnswerContent question={warmupTapQuestion} option={option} />
-                    </button>
-                  );
-                })}
-              </div>
-
-              {warmupTapSubmitted ? (
-                <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-                  <p className="text-sm font-bold text-emerald-950">
-                    Harika! Seç ve Onayla akışını başarıyla denedin. Şimdi bellek sorularının nasıl kapandığını görelim.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedOptionId(null);
-                      setWarmupMemoryHidden(false);
-                      setWarmupMemorySubmitted(false);
-                      setWarmupStep(2);
-                    }}
-                    className="w-full sm:w-auto px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
-                  >
-                    Bellek Provasına Geç <ArrowRight size={17} />
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  disabled={!selectedOptionId}
-                  onClick={() => setWarmupTapSubmitted(true)}
-                  className="w-full py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-600 disabled:bg-slate-300 text-white font-black flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  Cevabı Onayla (Prova) <ArrowRight size={18} />
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* ADIM 3: BELLEK KAPANMA DEMOSU */}
-          {warmupStep === 2 && warmupMemoryQuestion && (
-            <div className="space-y-4">
-              <section className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 flex flex-col items-center gap-4 shadow-xs">
-                <div className="text-center space-y-1">
-                  <h2 className="text-lg font-black text-slate-900">3. Adım: Bellek Sorularında Desen Kapanır</h2>
-                  <p className="text-xs sm:text-sm text-slate-600">
-                    {!warmupMemoryHidden
-                      ? 'Şimdi ekrandaki desene dikkatlice bak! 4 saniye sonra otomatik kapanacak.'
-                      : 'Desen kapandı! Artık aklında kalan doğru seçeneği işaretleyebilirsin.'}
-                  </p>
-                </div>
-
-                {!warmupMemoryHidden ? (
-                  <div className="w-full max-w-md flex flex-col items-center gap-3">
-                    <div className="w-full">
-                      <MemoryCountdownBar
-                        durationMs={4000}
-                        resetKey={`warmup_mem_${warmupMemoryQuestion.id}`}
-                        label="Desen 4 sn sonra kapanacak"
-                      />
-                    </div>
-                    <VisualBoard
-                      visualData={warmupMemoryQuestion.visualData}
-                      blankMark={false}
-                      memoryPhase="before"
-                    />
-                  </div>
-                ) : (
-                  <div className="py-4 flex flex-col items-center gap-2 text-slate-500">
-                    <EyeOff size={40} className="text-rose-400" />
-                    <span className="text-xs font-extrabold text-slate-600">Desen gizlendi — şimdi aşağıdan seç!</span>
-                  </div>
-                )}
-              </section>
-
-              {warmupMemoryHidden && (
-                <>
-                  <div className={`grid gap-3 ${warmupMemoryQuestion.options.length === 5 ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-4'}`}>
-                    {warmupMemoryQuestion.options.map((option) => {
-                      const isSelected = selectedOptionId === option.id;
-                      const showRight = warmupMemorySubmitted && option.id === warmupMemoryQuestion.correctOptionId;
-                      const showWrong = warmupMemorySubmitted && isSelected && option.id !== warmupMemoryQuestion.correctOptionId;
-                      return (
-                        <button
-                          key={option.id}
-                          type="button"
-                          disabled={warmupMemorySubmitted}
-                          onClick={() => setSelectedOptionId(option.id)}
-                          className={`relative min-h-24 p-3 rounded-2xl border-2 flex items-center justify-center transition cursor-pointer ${
-                            showRight
-                              ? 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-200'
-                              : showWrong
-                                ? 'bg-rose-50 border-rose-500 ring-2 ring-rose-200'
-                                : isSelected
-                                  ? 'bg-indigo-50 border-indigo-600 ring-2 ring-indigo-200'
-                                  : 'bg-white border-slate-200 hover:border-indigo-400'
-                          }`}
-                        >
-                          <span className="absolute top-2 left-2.5 text-xs font-extrabold text-slate-400">{option.id}</span>
-                          <AnswerContent question={warmupMemoryQuestion} option={option} />
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {warmupMemorySubmitted ? (
-                    <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-                      <p className="text-sm font-bold text-emerald-950">
-                        Süper! Bellek sorularının nasıl çalıştığını gördün. Son adıma geçelim.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setWarmupStep(3)}
-                        className="w-full sm:w-auto px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
-                      >
-                        Son Adıma Geç <ArrowRight size={17} />
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={!selectedOptionId}
-                      onClick={() => setWarmupMemorySubmitted(true)}
-                      className="w-full py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-600 disabled:bg-slate-300 text-white font-black flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      Bellek Provasını Onayla <ArrowRight size={18} />
-                    </button>
-                  )}
-                </>
-              )}
-            </div>
-          )}
-
-          {/* ADIM 4: SINAVA HAZIRIM */}
-          {warmupStep === 3 && (
-            <section className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 text-center space-y-5 shadow-xs">
-              <div className="w-20 h-20 mx-auto rounded-3xl bg-emerald-50 border-2 border-emerald-200 flex items-center justify-center text-emerald-600">
-                <ShieldCheck size={40} />
-              </div>
-              <div className="space-y-1.5">
-                <h2 className="text-2xl font-black text-slate-900">Harika! Gerçek Sınava Hazırsın</h2>
-                <p className="text-sm text-slate-600">
-                  Derin bir nefes al ve dikkatini odakla. Yanlış cevaplar doğruları götürmez.
-                </p>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left">
-                <div className="rounded-2xl bg-indigo-50 border border-indigo-200 p-3.5">
-                  <div className="text-xs font-bold text-indigo-700">Toplam Soru</div>
-                  <div className="text-xl font-black text-indigo-900 mt-0.5">{questionCount} Soru</div>
-                </div>
-                <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5">
-                  <div className="text-xs font-bold text-amber-800">Soru Başı Süre</div>
-                  <div className="text-xl font-black text-amber-950 mt-0.5">{secondsPerQuestion} Saniye</div>
-                </div>
-                <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5">
-                  <div className="text-xs font-bold text-emerald-700">Görsel Mod</div>
-                  <div className="text-xl font-black text-emerald-900 mt-0.5">{pureVisualMode ? 'Saf Görsel' : 'Rehberli'}</div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={beginRealExam}
-                className="w-full sm:w-auto px-8 py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-base inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer"
-              >
-                Gerçek Sınava Başla <ArrowRight size={20} />
-              </button>
-            </section>
-          )}
-        </div>
       </main>
     );
   }
@@ -880,11 +508,11 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
           </p>
           <div className="flex flex-col sm:flex-row gap-3">
             {savedMistakes > 0 && onStartMistakeReview && (
-              <button onClick={onStartMistakeReview} className="flex-1 py-3 rounded-xl bg-rose-600 text-white font-bold flex items-center justify-center gap-2 cursor-pointer">
+              <button onClick={onStartMistakeReview} className="flex-1 py-3 rounded-xl bg-rose-600 text-white font-bold flex items-center justify-center gap-2">
                 <RotateCcw size={17} /> Hata Kutusu'ndaki Soruları Çöz
               </button>
             )}
-            <button onClick={onBack} className="flex-1 py-3 rounded-xl bg-indigo-600 text-white font-bold flex items-center justify-center gap-2 cursor-pointer">
+            <button onClick={onBack} className="flex-1 py-3 rounded-xl bg-indigo-600 text-white font-bold flex items-center justify-center gap-2">
               <Home size={17} /> Deneme Listesine Dön
             </button>
           </div>
@@ -894,21 +522,53 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
   }
 
   if (!currentQuestion) return null;
+  const isDemo = phase === 'demo';
   const isMemory = currentQuestion.category === 'memory';
-  const isChangedFrameMemory =
-    isMemory && currentQuestion.questionData?.mode === 'changed_frame';
-  const isLowTime = timeLeft <= 10;
-  const categoryLabel = CATEGORY_LABELS[currentQuestion.category] || '';
+  const isLowTime = !isDemo && timeLeft <= 10;
+  const categoryLabel = {
+    matrix: 'Matris ve Örüntü',
+    cipher: 'Şifreleme',
+    memory: 'Görsel Bellek',
+    part_whole: 'Parça–Bütün',
+    spatial: 'Uzamsal Düşünme',
+    shadow_reflection: 'Gölge ve Yansıma',
+    analogy: currentQuestion.questionData?.mode === 'visual_analogy' ? 'Görsel Benzeşim' : 'Benzeşim',
+  }[currentQuestion.category] || '';
+
+  const handleConfirmDemo = () => {
+    if (!selectedOptionId) return;
+    setDemoSubmitted(true);
+  };
+
+  const handleAdvanceDemo = () => {
+    if (demoIndex + 1 < demoQuestions.length) {
+      setDemoIndex((prev) => prev + 1);
+      setSelectedOptionId(null);
+      setDemoSubmitted(false);
+    } else {
+      beginRealExam();
+    }
+  };
 
   return (
     <main className="min-h-screen bg-slate-50 p-4 pb-24 sm:pb-16 flex flex-col items-center">
       <div className="w-full max-w-3xl space-y-4">
         <header className="flex items-center justify-between gap-2 bg-white px-4 py-3 rounded-2xl border border-slate-200">
           <div>
-            <div className="font-extrabold text-slate-800 text-sm sm:text-base">
-              Tablet Simülasyonu • {index + 1}/{questions.length}
-            </div>
-            {!pureVisualMode && <div className="text-xs text-slate-500">{categoryLabel}</div>}
+            {isDemo ? (
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-xs font-black">
+                  <Sparkles size={13} /> Alıştırma {demoIndex + 1}/{demoQuestions.length} (Puansız)
+                </span>
+              </div>
+            ) : (
+              <>
+                <div className="font-extrabold text-slate-800 text-sm sm:text-base">
+                  Tablet Simülasyonu • {index + 1}/{questions.length}
+                </div>
+                {!pureVisualMode && <div className="text-xs text-slate-500">{categoryLabel}</div>}
+              </>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -922,28 +582,42 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
                 <Volume2 size={17} />
               </button>
             )}
-            <div
-              role="timer"
-              aria-label={`Soru süresi ${timeLeft} saniye`}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-xl font-extrabold ${
-                isLowTime ? 'bg-red-100 text-red-700' : 'bg-indigo-50 text-indigo-700'
-              }`}
-            >
-              <Timer size={16} /> {timeLeft} sn
-            </div>
+            {isDemo ? (
+              <button
+                type="button"
+                onClick={beginRealExam}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-extrabold text-slate-600 hover:bg-slate-50 cursor-pointer"
+              >
+                Alıştırmayı Atla
+              </button>
+            ) : (
+              <div
+                role="timer"
+                aria-label={`Soru süresi ${timeLeft} saniye`}
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-xl font-extrabold ${
+                  isLowTime ? 'bg-red-100 text-red-700' : 'bg-indigo-50 text-indigo-700'
+                }`}
+              >
+                <Timer size={16} /> {timeLeft} sn
+              </div>
+            )}
           </div>
         </header>
 
         <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
           <div
-            className="h-full transition-all bg-indigo-600"
-            style={{ width: `${((index + 1) / questions.length) * 100}%` }}
+            className={`h-full transition-all ${isDemo ? 'bg-amber-500' : 'bg-indigo-600'}`}
+            style={{
+              width: `${
+                isDemo
+                  ? ((demoIndex + 1) / Math.max(1, demoQuestions.length)) * 100
+                  : ((index + 1) / questions.length) * 100
+              }%`,
+            }}
           />
         </div>
 
         <section className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-6 min-h-48 flex flex-col items-center justify-center gap-4">
-          <VisualRuleCue question={currentQuestion} compact={!pureVisualMode} />
-
           {isMemory ? (
             <div aria-label="Görsel bellek deseni" className="w-full max-w-md min-h-40 flex flex-col items-center justify-center gap-3">
               {isShowingMemory ? (
@@ -951,22 +625,12 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
                   <div className="w-full">
                     <MemoryCountdownBar
                       durationMs={previewDurationSec * 1000}
-                      resetKey={`${phase}:${index}:${currentQuestion.id}`}
+                      resetKey={`${phase}:${isDemo ? demoIndex : index}:${currentQuestion.id}`}
                       label={pureVisualMode ? 'Süre' : 'Deseni dikkatlice incele'}
                     />
                   </div>
-                  <VisualBoard
-                    visualData={currentQuestion.visualData}
-                    blankMark={false}
-                    memoryPhase={isChangedFrameMemory ? 'before' : 'both'}
-                  />
+                  <VisualBoard visualData={currentQuestion.visualData} blankMark={false} />
                 </>
-              ) : isChangedFrameMemory ? (
-                <VisualBoard
-                  visualData={currentQuestion.visualData}
-                  blankMark={false}
-                  memoryPhase="after"
-                />
               ) : (
                 <EyeOff size={48} className="text-slate-300" aria-label="Desen gizlendi" />
               )}
@@ -984,27 +648,30 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
         {(!isMemory || !isShowingMemory) && (
           <div className="space-y-3">
             {isMemory && !pureVisualMode && (
-              <p className="text-center text-sm font-bold text-slate-600">
-                {isChangedFrameMemory
-                  ? 'İlk desen gizlendi. Yeni hâlde değişen kareyi seç.'
-                  : 'Desen gizlendi. Eşleşen seçeneği bul.'}
-              </p>
+              <p className="text-center text-sm font-bold text-slate-600">Desen gizlendi. Eşleşen seçeneği bul.</p>
             )}
             <div className={`grid gap-3 ${currentQuestion.options.length === 5 ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-4'}`}>
               {currentQuestion.options.map((option, optIdx) => {
                 const isSelected = selectedOptionId === option.id;
+                const demoRight = isDemo && demoSubmitted && option.id === currentQuestion.correctOptionId;
+                const demoWrong = isDemo && demoSubmitted && isSelected && option.id !== currentQuestion.correctOptionId;
                 const spanLast = currentQuestion.options.length === 5 && optIdx === 4 ? 'col-span-2 sm:col-span-1' : '';
                 return (
                   <button
                     key={option.id}
                     type="button"
+                    disabled={isDemo && demoSubmitted}
                     onClick={() => setSelectedOptionId(option.id)}
                     aria-label={`Seçenek ${option.id}`}
                     aria-pressed={isSelected}
                     className={`relative min-h-24 p-3 rounded-2xl border-2 flex items-center justify-center transition cursor-pointer ${spanLast} ${
-                      isSelected
-                        ? 'bg-indigo-50 border-indigo-600 ring-2 ring-indigo-200'
-                        : 'bg-white border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/30'
+                      demoRight
+                        ? 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-200 feedback-pop'
+                        : demoWrong
+                          ? 'bg-rose-50 border-rose-500 ring-2 ring-rose-200 feedback-shake'
+                          : isSelected
+                            ? 'bg-indigo-50 border-indigo-600 ring-2 ring-indigo-200'
+                            : 'bg-white border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/30'
                     }`}
                   >
                     <span className={`absolute top-2 left-2.5 text-xs font-extrabold ${isSelected ? 'text-indigo-700' : 'text-slate-400'}`}>
@@ -1016,14 +683,46 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
               })}
             </div>
 
-            <button
-              type="button"
-              disabled={!selectedOptionId}
-              onClick={() => submitAnswer(selectedOptionId)}
-              className="w-full py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white font-black flex items-center justify-center gap-2 transition cursor-pointer"
-            >
-              Cevabı Onayla ve Geç <ArrowRight size={18} />
-            </button>
+            {isDemo ? (
+              demoSubmitted ? (
+                <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+                  <div className="text-sm text-emerald-950 font-semibold">
+                    <strong>
+                      {selectedOptionId === currentQuestion.correctOptionId
+                        ? 'Harika! Doğru seçeneği seçip onayladın.'
+                        : `Alıştırma tamamlandı (Doğru şık: ${currentQuestion.correctOptionId}).`}
+                    </strong>{' '}
+                    Gerçek sınavda da önce şıkkı seçip “Cevabı Onayla ve Geç” düğmesine basacaksın.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAdvanceDemo}
+                    className="w-full sm:w-auto px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    {demoIndex + 1 < demoQuestions.length ? '2. Alıştırmaya Geç' : 'Gerçek Sınava Başla'}
+                    <ArrowRight size={17} />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!selectedOptionId}
+                  onClick={handleConfirmDemo}
+                  className="w-full py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-600 disabled:bg-slate-300 text-white font-black flex items-center justify-center gap-2 transition cursor-pointer"
+                >
+                  Alıştırma Cevabını Onayla <ArrowRight size={18} />
+                </button>
+              )
+            ) : (
+              <button
+                type="button"
+                disabled={!selectedOptionId}
+                onClick={() => submitAnswer(selectedOptionId)}
+                className="w-full py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white font-black flex items-center justify-center gap-2 transition cursor-pointer"
+              >
+                Cevabı Onayla ve Geç <ArrowRight size={18} />
+              </button>
+            )}
           </div>
         )}
       </div>

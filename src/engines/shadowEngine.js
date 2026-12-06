@@ -1,5 +1,3 @@
-import { generateSilhouetteShadowQuestion } from './pictorialEngine.js';
-
 const OPTION_IDS = ['A', 'B', 'C', 'D', 'E'];
 const COLORS = ['#2563eb', '#dc2626', '#16a34a', '#ea580c', '#9333ea', '#0891b2'];
 const SYMBOLS = ['circle', 'triangle', 'diamond', 'star'];
@@ -145,12 +143,6 @@ function makeOptions(correctCells, gridSize, optionCount, random) {
 export function generateShadowReflectionQuestion(grade = 1, level = 1, index = 0, random = Math.random) {
   const normalizedGrade = Math.min(4, Math.max(1, Number(grade) || 1));
   const normalizedLevel = Math.min(5, Math.max(1, Number(level) || 1));
-
-  // Gerçekçi nesne silueti gölge sorularını gölge-yansıma akışına harmanla
-  if (index % 4 === 0) {
-    return generateSilhouetteShadowQuestion(normalizedGrade, normalizedLevel, index, random);
-  }
-
   const optionCount = normalizedGrade <= 2 ? 4 : 5;
   const gridSize = normalizedLevel >= 4 || (normalizedGrade >= 3 && normalizedLevel >= 3) ? 4 : 3;
   const pool = gridSize === 3 ? SHAPES_3X3 : SHAPES_4X4;
@@ -190,11 +182,6 @@ export function generateShadowReflectionQuestion(grade = 1, level = 1, index = 0
     grade: normalizedGrade,
     difficulty: normalizedLevel,
     level: normalizedLevel,
-    audioKey: mode === 'shadow'
-      ? 'prompt_shadow'
-      : axis === 'double'
-        ? 'prompt_reflection_double'
-        : 'prompt_reflection',
     promptText,
     voiceText: promptText,
     visualData: {

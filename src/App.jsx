@@ -14,24 +14,10 @@ import {
   EyeOff,
   RotateCcw,
   Gift,
-  Crown,
-  Flame,
-  Sparkles,
 } from 'lucide-react';
 import { GRADE_RULES, getGradeLabel } from './config/gradeRules';
 import { getAvatarMeta } from './config/avatars';
 import { DAILY_GIFT_AVATAR, getRewardForStep } from './config/rewards';
-import {
-  ENDLESS_GALAXY_NODE,
-  GRADE_1_READING_HEAVY_CATEGORIES,
-  WEEKLY_CHEST_REWARD,
-  computeBlendedAdventureDifficulty,
-  evaluateAdventureOutcome,
-  getEligibleAdventureCategories,
-  getNextAdventureNode,
-  getWeeklyChestState,
-  getZoneForNode,
-} from './config/adventureConfig';
 import { storageService, getProfileBadges } from './services/storageService';
 import { voiceService } from './services/voiceService';
 import { soundService } from './services/soundService';
@@ -50,8 +36,6 @@ import { CipherSymbolStrip, CipherText, cipherTextForSpeech } from './components
 import { CipherQuestionBoard } from './components/CipherQuestionBoard';
 import { PartWholeQuestionVisual } from './components/PartWholeQuestionVisual';
 import { VisualAnswer, VisualQuestionBoard } from './components/VisualQuestionBoard';
-import { VisualRuleCue } from './components/VisualRuleCue';
-import { AnimatedAvatar } from './components/AnimatedAvatar';
 import { ParentModal } from './components/ParentModal';
 import { HomeHub } from './components/HomeHub';
 import { RewardWalletModal } from './components/RewardWalletModal';
@@ -123,29 +107,20 @@ const SPACED_REVIEW_ELIGIBLE = new Set([
   'part_whole',
   'spatial',
   'shadow_reflection',
-  'story_order',
-  'figure_ground',
   'number_sequence',
   'verbal_antonym',
 ]);
 
 function buildAdventureBatch(profile, node) {
   const count = node.questionCount || 5;
-  const activeCategories = TEST_MODULES.filter((module) => module.active).map((module) => module.id);
-  const eligible = getEligibleAdventureCategories(
-    profile.grade,
-    node.focusCategories,
-    activeCategories
-  );
+  const categories = TEST_MODULES.filter((module) => module.active).map((module) => module.id);
   const questions = [];
 
   // Aralıklı tekrar: Hata Kutusundaki uygun sorulardan en fazla 1 tanesini otomatik olarak tura karıştır
-  // (1. sınıfta okuma gerektiren kategoriler aralıklı tekrara da alınmaz)
   const reviewableMistakes = (profile.mistakes || []).filter(
     (entry) =>
       entry?.question &&
       SPACED_REVIEW_ELIGIBLE.has(entry.question.category) &&
-      (profile.grade !== 1 || !GRADE_1_READING_HEAVY_CATEGORIES.has(entry.question.category)) &&
       Array.isArray(entry.question.options) &&
       entry.question.options.length > 0 &&
       entry.question.correctOptionId
@@ -162,31 +137,15 @@ function buildAdventureBatch(profile, node) {
   }
 
   const remainingCount = Math.max(0, count - questions.length);
-  // Durağın temasına uygun focus kategorileri önceliklendir (%60+ odak, kalan uyarlanabilir)
-  const focusQuota =
-    eligible.primary.length > 0 && eligible.fallback.length > 0
-      ? Math.min(remainingCount, Math.max(2, Math.ceil(remainingCount * 0.6)))
-      : remainingCount;
-  const primaryPlan = createAdaptiveCategoryPlan(profile, eligible.primary, focusQuota);
-  const extraCount = Math.max(0, remainingCount - primaryPlan.length);
-  const extraPlan =
-    extraCount > 0
-      ? createAdaptiveCategoryPlan(
-          profile,
-          eligible.fallback.length > 0 ? eligible.fallback : eligible.all,
-          extraCount
-        )
-      : [];
-  const plan = [...primaryPlan, ...extraPlan];
-
+  const plan = createAdaptiveCategoryPlan(profile, categories, remainingCount);
   plan.forEach((category) => {
-    questions.push(generateAdventureQuestion(profile, category, questions, node.level || 1));
+    questions.push(generateAdventureQuestion(profile, category, questions));
   });
   return questions;
 }
 
-function getAdventureDifficulty(profile, category, nodeLevel = 1) {
-  return computeBlendedAdventureDifficulty(nodeLevel, getAdaptiveDifficulty(profile, category));
+function getAdventureDifficulty(profile, category) {
+  return getAdaptiveDifficulty(profile, category);
 }
 
 function getQuestionSignature(question) {
@@ -201,22 +160,15 @@ function getQuestionSignature(question) {
   ]);
 }
 
-function generateAdventureQuestion(profile, category, existingQuestions = [], nodeLevel = 1) {
-  const difficulty = getAdventureDifficulty(profile, category, nodeLevel);
+function generateAdventureQuestion(profile, category, existingQuestions = []) {
+  const difficulty = getAdventureDifficulty(profile, category);
   const generate = (attempt = 0) => {
     if (category === 'cipher') return generateCipherTour(profile.grade, difficulty, 1)[0];
     if (category === 'part_whole') {
       return generatePartWholeTour(profile.grade, difficulty, 1)[0];
     }
     if (category === 'matrix') return generateMatrixTour(profile.grade, difficulty, 1)[0];
-    return makeLogicQuestion(
-      category,
-      profile.grade,
-      existingQuestions.length + attempt,
-      difficulty,
-      Math.random,
-      { visualOnly: profile.grade === 1 }
-    );
+    return makeLogicQuestion(category, profile.grade, existingQuestions.length + attempt, difficulty);
   };
 
   const signatures = new Set(existingQuestions.map(getQuestionSignature));
@@ -228,7 +180,6 @@ function generateAdventureQuestion(profile, category, existingQuestions = [], no
   return {
     ...question,
     id: `${question.id}_adaptive_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    difficulty,
     adaptive: true,
   };
 }
@@ -245,8 +196,6 @@ function buildExamBatch(grade, count) {
     'analogy',
     'spatial',
     'shadow_reflection',
-    'story_order',
-    'figure_ground',
     'number_sequence',
   ];
 
@@ -296,7 +245,6 @@ function QuestionBoard({ visualData, accent = 'indigo', compact = false, blankMa
 
   if (
     visualData?.relationStyle === 'analogy' ||
-    visualData?.relationStyle === 'story' ||
     visualData?.layout === 'attention_search' ||
     visualData?.layout === 'memory_change' ||
     visualData?.mirrorAxis ||
@@ -421,12 +369,10 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
   const [showParent, setShowParent] = useState(false);
   const [showAudit, setShowAudit] = useState(false);
   const [finalChestReward, setFinalChestReward] = useState(null);
-  const [nextStepChestModal, setNextStepChestModal] = useState(null);
 
   // Matris & Macera Turu durumu
   const [activeAdventureNode, setActiveAdventureNode] = useState(null);
   const [adventureDiscovery, setAdventureDiscovery] = useState(null);
-  const [comboBanner, setComboBanner] = useState(null);
   const [tourLevel, setTourLevel] = useState(1);
   const [tourQuestions, setTourQuestions] = useState([]);
   const [tourIndex, setTourIndex] = useState(0);
@@ -438,7 +384,6 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
   const [tourCategoryResults, setTourCategoryResults] = useState({});
   const [memoryPreview, setMemoryPreview] = useState({ key: null, hidden: true });
   const questionStartRef = useRef(0);
-  const comboTimerRef = useRef(null);
 
   // Deneme Sınavı durumu
   const [activeExamMeta, setActiveExamMeta] = useState({
@@ -626,13 +571,7 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
       window.setTimeout(() => {
         voiceService.speak(
           `Merhaba ${created.name}! Ben ${mascot.label}. Matris, şifreleme, parça bütün ve eğlenceli oyunlarla bugün zekânı geliştirebilirsin.`,
-          {
-            voiceProfileId: created.voiceProfileId,
-            grade: created.grade,
-            tone: 'welcome',
-            mascotEmoji: created.avatar,
-            audioKey: created.avatar === '🦉' ? 'welcome_owl' : 'welcome_general',
-          }
+          { voiceProfileId: created.voiceProfileId, grade: created.grade, tone: 'welcome' }
         );
       }, 700);
     }
@@ -654,13 +593,7 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
       window.setTimeout(() => {
         voiceService.speak(
           `Tekrar hoş geldin ${profile.name}! ${mascot.label} bugün seninle yeni görevleri keşfetmeye hazır.`,
-          {
-            voiceProfileId: effectiveVoiceId,
-            grade: profile.grade,
-            tone: 'welcome',
-            mascotEmoji: profile.avatar,
-            audioKey: profile.avatar === '🦉' ? 'welcome_owl' : 'welcome_general',
-          }
+          { voiceProfileId: effectiveVoiceId, grade: profile.grade, tone: 'welcome' }
         );
       }, 700);
     }
@@ -669,12 +602,6 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
   const handleDeleteProfile = (e, id) => {
     e.stopPropagation();
     storageService.deleteProfile(id);
-    refreshProfiles();
-  };
-
-  const handleUpdateProfileSettingsById = (profileId, patch) => {
-    if (!profileId || !patch) return;
-    storageService.updateProfileSettings(profileId, patch);
     refreshProfiles();
   };
 
@@ -707,76 +634,39 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
   };
 
   // --- MACERA YOLU GÖREVLERİ VE SANDIK ÖDÜLLERİ ---
-  const speakAdventureStory = (text, profile) => {
-    if (!text) return;
-    const targetProfile = profile || activeProfile;
-    voiceService.speak(text, {
-      voiceProfileId: targetProfile?.voiceProfileId,
-      grade: targetProfile?.grade,
-      mascotEmoji: targetProfile?.avatar,
-      force: true,
-    });
-  };
-
   const startAdventureNode = (node) => {
     if (!activeProfile || !node) return;
-    voiceService.stop();
     if (activeProfile.voiceEnabled) soundService.playClick();
 
-    const isWorkshop = node.type === 'workshop';
-    const list = isWorkshop ? [] : buildAdventureBatch(activeProfile, node);
-    const firstCategory = isWorkshop ? node.workshopGameId : list[0]?.category || 'matrix';
+    const list = buildAdventureBatch(activeProfile, node);
+    const firstCategory = list[0]?.category || 'matrix';
     const module = TEST_MODULES.find((item) => item.id === firstCategory);
-    const zone = getZoneForNode(node);
-
-    const workshopMeta = {
-      symmetry: ['🪞', 'Simetri Atölyesi', 'Ayna çizgisinin diğer yanını aynı renklerle tamamla.'],
-      constellation: ['✨', 'Takımyıldız Atölyesi', 'Yanan yıldızların sırasını aklında tut ve aynı sırayla dokun.'],
-      balance_scale: ['⚖️', 'Denge Terazisi Atölyesi', 'Teraziyi eşitleyen doğru ağırlığı seç.'],
-    };
-
     const hints = {
-      matrix: ['Örüntü İpucu', 'Şekil, renk, yön veya adette hangi kural değişiyor? Bir adım ilerle.'],
+      matrix: ['Örüntü İpucu', 'Şekil, renk, yön veya adette hangi kural değişiyor? Bir örüntü adımı ilerle.'],
       cipher: ['Şifre İpucu', 'Önce sembolleri eşleştir, sonra hedef dizideki sıra ve yerleri kontrol et.'],
-      part_whole: ['Parça-Bütün İpucu', 'Parçaları birleştir; eksik veya ortak dilimi kurala göre incele.'],
-      analogy: ['Benzeşim İpucu', 'İlk iki şekil arasındaki ilişkiyi bul ve aynı kuralı diğer çifte uygula.'],
-      memory: ['Bellek İpucu', 'Kısa süre gösterilen görseli dikkatle incele; gizlenince hatırladığını seç.'],
-      spatial: ['Uzamsal İpucu', 'Görünmeyen alt küpleri de say; üstten ve yandan bakışları karşılaştır.'],
-      shadow_reflection: ['Yansıma İpucu', 'Ayna eksenini belirle; yansımada yönlerin nasıl döndüğüne bak.'],
-      story_order: ['Olay Sıralama İpucu', 'Önce ne başladı, sonra ne oldu? Resimlerdeki zaman akışını takip et.'],
-      figure_ground: ['Şekil–Zemin İpucu', 'Üst üste çizilmiş dış hatları takip edip gizli şekli yakala.'],
-      number_sequence: ['Sayı Dizisi İpucu', 'Ardışık sayılar arasındaki artış veya azalış farkını kontrol et.'],
-      verbal_antonym: ['Sözel İpucu', 'Kelimeler arasındaki yakın, zıt veya kategori ilişkisini bul.'],
-      visual_classification: ['Sınıflandırma İpucu', 'Çoğu seçenekte ortak olan özelliği bul; tek bozanı seç.'],
-      visual_attention: ['Görsel Dikkat İpucu', 'Tabloyu satır satır tara; hedef şeklin rengini ve yönünü birlikte kontrol et.'],
+      part_whole: ['Parça-Bütün İpucu', 'Parçaları birleştir; birleşen veya ortak dilimleri sorudaki kurala göre incele.'],
+      analogy: ['Benzeşim İpucu', 'İlk iki öğe arasındaki ilişkiyi bul ve aynı ilişkiyi diğer çiftte uygula.'],
+      memory: ['Bellek İpucu', 'Kısa süre gösterilen diziyi dikkatle incele; sonra hatırladığın öğeyi seç.'],
+      spatial: ['Uzamsal Düşünme İpucu', 'Küp yığınlarında görünmeyen alt küpleri de say; görünüş sorularında her sırayı dikkatle karşılaştır.'],
+      shadow_reflection: ['Gölge ve Yansıma İpucu', 'Ayna eksenini belirle; yatay ve dikey yansımada değişen yönleri ayrı düşün.'],
+      number_sequence: ['Sayı Dizisi İpucu', 'Ardışık sayılar arasındaki artış veya azalış miktarını karşılaştır.'],
+      verbal_antonym: ['Sözel Akıl Yürütme İpucu', 'Kelimeler arasındaki kategori, benzeşim veya karşıtlık ilişkisini dikkatle incele.'],
+      visual_classification: ['Görsel Sınıflandırma İpucu', 'Seçeneklerin çoğunda ortak olan özelliği bul; yalnızca tek bir şık bu kuralı bozar.'],
+      visual_attention: ['Görsel Dikkat İpucu', 'Tabloyu satır satır dikkatle tara; hedef şeklin rengini ve yönünü birlikte kontrol et.'],
     };
-
-    const wInfo = workshopMeta[node.workshopGameId];
-    const [hintTitle, hintText] = isWorkshop && wInfo
-      ? [wInfo[1], wInfo[2]]
-      : hints[firstCategory] || [
-          `${module?.title || 'Beceri'} İpucu`,
-          'Soruyu dikkatle incele ve seçenekleri verilen kurala göre karşılaştır.',
-        ];
-
-    const storyLine =
-      node.storyLine ||
-      `Hazır mısın? ${zone.name} içindeki ${node.title} görevini birlikte çözelim!`;
-
+    const [hintTitle, hintText] = hints[firstCategory] || [
+      `${module?.title || 'Beceri'} İpucu`,
+      'Soruyu dikkatle incele ve seçenekleri verilen kurala göre karşılaştır.',
+    ];
     setActiveAdventureNode(node);
-    setComboBanner(null);
     setAdventureDiscovery({
       node,
-      zone,
-      isWorkshop,
       category: firstCategory,
-      emoji: isWorkshop && wInfo ? wInfo[0] : module?.emoji || zone.emoji || '🧩',
-      title: node.title || hintTitle,
-      hintTitle,
+      emoji: module?.emoji || '🧩',
+      title: hintTitle,
       text: hintText,
-      storyLine,
     });
-    setTourLevel(node.level || 1);
+    setTourLevel(node.level);
     setTourQuestions(list);
     setTourIndex(0);
     setTourSelectedId(null);
@@ -787,11 +677,6 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
     setTourResult(null);
     setScreen('adventure_discovery');
 
-    if (activeProfile.speechEnabled ?? activeProfile.voiceEnabled) {
-      window.setTimeout(() => {
-        speakAdventureStory(storyLine, activeProfile);
-      }, 260);
-    }
   };
 
   // Soru seslendirmesi merkezi HelperAvatarContext tarafından yönetilir.
@@ -803,15 +688,7 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
     const claimedSteps = Array.isArray(latest.adventureClaimedSteps)
       ? latest.adventureClaimedSteps
       : [];
-    if (claimedSteps.includes(step)) {
-      if (advanceMap && (latest.adventureStep || 1) <= step) {
-        storageService.updateProfileSettings(latest.id, {
-          adventureStep: step + 1,
-        });
-        refreshProfiles();
-      }
-      return;
-    }
+    if (claimedSteps.includes(step)) return;
 
     const reward = getRewardForStep(latest, step);
     const prevAvatars = Array.isArray(latest.unlockedAvatars) ? latest.unlockedAvatars : [];
@@ -884,114 +761,6 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
     if (latest.voiceEnabled) soundService.playDailyComplete();
   };
 
-  const handleClaimWeeklyGift = () => {
-    const latest = storageService.getActiveProfile() || activeProfile;
-    if (!latest) return;
-
-    const weekly = getWeeklyChestState(latest);
-    if (!weekly.canClaimWeeklyChest) return;
-
-    storageService.updateProfileSettings(latest.id, {
-      stars: (latest.stars || 0) + (WEEKLY_CHEST_REWARD.stars || 75),
-      adventureWeeklyClaimedKey: weekly.weekKey,
-    });
-    refreshProfiles();
-    if (latest.voiceEnabled) soundService.playDailyComplete();
-  };
-
-  const completeAdventureMission = ({
-    node,
-    correct,
-    total,
-    avgTimeSec,
-    categoryResults = {},
-  }) => {
-    const latest = storageService.getActiveProfile() || activeProfile;
-    if (!latest || !node) return;
-
-    const { passed, earnedLevelStars } = evaluateAdventureOutcome({
-      correct,
-      total,
-      minCorrect: node.minCorrect || 3,
-    });
-
-    const isEndless = Boolean(node.isEndless);
-    const prevStep = latest.adventureStep || 1;
-    const unlockedNewStep = !isEndless && passed && prevStep <= node.step;
-    const unlockedNewZone = Boolean(unlockedNewStep && node.isZoneBoss && node.nextZoneName);
-    const claimedSteps = Array.isArray(latest.adventureClaimedSteps)
-      ? latest.adventureClaimedSteps
-      : [];
-    const hasPendingFinalChest = Boolean(node.isFinal) && passed && !claimedSteps.includes(16);
-
-    const bonusStars =
-      passed && !hasPendingFinalChest ? node.bonusStars || (isEndless ? 40 : 25) : 0;
-
-    if (passed) {
-      const prevStarsMap = latest.adventureStars || {};
-      const nextStarsMap = isEndless
-        ? prevStarsMap
-        : {
-            ...prevStarsMap,
-            [node.step]: Math.max(prevStarsMap[node.step] || 0, earnedLevelStars),
-          };
-
-      storageService.updateProfileSettings(latest.id, {
-        stars: (latest.stars || 0) + bonusStars,
-        adventureStep: isEndless ? prevStep : Math.max(prevStep, node.step + 1),
-        adventureStars: nextStarsMap,
-        adventureEndlessCount: isEndless
-          ? (latest.adventureEndlessCount || 0) + 1
-          : latest.adventureEndlessCount || 0,
-        adventureDaily: buildNextAdventureDaily(latest),
-        adventureHistory: [
-          {
-            step: node.step,
-            title: node.title,
-            date: new Date().toISOString(),
-            correct,
-            total,
-            accuracy: total > 0 ? Math.round((correct / total) * 100) : 0,
-            categories: categoryResults,
-            stars: earnedLevelStars,
-            isWorkshop: node.type === 'workshop',
-            isEndless,
-          },
-          ...(latest.adventureHistory || []),
-        ].slice(0, 50),
-      });
-      refreshProfiles();
-    }
-
-    setComboBanner(null);
-    setTourResult({
-      isAdventure: true,
-      adventureNode: node,
-      passed,
-      earnedLevelStars,
-      unlockedNewLevel: unlockedNewStep,
-      unlockedNewZone,
-      nextZoneName: node.nextZoneName || null,
-      nextLevel: isEndless ? null : node.step + 1,
-      bonusStars,
-      hasPendingFinalChest,
-      correct,
-      total,
-      avgTimeSec: Number.isFinite(avgTimeSec) ? avgTimeSec : 0,
-    });
-    if (latest?.voiceEnabled) soundService.playFanfare();
-    setScreen('practice_tour_done');
-    window.setTimeout(() => {
-      announceSummary({
-        areaTitle: node.title || 'Macera Görevi',
-        category: node.workshopGameId || 'matrix',
-        correct,
-        total,
-        studentName: latest?.name,
-      });
-    }, 450);
-  };
-
   // --- MATRİS SEVİYE SEÇİMİ VE 10 SORULUK USTALIK TURU ---
   const openMatrixLevels = () => {
     if (activeProfile?.voiceEnabled) soundService.playClick();
@@ -1059,28 +828,6 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
     refreshProfiles();
 
     const nextStreak = isCorrect ? tourStreak + 1 : 0;
-    if (activeAdventureNode && isCorrect && nextStreak >= 3) {
-      const awardComboBonus = nextStreak % 3 === 0 ? 5 : 0;
-      if (awardComboBonus > 0) {
-        const latestNow = storageService.getActiveProfile() || activeProfile;
-        if (latestNow) {
-          storageService.updateProfileSettings(latestNow.id, {
-            stars: (latestNow.stars || 0) + awardComboBonus,
-          });
-          refreshProfiles();
-        }
-      }
-      setComboBanner({
-        streak: nextStreak,
-        bonus: awardComboBonus,
-        key: `${nextStreak}_${Date.now()}`,
-      });
-      if (comboTimerRef.current) window.clearTimeout(comboTimerRef.current);
-      comboTimerRef.current = window.setTimeout(() => setComboBanner(null), 2600);
-    } else if (!isCorrect) {
-      setComboBanner(null);
-    }
-
     if (activeProfile.voiceEnabled) {
       if (isCorrect) soundService.playCorrect(nextStreak);
       else soundService.playWrong();
@@ -1102,8 +849,7 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
         nextQuestion = generateAdventureQuestion(
           latestProfile,
           nextQuestion.category || 'matrix',
-          existingQuestions,
-          activeAdventureNode.level || 1
+          existingQuestions
         );
         setTourQuestions((questions) =>
           questions.map((question, index) => (index === nextIdx ? nextQuestion : question))
@@ -1117,14 +863,81 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
         soundService.playClick();
       }
     } else if (activeAdventureNode) {
+      const latest = storageService.getActiveProfile() || activeProfile;
       const total = tourQuestions.length;
-      completeAdventureMission({
-        node: activeAdventureNode,
+      const passed = tourCorrect >= (activeAdventureNode.minCorrect || 4);
+      const ratio = total > 0 ? tourCorrect / total : 0;
+
+      let earnedLevelStars = 0;
+      if (ratio >= 0.95) earnedLevelStars = 3;
+      else if (ratio >= 0.8) earnedLevelStars = 2;
+      else if (ratio >= 0.5) earnedLevelStars = 1;
+
+      const prevStep = latest.adventureStep || 1;
+      const unlockedNewStep = passed && prevStep <= activeAdventureNode.step;
+      const claimedSteps = Array.isArray(latest.adventureClaimedSteps)
+        ? latest.adventureClaimedSteps
+        : [];
+      const hasPendingFinalChest =
+        Boolean(activeAdventureNode.isFinal) && passed && !claimedSteps.includes(16);
+
+      // Final sandığı açılırken 100 yıldız verileceği için burada çift eklenmez
+      const bonusStars =
+        passed && !hasPendingFinalChest ? activeAdventureNode.bonusStars || 25 : 0;
+
+      if (passed) {
+        const prevStarsMap = latest.adventureStars || {};
+        const bestForStep = Math.max(prevStarsMap[activeAdventureNode.step] || 0, earnedLevelStars);
+
+        storageService.updateProfileSettings(latest.id, {
+          stars: (latest.stars || 0) + bonusStars,
+          adventureStep: Math.max(prevStep, activeAdventureNode.step + 1),
+          adventureStars: {
+            ...prevStarsMap,
+            [activeAdventureNode.step]: bestForStep,
+          },
+          adventureDaily: buildNextAdventureDaily(latest),
+          adventureHistory: [
+            {
+              step: activeAdventureNode.step,
+              title: activeAdventureNode.title,
+              date: new Date().toISOString(),
+              correct: tourCorrect,
+              total,
+              accuracy: total > 0 ? Math.round((tourCorrect / total) * 100) : 0,
+              categories: tourCategoryResults,
+              stars: earnedLevelStars,
+            },
+            ...(latest.adventureHistory || []),
+          ].slice(0, 50),
+        });
+        refreshProfiles();
+      }
+
+      setTourResult({
+        isAdventure: true,
+        adventureNode: activeAdventureNode,
+        passed,
+        earnedLevelStars,
+        unlockedNewLevel: unlockedNewStep,
+        nextLevel: activeAdventureNode.step + 1,
+        bonusStars,
+        hasPendingFinalChest,
         correct: tourCorrect,
         total,
-        avgTimeSec: Number((tourTimeMs / Math.max(1, total) / 1000).toFixed(1)),
-        categoryResults: tourCategoryResults,
+        avgTimeSec: Number((tourTimeMs / total / 1000).toFixed(1)),
       });
+      if (latest?.voiceEnabled) soundService.playFanfare();
+      setScreen('practice_tour_done');
+      window.setTimeout(() => {
+        announceSummary({
+          areaTitle: activeAdventureNode.title || 'Macera Görevi',
+          category: 'matrix',
+          correct: tourCorrect,
+          total,
+          studentName: latest?.name,
+        });
+      }, 450);
     } else {
       const outcome = storageService.recordTourCompletion(activeProfile.id, {
         category: 'matrix',
@@ -1307,7 +1120,6 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
         onSelectProfile={handleSelectProfile}
         onCreateProfile={handleCreateProfile}
         onDeleteProfile={handleDeleteProfile}
-        onUpdateProfileSettings={handleUpdateProfileSettingsById}
       />
     );
   }
@@ -1347,8 +1159,6 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
             else if (modId === 'memory') setScreen('game_memory');
             else if (modId === 'spatial') setScreen('game_spatial');
             else if (modId === 'shadow_reflection') setScreen('game_shadow_reflection');
-            else if (modId === 'story_order') setScreen('game_story_order');
-            else if (modId === 'figure_ground') setScreen('game_figure_ground');
           }}
           onOpenWorkshopGame={(gameId) => {
             if (gameId === 'symmetry') setScreen('game_symmetry');
@@ -1368,7 +1178,6 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
           onStartAdventureNode={startAdventureNode}
           onClaimAdventureEgg={handleClaimAdventureEgg}
           onClaimDailyGift={handleClaimDailyGift}
-          onClaimWeeklyGift={handleClaimWeeklyGift}
           onEquipAvatar={handleEquipAvatar}
         />
 
@@ -1477,163 +1286,33 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
     );
   }
   if (screen === 'adventure_discovery' && adventureDiscovery) {
-    const discNode = adventureDiscovery.node;
-    const discZone = adventureDiscovery.zone;
-    const mascotMeta = getAvatarMeta(activeProfile.avatar);
-    const totalCount = discNode.questionCount || (adventureDiscovery.isWorkshop ? 3 : 5);
-    const minPass = discNode.minCorrect || (adventureDiscovery.isWorkshop ? 2 : 3);
-
     return (
-      <div className="min-h-screen bg-gradient-to-b from-sky-50 via-lime-50/70 to-emerald-50 p-4 flex items-center justify-center">
-        <div className="w-full max-w-lg bg-white rounded-3xl border-2 border-lime-200 shadow-lg p-6 sm:p-7 space-y-5">
-          {/* Üst Biyom ve Durak Çubuğu */}
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                voiceService.stop();
-                setActiveAdventureNode(null);
-                setHomeTab('adventure');
-                setScreen('home');
-              }}
-              className="inline-flex items-center gap-1.5 text-slate-600 hover:text-slate-900 font-bold text-sm cursor-pointer"
-            >
-              <ArrowLeft size={18} /> Harita
-            </button>
-            <div className="flex items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-lime-100 text-lime-900 text-xs font-black">
-                {discZone?.emoji} {discZone?.name || discNode.zone}
-              </span>
-              {discNode.isZoneBoss && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-400 text-amber-950 text-xs font-black">
-                  <Crown size={12} /> Final
-                </span>
-              )}
-              {adventureDiscovery.isWorkshop && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cyan-100 text-cyan-900 text-xs font-black">
-                  <Sparkles size={12} /> Atölye
-                </span>
-              )}
+      <div className="min-h-screen bg-lime-50 p-4 flex items-center justify-center">
+        <div className="w-full max-w-lg bg-white rounded-3xl border-2 border-lime-200 shadow-sm p-6 space-y-5">
+          <span className="inline-flex px-3 py-1 rounded-full bg-lime-100 text-lime-800 text-xs font-black">
+            Durak {adventureDiscovery.node.step} • Keşfet
+          </span>
+          <div className="text-center space-y-2">
+            <div className="text-5xl">
+              {adventureDiscovery.emoji}
             </div>
+            <h1 className="text-2xl font-black text-slate-900">{adventureDiscovery.title}</h1>
+            <p className="text-slate-600 leading-relaxed">{adventureDiscovery.text}</p>
           </div>
-
-          {/* Maskot Hikâye Balonu */}
-          <div className="rounded-3xl bg-gradient-to-br from-emerald-50 via-lime-50 to-amber-50 border border-lime-200/90 p-4 sm:p-5 flex flex-col sm:flex-row items-center gap-4">
-            <div className="shrink-0 flex flex-col items-center">
-              <div className="w-20 h-20 rounded-3xl bg-white border-2 border-lime-300 shadow-sm flex items-center justify-center">
-                <AnimatedAvatar emoji={activeProfile.avatar} size="md" mood="talking" />
-              </div>
-              <span className="mt-1 text-[11px] font-extrabold text-emerald-800">
-                {mascotMeta.label}
-              </span>
-            </div>
-
-            <div className="flex-1 text-center sm:text-left space-y-2.5">
-              <div>
-                <div className="text-xs font-extrabold text-emerald-700 uppercase tracking-wide">
-                  {discNode.isEndless ? 'Sonsuz Galaksi' : `Durak ${discNode.step}`}
-                </div>
-                <h1 className="text-xl sm:text-2xl font-black text-slate-900 leading-tight">
-                  {adventureDiscovery.title}
-                </h1>
-              </div>
-              <p className="text-sm sm:text-base font-semibold text-slate-700 leading-relaxed">
-                “{adventureDiscovery.storyLine}”
-              </p>
-              <button
-                type="button"
-                onClick={() => speakAdventureStory(adventureDiscovery.storyLine, activeProfile)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-lime-100 border border-lime-300 text-emerald-900 font-extrabold text-xs shadow-2xs transition cursor-pointer"
-              >
-                <Volume2 size={15} /> Hikâyeyi Dinle
-              </button>
-            </div>
+          <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 text-sm text-slate-700">
+            <strong>Görev sırası:</strong> keşfet, uygula, doğru sonuca ulaş ve durakta ilerle.
           </div>
-
-          {/* Kısa Görev Bilgisi */}
-          <div className="rounded-2xl bg-slate-50 border border-slate-200 px-4 py-3 flex items-center justify-between gap-3 text-xs sm:text-sm">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="text-2xl shrink-0">{adventureDiscovery.emoji}</span>
-              <div className="min-w-0">
-                <div className="font-extrabold text-slate-900">{adventureDiscovery.hintTitle}</div>
-                <div className="text-slate-600 text-xs leading-snug">{adventureDiscovery.text}</div>
-              </div>
-            </div>
-            <div className="text-right shrink-0 pl-2 border-l border-slate-200 tabular-nums">
-              <div className="font-black text-slate-900">{totalCount} Görev</div>
-              <div className="text-[11px] font-bold text-emerald-700">Geçiş: {minPass}+ doğru</div>
-            </div>
-          </div>
-
           <button
-            type="button"
             onClick={() => {
-              voiceService.stop();
               questionStartRef.current = Date.now();
-              if (adventureDiscovery.isWorkshop) {
-                setScreen('adventure_workshop');
-              } else {
-                setScreen('practice_matrix');
-              }
+              setScreen('practice_matrix');
             }}
-            className={`w-full py-4 rounded-2xl text-white font-black text-base shadow-md flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer ${
-              discNode.isZoneBoss
-                ? 'bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 hover:from-amber-600 hover:to-rose-600'
-                : adventureDiscovery.isWorkshop
-                ? 'bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700'
-                : 'bg-gradient-to-r from-lime-600 to-emerald-600 hover:from-lime-700 hover:to-emerald-700'
-            }`}
+            className="w-full py-3.5 rounded-2xl bg-lime-600 hover:bg-lime-700 text-white font-black cursor-pointer"
           >
-            <Play size={18} className="fill-white" />
-            {adventureDiscovery.isWorkshop ? 'Atölye Görevine Başla' : 'Göreve Başla'}
+            Göreve Başla
           </button>
         </div>
       </div>
-    );
-  }
-  if (screen === 'adventure_workshop' && activeAdventureNode?.type === 'workshop') {
-    const workshopMissionConfig = {
-      node: activeAdventureNode,
-      roundCount: activeAdventureNode.questionCount || 3,
-      onComplete: ({ correct, total, avgTimeSec, categoryResults }) => {
-        completeAdventureMission({
-          node: activeAdventureNode,
-          correct,
-          total,
-          avgTimeSec,
-          categoryResults,
-        });
-      },
-    };
-    const handleExitWorkshopAdventure = () => {
-      voiceService.stop();
-      setActiveAdventureNode(null);
-      setHomeTab('adventure');
-      setScreen('home');
-    };
-    if (activeAdventureNode.workshopGameId === 'symmetry') {
-      return (
-        <Suspense fallback={<div className="min-h-screen bg-slate-50 grid place-items-center font-bold">Simetri görevi yükleniyor...</div>}>
-          <SymmetryGame
-            profile={activeProfile}
-            onBack={handleExitWorkshopAdventure}
-            onProfileUpdated={refreshProfiles}
-            onToggleVoice={handleToggleVoice}
-            adventureMission={workshopMissionConfig}
-          />
-        </Suspense>
-      );
-    }
-    return (
-      <Suspense fallback={<div className="min-h-screen bg-slate-50 grid place-items-center font-bold">Atölye görevi yükleniyor...</div>}>
-        <WorkshopGame
-          profile={activeProfile}
-          gameId={activeAdventureNode.workshopGameId}
-          onBack={handleExitWorkshopAdventure}
-          onProfileUpdated={refreshProfiles}
-          adventureMission={workshopMissionConfig}
-        />
-      </Suspense>
     );
   }
 if (screen === 'game_symmetry') {
@@ -1713,9 +1392,7 @@ if (screen === 'game_symmetry') {
     screen === 'game_verbal_antonym' ||
     screen === 'game_memory' ||
     screen === 'game_spatial' ||
-    screen === 'game_shadow_reflection' ||
-    screen === 'game_story_order' ||
-    screen === 'game_figure_ground'
+    screen === 'game_shadow_reflection'
   ) {
     const category = screen.replace('game_', '');
     return (
@@ -1849,8 +1526,6 @@ if (screen === 'game_symmetry') {
             questionText: cipherTextForSpeech(question.voiceText || question.promptText || ''),
             hintText: buildGuidingHint({ question, category: question.category || 'matrix' }),
             category: question.category || 'matrix',
-            audioKey: question.audioKey || null,
-            subMode: question.questionData?.mode || null,
             isAnswered: isAnswered || !memoryHidden,
             autoSpeak: true,
           }}
@@ -1860,7 +1535,6 @@ if (screen === 'game_symmetry') {
             backLabel={activeAdventureNode ? 'Harita' : 'Seviyeler'}
             onBack={() => {
               voiceService.stop();
-              setComboBanner(null);
               if (activeAdventureNode) {
                 setActiveAdventureNode(null);
                 setHomeTab('adventure');
@@ -1871,9 +1545,7 @@ if (screen === 'game_symmetry') {
             }}
             title={
               activeAdventureNode
-                ? activeAdventureNode.isEndless
-                  ? 'Macera · Sonsuz Galaksi'
-                  : `Macera · Durak ${activeAdventureNode.step} · ${activeAdventureNode.title}`
+                ? `Macera · Durak ${activeAdventureNode.step}`
                 : `Matris ve Örüntü Sv. ${tourLevel}`
             }
             progressText={`Soru ${tourIndex + 1} / ${tourQuestions.length}`}
@@ -1895,51 +1567,23 @@ if (screen === 'game_symmetry') {
             }
           />
 
-          {/* Canlı Seri (Kombo) Kutlama Şeridi */}
-          {activeAdventureNode && comboBanner && (
-            <div
-              key={comboBanner.key}
-              className="combo-pop bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-white px-4 py-2.5 rounded-2xl shadow-md flex items-center justify-between gap-2 font-black text-sm"
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <Flame size={18} className="fill-yellow-200 text-yellow-100" />
-                {comboBanner.streak}&apos;lü Süper Seri! Muhteşem gidiyorsun!
-              </span>
-              {comboBanner.bonus > 0 && (
-                <span className="px-2.5 py-0.5 rounded-full bg-white/25 text-white text-xs font-black">
-                  +{comboBanner.bonus} ⭐ Bonus
-                </span>
-              )}
-            </div>
-          )}
-
           <div className="flex items-center justify-between gap-3 bg-white border border-slate-200 px-4 py-3.5 rounded-2xl shadow-xs">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                {activeAdventureNode && (
-                  <span className="text-xs font-bold text-indigo-700">
-                    Sana göre · Seviye {question.difficulty || question.level || 1}
-                  </span>
-                )}
-                {question.spacedReview && (
-                  <span className="text-xs font-bold text-amber-700">· Akıllı Hata Tekrarı</span>
-                )}
-                <VisualRuleCue question={question} compact />
-              </div>
+            <div>
+              {activeAdventureNode && (
+                <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-indigo-700 mb-1">
+                  <span>Sana göre · Seviye {question.difficulty || question.level || 1}</span>
+                  {question.spacedReview && (
+                    <span className="text-amber-700">· Akıllı Hata Tekrarı</span>
+                  )}
+                </div>
+              )}
               <p className="font-extrabold text-slate-900 text-base sm:text-lg leading-snug">
                 {question.promptText}
               </p>
             </div>
             <button
               type="button"
-              onClick={() =>
-                voiceService.speak(question.voiceText || question.promptText, {
-                  audioKey: question.audioKey || null,
-                  category: question.category,
-                  subMode: question.questionData?.mode,
-                  force: true,
-                })
-              }
+              onClick={() => voiceService.speak(question.voiceText)}
               title="Soruyu Sesli Oku"
               aria-label="Soruyu sesli oku"
               className="p-2.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 shrink-0 transition cursor-pointer"
@@ -1948,26 +1592,7 @@ if (screen === 'game_symmetry') {
             </button>
           </div>
 
-          {question.category === 'memory' && question.questionData?.mode === 'changed_frame' ? (
-            <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-xs border border-rose-200 text-center space-y-4">
-              {!memoryHidden ? (
-                <MemoryCountdownBar
-                  durationMs={memoryPreviewDurationMs}
-                  resetKey={currentMemoryKey}
-                  label="İlk sahneyi dikkatle incele, birazdan bir şey değişecek!"
-                />
-              ) : (
-                <div className="text-xs font-extrabold text-rose-700 bg-rose-50 inline-flex px-3 py-1 rounded-full">
-                  Hangi şekil değişti? Yeni sahneye bak ve bul!
-                </div>
-              )}
-              <VisualQuestionBoard
-                visualData={question.visualData}
-                size={260}
-                memoryPhase={memoryHidden ? 'after' : 'before'}
-              />
-            </div>
-          ) : question.category === 'memory' && !memoryHidden ? (
+          {question.category === 'memory' && !memoryHidden ? (
             <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-xs border border-rose-200 text-center space-y-4">
               <MemoryCountdownBar
                 durationMs={memoryPreviewDurationMs}
@@ -2091,17 +1716,9 @@ if (screen === 'game_symmetry') {
   if (screen === 'practice_tour_done' && tourResult) {
     const isAdv = tourResult.isAdventure;
     const advNode = tourResult.adventureNode;
-    const claimedSteps = Array.isArray(activeProfile.adventureClaimedSteps)
-      ? activeProfile.adventureClaimedSteps
-      : [];
     const canOpenFinalChest =
-      tourResult.hasPendingFinalChest && !claimedSteps.includes(16);
-    const nextAdvNode =
-      isAdv && advNode && !advNode.isEndless ? getNextAdventureNode(advNode.step) : null;
-    const nextIsUnclaimedChest =
-      Boolean(nextAdvNode) &&
-      (nextAdvNode.type === 'egg' || nextAdvNode.type === 'chest') &&
-      !claimedSteps.includes(nextAdvNode.step);
+      tourResult.hasPendingFinalChest &&
+      !(activeProfile.adventureClaimedSteps || []).includes(16);
 
     return (
       <div className="min-h-screen bg-slate-50 p-4 pb-24 flex items-center justify-center">
@@ -2129,21 +1746,10 @@ if (screen === 'game_symmetry') {
             ))}
           </div>
 
-          {isAdv && tourResult.unlockedNewZone && tourResult.nextZoneName && (
-            <div className="combo-pop rounded-2xl bg-gradient-to-r from-amber-100 via-yellow-50 to-emerald-100 border-2 border-amber-300 px-4 py-3 text-amber-950 font-black text-sm flex items-center justify-center gap-2">
-              <Crown size={18} className="text-amber-600 shrink-0" />
-              Yeni Bölge Açıldı: {tourResult.nextZoneName}!
-            </div>
-          )}
-
           <div>
             <h1 className="text-2xl font-extrabold text-slate-900">
               {isAdv
-                ? advNode.isEndless
-                  ? tourResult.passed
-                    ? 'Sonsuz Galaksi Görevi Tamam!'
-                    : 'Sonsuz Galaksi Turu Bitti'
-                  : tourResult.passed
+                ? tourResult.passed
                   ? `Durak ${advNode.step} Tamamlandı!`
                   : `Durak ${advNode.step} Görevi Bitti`
                 : tourResult.passed
@@ -2154,13 +1760,11 @@ if (screen === 'game_symmetry') {
               {isAdv
                 ? canOpenFinalChest
                   ? '🏆 Büyük Finali başardın! Aşağıdaki sandığı açıp gizli avatarını ve Altın Ödül Kuponunu al!'
-                  : advNode.isEndless && tourResult.passed
-                  ? `✨ Galaksi yıldızların parlıyor! (+${tourResult.bonusStars} ⭐ bonus)`
                   : tourResult.unlockedNewLevel
                   ? `🚀 Harika! Durak ${advNode.step + 1} kilidi açıldı (+${tourResult.bonusStars} ⭐ bonus)!`
                   : tourResult.passed
                   ? `Süper performans! (+${tourResult.bonusStars} ⭐ bonus)`
-                  : `Bu durağı geçmek için en az ${advNode.minCorrect || 3} doğru yapmalısın. Tekrar deneyebilirsin!`
+                  : `Bu durağı geçmek için en az ${advNode.minCorrect} doğru yapmalısın. Tekrar deneyebilirsin!`
                 : tourResult.unlockedNewLevel
                 ? `🎉 Tebrikler! Seviye ${tourResult.nextLevel} kilidi açıldı (+${tourResult.bonusStars} ⭐ bonus)!`
                 : tourResult.passed
@@ -2172,13 +1776,13 @@ if (screen === 'game_symmetry') {
           <div className="grid grid-cols-2 gap-3">
             <div className="bg-emerald-50 p-4 rounded-2xl border border-emerald-100">
               <div className="text-xs font-bold text-emerald-700">Doğru Sayısı</div>
-              <div className="text-2xl font-black text-emerald-700 mt-1 tabular-nums">
+              <div className="text-2xl font-black text-emerald-700 mt-1">
                 {tourResult.correct} / {tourResult.total}
               </div>
             </div>
             <div className="bg-indigo-50 p-4 rounded-2xl border border-indigo-100">
               <div className="text-xs font-bold text-indigo-700">Ort. Süre</div>
-              <div className="text-2xl font-black text-indigo-700 mt-1 tabular-nums">{tourResult.avgTimeSec} sn</div>
+              <div className="text-2xl font-black text-indigo-700 mt-1">{tourResult.avgTimeSec} sn</div>
             </div>
           </div>
 
@@ -2192,55 +1796,23 @@ if (screen === 'game_symmetry') {
           )}
 
           {isAdv ? (
-            <div className="flex flex-col gap-2.5 pt-2">
-              {tourResult.passed && !canOpenFinalChest && (
-                advNode.isEndless ? (
-                  <button
-                    onClick={() => startAdventureNode(ENDLESS_GALAXY_NODE)}
-                    className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white font-black flex items-center justify-center gap-2 shadow-sm cursor-pointer"
-                  >
-                    Yeni Sonsuz Görev Başlat <ArrowRight size={18} />
-                  </button>
-                ) : nextIsUnclaimedChest ? (
-                  <button
-                    onClick={() =>
-                      setNextStepChestModal({
-                        step: nextAdvNode.step,
-                        reward: getRewardForStep(activeProfile, nextAdvNode.step),
-                      })
-                    }
-                    className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-black flex items-center justify-center gap-2 shadow-sm cursor-pointer"
-                  >
-                    <Gift size={18} /> Durak {nextAdvNode.step} Sandığını Aç!
-                  </button>
-                ) : nextAdvNode && nextAdvNode.type !== 'egg' && nextAdvNode.type !== 'chest' ? (
-                  <button
-                    onClick={() => startAdventureNode(nextAdvNode)}
-                    className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-lime-600 to-emerald-600 hover:from-lime-700 hover:to-emerald-700 text-white font-black flex items-center justify-center gap-2 shadow-sm cursor-pointer"
-                  >
-                    Durak {nextAdvNode.step}&apos;e Geç: {nextAdvNode.title} <ArrowRight size={18} />
-                  </button>
-                ) : null
-              )}
-
-              <div className="flex gap-2.5">
-                <button
-                  onClick={() => startAdventureNode(advNode)}
-                  className="flex-1 py-3 rounded-2xl border-2 border-slate-200 text-slate-700 font-bold hover:bg-slate-50 cursor-pointer"
-                >
-                  Tekrar Dene
-                </button>
-                <button
-                  onClick={() => {
-                    setActiveAdventureNode(null);
-                    setHomeTab('adventure');
-                    setScreen('home');
-                  }}
-                  className="flex-1 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold cursor-pointer"
-                >
-                  Haritaya Dön
-                </button>
-              </div>
+            <div className="flex gap-2.5 pt-2">
+              <button
+                onClick={() => startAdventureNode(advNode)}
+                className="flex-1 py-3.5 rounded-2xl border-2 border-slate-200 text-slate-700 font-bold hover:bg-slate-50 cursor-pointer"
+              >
+                Tekrar Dene
+              </button>
+              <button
+                onClick={() => {
+                  setActiveAdventureNode(null);
+                  setHomeTab('adventure');
+                  setScreen('home');
+                }}
+                className="flex-1 py-3.5 rounded-2xl bg-lime-600 hover:bg-lime-700 text-white font-extrabold cursor-pointer"
+              >
+                Haritaya Dön
+              </button>
             </div>
           ) : (
             <div className="flex flex-col gap-2.5 pt-2">
@@ -2278,29 +1850,6 @@ if (screen === 'game_symmetry') {
             onReveal={() => grantStepChestReward(16, false)}
             onEquipAvatar={handleEquipAvatar}
             onClose={() => setFinalChestReward(null)}
-            soundEnabled={activeProfile.voiceEnabled !== false}
-          />
-        )}
-
-        {nextStepChestModal && (
-          <ChestRevealModal
-            reward={nextStepChestModal.reward}
-            currentAvatar={activeProfile.avatar}
-            alreadyOpened={false}
-            onReveal={() => grantStepChestReward(nextStepChestModal.step, true)}
-            onEquipAvatar={handleEquipAvatar}
-            onClose={() => {
-              const openedStep = nextStepChestModal.step;
-              setNextStepChestModal(null);
-              const afterChest = getNextAdventureNode(openedStep);
-              if (afterChest && afterChest.type !== 'egg' && afterChest.type !== 'chest') {
-                startAdventureNode(afterChest);
-              } else {
-                setActiveAdventureNode(null);
-                setHomeTab('adventure');
-                setScreen('home');
-              }
-            }}
             soundEnabled={activeProfile.voiceEnabled !== false}
           />
         )}

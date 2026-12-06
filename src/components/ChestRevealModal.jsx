@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Sparkles, Star, Ticket, Check, X } from 'lucide-react';
 import { soundService } from '../services/soundService';
 import { useEscapeKey } from '../hooks/useEscapeKey';
@@ -28,28 +28,16 @@ export function ChestRevealModal({
 }) {
   useEscapeKey(onClose, Boolean(reward));
   const dialogRef = useRef(null);
-  const revealTimerRef = useRef(null);
   useDialogFocus(dialogRef, Boolean(reward));
   const [phase, setPhase] = useState(alreadyOpened ? 'opened' : 'closed');
   const [equipped, setEquipped] = useState(
     Boolean(reward?.avatar && currentAvatar === reward.avatar.emoji)
   );
 
-  useEffect(() => {
-    return () => {
-      if (revealTimerRef.current) {
-        clearTimeout(revealTimerRef.current);
-      }
-    };
-  }, []);
-
   if (!reward) return null;
 
-  const isEgg = reward.boxType === 'egg';
-  const displayTitle = reward.boxTitle || reward.title || (isEgg ? 'Sürpriz Yumurta' : 'Sürpriz Sandık');
-
   const boxEmoji =
-    isEgg
+    reward.boxType === 'egg'
       ? phase === 'opened'
         ? '🐣'
         : '🥚'
@@ -62,23 +50,10 @@ export function ChestRevealModal({
   const handleOpenClick = () => {
     if (phase !== 'closed') return;
     setPhase('shaking');
-    if (soundEnabled) {
-      try {
-        soundService.playUnlock?.();
-      } catch {
-        // Ses hatası yumurta/sandık açılışını engellememeli
-      }
-    }
-    revealTimerRef.current = setTimeout(() => {
-      revealTimerRef.current = null;
+    if (soundEnabled) soundService.playUnlock();
+    setTimeout(() => {
       setPhase('opened');
-      if (soundEnabled) {
-        try {
-          soundService.playChest?.();
-        } catch {
-          // Ses hatası ödül kaydını engellememeli
-        }
-      }
+      if (soundEnabled) soundService.playChest();
       if (typeof onReveal === 'function') {
         onReveal();
       }
@@ -138,7 +113,7 @@ export function ChestRevealModal({
               <Sparkles size={14} /> Sürpriz Ödül Hazır!
             </span>
 
-            <h3 id="chest-modal-title" className="text-2xl font-black text-slate-900">{displayTitle}</h3>
+            <h3 id="chest-modal-title" className="text-2xl font-black text-slate-900">{reward.boxTitle}</h3>
 
             <button
               onClick={handleOpenClick}
@@ -154,11 +129,7 @@ export function ChestRevealModal({
 
             <p className="text-sm text-slate-600 font-medium">
               {phase === 'shaking'
-                ? isEgg
-                  ? 'Yumurta çatlıyor...'
-                  : 'Sandık açılıyor...'
-                : isEgg
-                ? 'İçindeki sürprizi görmek için yumurtaya dokun!'
+                ? 'Sandık açılıyor...'
                 : 'İçindeki sürprizi görmek için sandığa dokun!'}
             </p>
 
@@ -167,11 +138,7 @@ export function ChestRevealModal({
               disabled={phase === 'shaking'}
               className="w-full py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-black text-base shadow-sm cursor-pointer disabled:opacity-70"
             >
-              {phase === 'shaking'
-                ? 'Açılıyor...'
-                : isEgg
-                ? 'Yumurtayı Aç! ✨'
-                : 'Sandığı Aç! ✨'}
+              {phase === 'shaking' ? 'Açılıyor...' : 'Sandığı Aç! ✨'}
             </button>
           </div>
         ) : (
@@ -180,15 +147,11 @@ export function ChestRevealModal({
 
             <div>
               <h3 id="chest-modal-title" className="text-2xl font-black text-slate-900">
-                {alreadyOpened
-                  ? `${displayTitle} Ödülü`
-                  : isEgg
-                  ? 'Tebrikler! Yumurta Açıldı!'
-                  : 'Tebrikler! Sandık Açıldı!'}
+                {alreadyOpened ? `${reward.boxTitle} Ödülü` : 'Tebrikler! Sandık Açıldı!'}
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
                 {alreadyOpened
-                  ? 'Bu ödül daha önce Hediye Cüzdanına eklendi.'
+                  ? 'Bu sandığın ödülleri daha önce Hediye Cüzdanına eklendi.'
                   : 'Kazandığın tüm ödüller Hediye Cüzdanına kaydedildi.'}
               </p>
             </div>

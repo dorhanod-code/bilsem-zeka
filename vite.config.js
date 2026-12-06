@@ -9,7 +9,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon-hilal.svg', 'icon-hilal-192.png', 'icon-hilal-512.png'],
+      includeAssets: ['favicon.svg', 'icons.svg', 'pwa-icon.svg'],
       manifest: {
         id: '/',
         name: 'BİLSEM Zeka Atölyesi',
@@ -20,40 +20,27 @@ export default defineConfig({
         scope: '/',
         display: 'standalone',
         orientation: 'any',
-        background_color: '#1e1b4b',
-        theme_color: '#312e81',
+        background_color: '#f8fafc',
+        theme_color: '#4f46e5',
         icons: [
           {
-            src: '/icon-hilal-192.png',
-            sizes: '192x192',
-            type: 'image/png',
-            purpose: 'any maskable',
-          },
-          {
-            src: '/icon-hilal-512.png',
-            sizes: '512x512',
-            type: 'image/png',
+            src: '/pwa-icon.svg',
+            sizes: 'any',
+            type: 'image/svg+xml',
             purpose: 'any maskable',
           },
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,webp,woff2,webmanifest,mp3,wav}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,webp,woff2,webmanifest}'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//, /^\/audio\//],
+        navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,
       },
-      devOptions: {
-        enabled: true,
-      },
     }),
   ],
-  server: {
-    hmr: false,
-    ws: false,
-  },
   build: {
     rolldownOptions: {
       output: {

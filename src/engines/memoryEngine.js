@@ -146,7 +146,6 @@ function makeShapePositionQuestion(grade, level, index, optionCount, previewDura
   const grid = gridFromFlat(flat);
   const { options, correctOptionId } = makeGridOptions(grid, optionCount, random);
   return {
-    audioKey: 'prompt_memory',
     promptText: 'Deseni aklında tut. Birazdan aynısını seçeceksin.',
     voiceText: 'Desene dikkatlice bak ve aklında tut.',
     visualData: { layout: 'grid', gridSize: 3, grid },
@@ -167,7 +166,6 @@ function makeColorOrderQuestion(grade, level, index, optionCount, previewDuratio
   }));
   const { options, correctOptionId } = makeSequenceOptions(sequence, optionCount, random);
   return {
-    audioKey: 'prompt_memory_order',
     promptText: 'Renkli şekillerin sırasını aklında tut.',
     voiceText: 'Renkli şekillerin sırasına dikkatlice bak ve aklında tut.',
     visualData: { layout: 'sequence', sequence },
@@ -198,9 +196,8 @@ function makeChangedFrameQuestion(grade, level, index, optionCount, previewDurat
   const after = gridFromFlat(afterFlat);
   const { options, correctOptionId } = makePositionOptions(changedIndex, optionCount, random);
   return {
-    audioKey: 'prompt_memory_change',
-    promptText: 'İlk deseni aklında tut. Birazdan değişen kareyi bulacaksın.',
-    voiceText: 'İlk desene dikkatlice bak ve aklında tut. Birazdan değişen tek kareyi bulacaksın.',
+    promptText: 'İki desendeki değişen kareyi bul.',
+    voiceText: 'İlk ve ikinci deseni karşılaştır. Değişen kareyi bul.',
     visualData: { layout: 'memory_change', before, after },
     options,
     correctOptionId,
@@ -256,7 +253,6 @@ function makeRecallPresentQuestion(grade, level, index, optionCount, previewDura
   });
 
   return {
-    audioKey: 'prompt_memory_recall',
     promptText: 'Gösterilen şekilleri renkleriyle birlikte aklında tut. Hangisi bu grupta vardı?',
     voiceText: 'Gösterilen şekilleri renkleriyle birlikte aklında tut. Az sonra hangisinin grupta olduğunu seçeceksin.',
     visualData: { layout: 'sequence', sequence },
@@ -287,7 +283,6 @@ function makeStarPositionQuestion(grade, level, index, optionCount, previewDurat
   const col = (starCell % 3) + 1;
 
   return {
-    audioKey: 'prompt_memory_position',
     promptText: 'Tablodaki turuncu yıldızın yerini aklında tut. Yıldız hangi karedeydi?',
     voiceText: 'Tablodaki turuncu yıldızın hangi karede olduğunu aklında tut.',
     visualData: { layout: 'grid', gridSize: 3, grid },

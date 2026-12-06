@@ -25,7 +25,7 @@ function GridView({ grid, gridSize = 3, size, blankMark = true }) {
   );
 }
 
-export function VisualQuestionBoard({ visualData, size = 220, compact = false, blankMark = true, memoryPhase = 'both' }) {
+export function VisualQuestionBoard({ visualData, size = 220, compact = false, blankMark = true }) {
   if (!visualData) return null;
   const visualSize = compact ? Math.min(size, 80) : size;
 
@@ -60,34 +60,6 @@ export function VisualQuestionBoard({ visualData, size = 220, compact = false, b
                 : blankMark && <span className="text-2xl font-black text-indigo-500">?</span>}
             </div>
           </div>
-        </div>
-      );
-    }
-
-    if (visualData.relationStyle === 'story' && !compact) {
-      return (
-        <div className="flex items-center justify-center flex-wrap gap-2 sm:gap-3">
-          {seq.map((cell, index) => (
-            <div key={index} className="flex items-center gap-1.5 sm:gap-2">
-              <div
-                className={`relative w-20 h-20 sm:w-24 sm:h-24 rounded-2xl border-2 flex items-center justify-center shadow-sm ${
-                  cell
-                    ? 'border-amber-200 bg-white'
-                    : 'border-dashed border-indigo-400 bg-indigo-50/90'
-                }`}
-              >
-                <span className="absolute -top-2.5 -left-2 w-6 h-6 rounded-full bg-amber-500 text-white text-xs font-black flex items-center justify-center shadow-sm">
-                  {index + 1}
-                </span>
-                {cell
-                  ? <ShapeSvg {...cell} size={66} />
-                  : blankMark && <span className="text-3xl font-black text-indigo-500">?</span>}
-              </div>
-              {index < seq.length - 1 && (
-                <ArrowRight size={18} className="text-amber-400 shrink-0" />
-              )}
-            </div>
-          ))}
         </div>
       );
     }
@@ -142,26 +114,6 @@ export function VisualQuestionBoard({ visualData, size = 220, compact = false, b
   if (visualData.layout === 'memory_change') {
     const gridSize = visualData.gridSize || 3;
     const labels = visualData.labels || ['Önce', 'Sonra'];
-    if (!compact && memoryPhase === 'before') {
-      return (
-        <div className="flex flex-col items-center justify-center gap-2 text-center">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-xs font-extrabold text-indigo-700">
-            İlk Deseni Aklında Tut
-          </span>
-          <GridView grid={visualData.before} gridSize={gridSize} size={gridSize >= 4 ? 210 : 200} blankMark={false} />
-        </div>
-      );
-    }
-    if (!compact && memoryPhase === 'after') {
-      return (
-        <div className="flex flex-col items-center justify-center gap-2 text-center">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-300 text-xs font-extrabold text-amber-800">
-            Yeni Hâl · Değişen Kareyi Bul
-          </span>
-          <GridView grid={visualData.after} gridSize={gridSize} size={gridSize >= 4 ? 210 : 200} blankMark={false} />
-        </div>
-      );
-    }
     return (
       <div className="flex items-center justify-center gap-3 sm:gap-6 flex-wrap">
         {[[labels[0] || 'Önce', visualData.before], [labels[1] || 'Sonra', visualData.after]].map(([label, grid]) => (
@@ -230,9 +182,7 @@ export function VisualQuestionBoard({ visualData, size = 220, compact = false, b
     );
   }
 
-  if (visualData.kind || visualData.shape || visualData.segments || visualData.slices) {
-    return <ShapeSvg {...visualData} size={visualSize} />;
-  }
+  if (visualData.kind) return <ShapeSvg {...visualData} size={visualSize} />;
   return null;
 }
 

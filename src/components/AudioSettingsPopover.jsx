@@ -1,21 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  Check,
-  Loader2,
-  MessageSquare,
-  Music,
-  Play,
-  Settings,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
+import { Volume2, VolumeX, Music, MessageSquare, Play, Loader2 } from 'lucide-react';
 import { soundService } from '../services/soundService';
 import { voiceService } from '../services/voiceService';
 import { getAvatarMeta } from '../config/avatars';
 import {
+  CHILD_VOICE_PROFILES,
   DEFAULT_VOICE_PROFILE_ID,
-  PRIMARY_VOICE_PROFILES,
-  getPrimaryVoiceProfile,
+  getVoiceProfile,
 } from '../config/voices';
 
 const SPEED_OPTIONS = [
@@ -23,223 +14,6 @@ const SPEED_OPTIONS = [
   { id: 'normal', label: 'Normal' },
   { id: 'fast', label: 'Hızlı' },
 ];
-
-function useDismissPopover(open, ref, onClose) {
-  useEffect(() => {
-    if (!open) return undefined;
-    const onPointerDown = (event) => {
-      if (ref.current && !ref.current.contains(event.target)) {
-        onClose();
-      }
-    };
-    const onKeyDown = (event) => {
-      if (event.key === 'Escape') onClose();
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open, ref, onClose]);
-}
-
-export function EntryAudioSettingsPopover({
-  voiceProfileId = DEFAULT_VOICE_PROFILE_ID,
-  soundVolume = 0.8,
-  speechRate = 'normal',
-  muted = false,
-  onUnmute,
-  onChange,
-}) {
-  const [open, setOpen] = useState(false);
-  const [voiceState, setVoiceState] = useState(() => voiceService.getState());
-  const popoverRef = useRef(null);
-
-  const activeVoice = getPrimaryVoiceProfile(voiceProfileId);
-  const safeVolume = typeof soundVolume === 'number' && Number.isFinite(soundVolume) ? soundVolume : 0.8;
-  const safeSpeed = SPEED_OPTIONS.some((item) => item.id === speechRate) ? speechRate : 'normal';
-
-  useEffect(() => voiceService.subscribeState(setVoiceState), []);
-  useDismissPopover(open, popoverRef, () => setOpen(false));
-
-  const applyUpdate = (patch) => {
-    const nextVoiceId = getPrimaryVoiceProfile(patch.voiceProfileId ?? activeVoice.id).id;
-    const nextVolume =
-      typeof patch.soundVolume === 'number' && Number.isFinite(patch.soundVolume)
-        ? Math.max(0.1, Math.min(1, patch.soundVolume))
-        : safeVolume;
-    const nextRate = patch.speechRate ?? safeSpeed;
-
-    soundService.configure({ enabled: !muted, volume: nextVolume });
-    voiceService.configure({
-      enabled: !muted,
-      rate: nextRate,
-      volume: nextVolume,
-      voiceProfileId: nextVoiceId,
-    });
-
-    onChange?.({
-      voiceProfileId: nextVoiceId,
-      soundVolume: nextVolume,
-      speechRate: nextRate,
-    });
-  };
-
-  const handleTestAudio = (overrideVoiceId = activeVoice.id) => {
-    const targetVoice = getPrimaryVoiceProfile(overrideVoiceId);
-    if (muted && typeof onUnmute === 'function') {
-      onUnmute();
-    }
-    soundService.configure({ enabled: true, volume: safeVolume });
-    voiceService.testVoice({
-      text: 'Merhaba kâşif! Ben Kâşif Baykuş. Sesler harika çalışıyor!',
-      audioKey: 'welcome_owl',
-      voiceProfileId: targetVoice.id,
-      volume: safeVolume,
-      speed: safeSpeed,
-      grade: 1,
-    });
-  };
-
-  return (
-    <div className="relative" ref={popoverRef}>
-      <button
-        type="button"
-        onClick={() => setOpen((prev) => !prev)}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        aria-label="Ses ayarları"
-        title="Ses Ayarları"
-        className={`min-h-[48px] md:landscape:min-h-[44px] min-w-[48px] inline-flex items-center justify-center rounded-xl border transition cursor-pointer shrink-0 ${
-          open
-            ? 'bg-indigo-50 border-indigo-300 text-indigo-700 shadow-xs'
-            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-indigo-700'
-        }`}
-      >
-        <Settings size={17} className={open ? 'rotate-45 transition-transform' : 'transition-transform'} />
-      </button>
-
-      {open && (
-        <div
-          role="dialog"
-          aria-label="Ses ayarları"
-          className="absolute right-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-1.5rem)] p-4 rounded-2xl bg-white border border-slate-200 shadow-xl space-y-3.5"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-extrabold text-slate-900">Ses Ayarları</span>
-            <span className="text-[11px] font-bold text-indigo-700">
-              {activeVoice.displayLabel}
-            </span>
-          </div>
-
-          {/* 2 Yerel Ses Profili: Öğretmen (Emel) & Çocuk (Leda) */}
-          <div className="space-y-1.5">
-            <div className="text-[11px] font-bold text-slate-500">Konuşan Ses Profili</div>
-            <div className="grid grid-cols-2 gap-2">
-              {PRIMARY_VOICE_PROFILES.map((vp) => {
-                const active = vp.id === activeVoice.id;
-                return (
-                  <button
-                    key={vp.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      applyUpdate({ voiceProfileId: vp.id });
-                      if (!muted) {
-                        soundService.playVoiceCue(vp.id);
-                      }
-                    }}
-                    className={`min-h-[54px] px-2.5 py-2 rounded-xl border-2 text-left transition cursor-pointer ${
-                      active
-                        ? 'bg-indigo-50 border-indigo-600 text-indigo-950 shadow-2xs'
-                        : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-[11.5px] font-extrabold leading-tight whitespace-nowrap">
-                        {vp.displayLabel}
-                      </span>
-                      {active && (
-                        <span className="w-4 h-4 rounded-full bg-indigo-600 text-white flex items-center justify-center shrink-0">
-                          <Check size={10} />
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[10px] text-slate-500 mt-1 line-clamp-1">{vp.desc}</div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Okuma Hızı */}
-          <div className="space-y-1.5">
-            <div className="text-[11px] font-bold text-slate-500">Okuma Hızı</div>
-            <div className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl">
-              {SPEED_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={safeSpeed === opt.id}
-                  onClick={() => {
-                    applyUpdate({ speechRate: opt.id });
-                    if (!muted) soundService.playClick();
-                  }}
-                  className={`min-h-[36px] py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                    safeSpeed === opt.id
-                      ? 'bg-white text-indigo-700 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Ses Seviyesi */}
-          <div className="space-y-1">
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">
-              <span>Ses Seviyesi</span>
-              <span className="tabular-nums text-slate-700">%{Math.round(safeVolume * 100)}</span>
-            </div>
-            <input
-              type="range"
-              min="0.1"
-              max="1"
-              step="0.1"
-              value={safeVolume}
-              onChange={(e) => applyUpdate({ soundVolume: Number(e.target.value) })}
-              aria-label="Ses seviyesi"
-              className="w-full accent-indigo-600 cursor-pointer"
-            />
-          </div>
-
-          <button
-            type="button"
-            onClick={() => handleTestAudio()}
-            className="w-full min-h-[44px] py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
-          >
-            {voiceState.isLoading ? (
-              <>
-                <Loader2 size={13} className="animate-spin" /> Yükleniyor…
-              </>
-            ) : voiceState.isSpeaking ? (
-              <>
-                <Volume2 size={13} /> Çalıyor: {activeVoice.displayLabel}
-              </>
-            ) : (
-              <>
-                <Play size={13} className="fill-current" /> Sesi Test Et ({activeVoice.displayVoiceName})
-              </>
-            )}
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
 
 export function AudioSettingsPopover({ profile, onUpdateSettings }) {
   const [open, setOpen] = useState(false);
@@ -249,20 +23,36 @@ export function AudioSettingsPopover({ profile, onUpdateSettings }) {
   const sfxEnabled = profile.sfxEnabled ?? profile.voiceEnabled ?? true;
   const speechEnabled = profile.speechEnabled ?? profile.voiceEnabled ?? true;
   const speechRate = profile.speechRate || 'normal';
-  const activeVoice = getPrimaryVoiceProfile(profile.voiceProfileId || DEFAULT_VOICE_PROFILE_ID);
-  const voiceProfileId = activeVoice.id;
+  const voiceProfileId = getVoiceProfile(profile.voiceProfileId || DEFAULT_VOICE_PROFILE_ID).id;
   const soundVolume = typeof profile.soundVolume === 'number' ? profile.soundVolume : 0.7;
   const anySoundOn = sfxEnabled || speechEnabled;
 
   useEffect(() => voiceService.subscribeState(setVoiceState), []);
-  useDismissPopover(open, popoverRef, () => setOpen(false));
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (event) => {
+      if (popoverRef.current && !popoverRef.current.contains(event.target)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
 
   const applyAudioUpdate = (patch) => {
     const nextSfx = patch.sfxEnabled ?? sfxEnabled;
     const nextSpeech = patch.speechEnabled ?? speechEnabled;
     const nextVol = patch.soundVolume ?? soundVolume;
     const nextRate = patch.speechRate ?? speechRate;
-    const nextVoiceId = getPrimaryVoiceProfile(patch.voiceProfileId ?? voiceProfileId).id;
+    const nextVoiceId = patch.voiceProfileId ?? voiceProfileId;
     const nextVoiceEnabled = nextSfx || nextSpeech;
 
     soundService.configure({ enabled: nextSfx, volume: nextVol });
@@ -287,16 +77,16 @@ export function AudioSettingsPopover({ profile, onUpdateSettings }) {
 
   const handleTestAudio = (overrideVoiceId = voiceProfileId) => {
     const mascot = getAvatarMeta(profile.avatar);
-    const targetVoice = getPrimaryVoiceProfile(overrideVoiceId);
     soundService.playCorrect(3);
-    voiceService.testVoice({
-      text: `Merhaba ${profile.name}! Ben ${mascot.label}. Sesler harika çalışıyor!`,
-      audioKey: 'welcome_owl',
-      voiceProfileId: targetVoice.id,
-      volume: Math.min(1, soundVolume + 0.15),
-      speed: speechRate,
-      grade: profile.grade,
-    });
+    voiceService.speak(
+      `Merhaba ${profile.name}! Ben ${mascot.label}. Sesler harika çalışıyor!`,
+      {
+        force: true,
+        voiceProfileId: overrideVoiceId,
+        grade: profile.grade,
+        tone: 'welcome',
+      }
+    );
   };
 
   return (
@@ -321,7 +111,7 @@ export function AudioSettingsPopover({ profile, onUpdateSettings }) {
         <div
           role="dialog"
           aria-label="Hızlı ses ayarları"
-          className="absolute right-0 top-full z-40 mt-2 w-80 max-w-[calc(100vw-1.5rem)] p-4 rounded-2xl bg-white border border-slate-200 shadow-xl space-y-3.5"
+          className="absolute right-0 top-full z-40 mt-2 w-76 p-4 rounded-2xl bg-white border border-slate-200 shadow-xl space-y-3.5"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-extrabold text-slate-900">Ses & Okuma Ayarları</span>
@@ -374,42 +164,45 @@ export function AudioSettingsPopover({ profile, onUpdateSettings }) {
             </span>
           </button>
 
-          {/* 2 Yerel Ses Profili: Öğretmen (Emel) & Çocuk (Leda) */}
+          {/* 4 Gemini TTS Avatar Ses Profili */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2 text-[11px]">
-              <span className="font-bold text-slate-500">Konuşan Ses</span>
-              <span className="font-bold text-indigo-600">{activeVoice.displayLabel}</span>
+              <span className="font-bold text-slate-500">Yapay Zeka Sesi</span>
+              <span className="font-bold text-indigo-600">
+                {getVoiceProfile(voiceProfileId).voiceName}
+              </span>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              {PRIMARY_VOICE_PROFILES.map((vp) => {
+            <div className="grid grid-cols-2 gap-1.5">
+              {CHILD_VOICE_PROFILES.map((vp) => {
                 const active = vp.id === voiceProfileId;
                 return (
                   <button
                     key={vp.id}
                     type="button"
-                    aria-pressed={active}
                     onClick={() => {
                       soundService.playVoiceCue(vp.id);
                       applyAudioUpdate({ voiceProfileId: vp.id });
                       handleTestAudio(vp.id);
                     }}
-                    className={`px-2.5 py-2 rounded-xl border-2 text-left transition cursor-pointer ${
+                    className={`px-2.5 py-2 rounded-xl border text-left transition cursor-pointer ${
                       active
-                        ? 'bg-indigo-50 border-indigo-600 text-indigo-950'
+                        ? 'bg-indigo-50 border-indigo-500 text-indigo-900'
                         : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-300'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-[11.5px] font-extrabold leading-tight whitespace-nowrap">
-                        {vp.displayLabel}
+                      <span className="text-xs font-extrabold leading-tight">{vp.label}</span>
+                      <span
+                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
+                          active
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {vp.voiceName}
                       </span>
-                      {active && (
-                        <span className="w-4 h-4 rounded-full bg-indigo-600 text-white flex items-center justify-center shrink-0">
-                          <Check size={10} />
-                        </span>
-                      )}
                     </div>
-                    <div className="text-[10px] text-slate-500 mt-1 truncate">{vp.desc}</div>
+                    <div className="text-[10px] text-slate-500 mt-0.5 truncate">{vp.desc}</div>
                   </button>
                 );
               })}
@@ -465,15 +258,15 @@ export function AudioSettingsPopover({ profile, onUpdateSettings }) {
           >
             {voiceState.isLoading ? (
               <>
-                <Loader2 size={13} className="animate-spin" /> Yükleniyor…
+                <Loader2 size={13} className="animate-spin" /> Yapay Zeka Sesi: {voiceState.activeVoiceName}…
               </>
             ) : voiceState.isSpeaking ? (
               <>
-                <Volume2 size={13} /> Çalıyor: {activeVoice.displayLabel}
+                <Volume2 size={13} /> Yapay Zeka Sesi: {voiceState.activeVoiceName}
               </>
             ) : (
               <>
-                <Play size={13} className="fill-current" /> Sesi Test Et ({activeVoice.displayVoiceName})
+                <Play size={13} className="fill-current" /> Sesi Test Et ({getVoiceProfile(voiceProfileId).voiceName})
               </>
             )}
           </button>

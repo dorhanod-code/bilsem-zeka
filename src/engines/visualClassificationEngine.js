@@ -1,5 +1,4 @@
 import { GRADE_RULES } from '../config/gradeRules.js';
-import { generatePictorialClassificationQuestion } from './pictorialEngine.js';
 
 const OPTION_IDS = ['A', 'B', 'C', 'D', 'E'];
 const SHAPES = ['circle', 'square', 'triangle', 'diamond', 'star', 'arrow'];
@@ -58,7 +57,6 @@ function finalizeOddOneOut({
     grade,
     level,
     difficulty: level,
-    audioKey: 'prompt_odd',
     promptText,
     voiceText: promptText,
     explanation,
@@ -75,13 +73,6 @@ function finalizeOddOneOut({
 export function generateVisualClassificationQuestion(grade = 1, level = 1, index = 0, random = Math.random) {
   const normalizedGrade = Math.min(4, Math.max(1, Number(grade) || 1));
   const normalizedLevel = Math.min(5, Math.max(1, Number(level) || 1));
-
-  // Okumasız resimli kavram sınıflama karması (1-2. sınıfta %50, 3-4. sınıfta %33)
-  const usePictorial = normalizedGrade <= 2 ? index % 2 === 1 : index % 3 === 2;
-  if (usePictorial) {
-    return generatePictorialClassificationQuestion(normalizedGrade, normalizedLevel, index, random);
-  }
-
   const optionCount = GRADE_RULES[normalizedGrade]?.optionsCount || 4;
   const commonCount = optionCount - 1;
 

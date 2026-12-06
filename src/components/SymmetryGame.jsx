@@ -42,11 +42,9 @@ export function SymmetryGame({
   onBack,
   onProfileUpdated,
   onToggleVoice,
-  adventureMission = null,
 }) {
-  const missionRounds = adventureMission?.roundCount || TOUR_COUNT;
-  const [view, setView] = useState(adventureMission ? 'playing' : 'levels'); // 'levels' | 'playing' | 'summary'
-  const [level, setLevel] = useState(adventureMission?.node?.level || 1);
+  const [view, setView] = useState('levels'); // 'levels' | 'playing' | 'summary'
+  const [level, setLevel] = useState(1);
   const [puzzles, setPuzzles] = useState([]);
   const [idx, setIdx] = useState(0);
   const [userGrid, setUserGrid] = useState([]);
@@ -58,7 +56,6 @@ export function SymmetryGame({
   const [totalTimeMs, setTotalTimeMs] = useState(0);
   const [summary, setSummary] = useState(null);
   const roundStartRef = useRef(0);
-  const missionInitRef = useRef(null);
   const { celebrateCorrect, encourageWrong, announceSummary } = useHelperAvatar();
 
   useEffect(() => {
@@ -93,9 +90,9 @@ export function SymmetryGame({
     roundStartRef.current = Date.now();
   };
 
-  const startLevel = (lvl, customCount = TOUR_COUNT) => {
-    if (profile?.voiceEnabled && !adventureMission) soundService.playClick();
-    const list = generateSymmetryTour(profile?.grade || 1, lvl, customCount);
+  const startLevel = (lvl) => {
+    if (profile?.voiceEnabled) soundService.playClick();
+    const list = generateSymmetryTour(profile?.grade || 1, lvl, TOUR_COUNT);
     setLevel(lvl);
     setPuzzles(list);
     setIdx(0);
@@ -106,14 +103,6 @@ export function SymmetryGame({
     setView('playing');
     setupRound(list[0]);
   };
-
-  useEffect(() => {
-    if (!adventureMission) return;
-    const key = `${adventureMission.node?.step}_${adventureMission.roundCount || 3}`;
-    if (missionInitRef.current === key) return;
-    missionInitRef.current = key;
-    startLevel(adventureMission.node?.level || 1, missionRounds);
-  }, [adventureMission, missionRounds]);
 
   const handleCellTap = (r, c) => {
     if (isChecked || !currentPuzzle) return;
@@ -215,16 +204,6 @@ export function SymmetryGame({
       setupRound(puzzles[next]);
       if (profile?.voiceEnabled) soundService.playClick();
     } else {
-      const avgTimeSec = Number((totalTimeMs / Math.max(1, puzzles.length) / 1000).toFixed(1));
-      if (adventureMission && typeof adventureMission.onComplete === 'function') {
-        adventureMission.onComplete({
-          correct: correctCount,
-          total: puzzles.length,
-          avgTimeSec,
-          categoryResults: { symmetry: { correct: correctCount, total: puzzles.length } },
-        });
-        return;
-      }
       const outcome = storageService.recordTourCompletion(profile.id, {
         category: 'symmetry',
         level,
@@ -236,7 +215,7 @@ export function SymmetryGame({
         ...outcome,
         correct: correctCount,
         total: puzzles.length,
-        avgTimeSec,
+        avgTimeSec: Number((totalTimeMs / puzzles.length / 1000).toFixed(1)),
       });
       if (profile?.voiceEnabled) soundService.playFanfare();
       setView('summary');
@@ -406,23 +385,15 @@ export function SymmetryGame({
       <div className="min-h-screen bg-[#f6f8fc] p-3 sm:p-5 pb-24 sm:pb-16 flex flex-col items-center">
         <div className="w-full max-w-2xl space-y-4">
           <GameHeader
-            backLabel={adventureMission ? 'Harita' : 'Seviyeler'}
+            backLabel="Seviyeler"
             onBack={() => {
               voiceService.stop();
-              if (adventureMission) {
-                onBack();
-              } else {
-                setView('levels');
-              }
+              setView('levels');
             }}
-            title={
-              adventureMission
-                ? `Macera · Durak ${adventureMission.node.step} · ${adventureMission.node.title}`
-                : `Simetri Aynası Sv. ${level}`
-            }
+            title={`Simetri Aynası Sv. ${level}`}
             progressText={`Bulmaca ${idx + 1} / ${puzzles.length}`}
             progressPct={((idx + 1) / puzzles.length) * 100}
-            accent={adventureMission ? 'lime' : 'amber'}
+            accent="amber"
             streak={streak}
             stars={profile.stars}
             voiceEnabled={profile.voiceEnabled}
@@ -445,9 +416,7 @@ export function SymmetryGame({
               {currentPuzzle.promptText}
             </p>
             <button
-              onClick={() =>
-                voiceService.speak(currentPuzzle.promptText, { audioKey: 'prompt_symmetry' })
-              }
+              onClick={() => voiceService.speak(currentPuzzle.promptText)}
               title="Sesli Dinle"
               className="p-2.5 rounded-xl bg-amber-500 text-white hover:bg-amber-600 shrink-0 cursor-pointer"
             >

@@ -129,17 +129,11 @@ function RotateGrid({ round, selected, onSelect, isChecked, size, sourceVisible 
   );
 }
 
-export function WorkshopGame({
-  profile,
-  gameId,
-  onBack,
-  onProfileUpdated,
-  adventureMission = null,
-}) {
+export function WorkshopGame({ profile, gameId, onBack, onProfileUpdated }) {
   const meta = GAME_META[gameId];
   const stat = profile?.stats?.[gameId] || { unlockedLevel: 1, levelStars: {} };
-  const [level, setLevel] = useState(adventureMission?.node?.level || 1);
-  const [view, setView] = useState(adventureMission ? 'playing' : 'levels');
+  const [level, setLevel] = useState(1);
+  const [view, setView] = useState('levels');
   const [roundIndex, setRoundIndex] = useState(0);
   const [round, setRound] = useState(null);
   const [selected, setSelected] = useState([]);
@@ -147,7 +141,6 @@ export function WorkshopGame({
   const [sequenceInput, setSequenceInput] = useState([]);
   const [isChecked, setIsChecked] = useState(false);
   const [correctCount, setCorrectCount] = useState(0);
-  const [totalTimeMs, setTotalTimeMs] = useState(0);
   const [showHint, setShowHint] = useState(false);
   const [memoryVisible, setMemoryVisible] = useState(false);
   const [constellationStep, setConstellationStep] = useState(-1);
@@ -159,8 +152,7 @@ export function WorkshopGame({
   const [summary, setSummary] = useState(null);
   const roundStartRef = useRef(0);
   const timeoutIdsRef = useRef(new Set());
-  const missionInitRef = useRef(null);
-  const roundCount = adventureMission?.roundCount || 5;
+  const roundCount = 5;
   const { celebrateCorrect, encourageWrong, announceSummary } = useHelperAvatar();
 
   useHelperAvatarSession({
@@ -260,23 +252,14 @@ export function WorkshopGame({
   };
 
   const startLevel = (lvl) => {
-    if (profile?.voiceEnabled && !adventureMission) soundService.playClick();
+    if (profile?.voiceEnabled) soundService.playClick();
     setLevel(lvl);
     setRoundIndex(0);
     setCorrectCount(0);
-    setTotalTimeMs(0);
     setSummary(null);
     setView('playing');
     setupRound(lvl, 0);
   };
-
-  useEffect(() => {
-    if (!adventureMission) return;
-    const key = `${gameId}_${adventureMission.node?.step}_${adventureMission.roundCount || 3}`;
-    if (missionInitRef.current === key) return;
-    missionInitRef.current = key;
-    startLevel(adventureMission.node?.level || 1);
-  }, [adventureMission, gameId]);
 
   const getAnswer = () => {
     if (gameId === 'rotate_look') {
@@ -309,7 +292,6 @@ export function WorkshopGame({
     const isCorrect = getAnswer();
     setIsChecked(true);
     if (isCorrect) setCorrectCount((count) => count + 1);
-    setTotalTimeMs((t) => t + elapsed);
     storageService.recordAnswer(profile.id, {
       category: gameId,
       isCorrect,
@@ -343,16 +325,6 @@ export function WorkshopGame({
       setRoundIndex(nextIndex);
       setupRound(level, nextIndex);
     } else {
-      const avgTimeSec = Number((totalTimeMs / Math.max(1, roundCount) / 1000).toFixed(1));
-      if (adventureMission && typeof adventureMission.onComplete === 'function') {
-        adventureMission.onComplete({
-          correct: correctCount,
-          total: roundCount,
-          avgTimeSec,
-          categoryResults: { [gameId]: { correct: correctCount, total: roundCount } },
-        });
-        return;
-      }
       const outcome = storageService.recordTourCompletion(profile.id, {
         category: gameId,
         level,
@@ -525,28 +497,11 @@ export function WorkshopGame({
   return (
     <div className="min-h-screen bg-slate-50 p-4 pb-24 sm:pb-16 flex flex-col items-center">
       <div className="w-full max-w-2xl space-y-4">
-        <div className="bg-white px-4 py-3 rounded-2xl border border-slate-200 flex items-center justify-between gap-2">
-          <button
-            onClick={() => {
-              voiceService.stop();
-              clearScheduledTimeouts();
-              if (adventureMission) onBack();
-              else setView('levels');
-            }}
-            className="text-slate-600 hover:text-slate-900 font-bold flex items-center gap-1 cursor-pointer"
-          >
-            <ArrowLeft size={18} /> {adventureMission ? 'Harita' : 'Seviye'}
+        <div className="bg-white px-4 py-3 rounded-2xl border border-slate-200 flex items-center justify-between">
+          <button onClick={() => setView('levels')} className="text-slate-600 font-bold flex items-center gap-1">
+            <ArrowLeft size={18} /> Seviye
           </button>
-          <div className="text-center min-w-0">
-            {adventureMission && (
-              <div className="text-[11px] font-black text-teal-700 truncate">
-                Macera · Durak {adventureMission.node.step} · {adventureMission.node.title}
-              </div>
-            )}
-            <strong className="text-sm text-slate-900 tabular-nums">
-              {roundIndex + 1} / {roundCount}
-            </strong>
-          </div>
+          <strong>{roundIndex + 1} / {roundCount}</strong>
           <div className="flex items-center gap-1">
             {round && (
               <FlagQuestionButton
