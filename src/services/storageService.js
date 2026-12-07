@@ -1,11 +1,13 @@
-import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
+import { doc, getDoc, getDocFromServer, onSnapshot, setDoc } from 'firebase/firestore';
 import {
   GoogleAuthProvider,
-  linkWithPopup,
+  createUserWithEmailAndPassword,
   onAuthStateChanged,
-  signInAnonymously,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateProfile,
 } from 'firebase/auth';
 import { CATEGORIES, GRADE_RULES } from '../config/gradeRules';
 import { DEFAULT_VOICE_PROFILE_ID, getVoiceProfile } from '../config/voices';
@@ -19,38 +21,141 @@ import {
   validateBackupPayload,
 } from './backupService';
 import { normalizeQuestionFlag } from './flaggedQuestionService';
+import {
+  buildPinPassword,
+  buildStudentEmail,
+  buildStudentEmailFromParts,
+  buildStudentFullName,
+  isSyntheticStudentEmail,
+  sanitizePinInput,
+} from '../utils/studentAuth';
 
-const STORAGE_KEY = 'bilsem_zeka_v1_data';
-const CLOUD_COLLECTION = 'bilsem_data';
+const LEGACY_STORAGE_KEY = 'bilsem_zeka_v1_data';
+const USER_STORAGE_KEY_PREFIX = 'bilsem_zeka_v1_user_';
+const CLOUD_COLLECTION = 'users';
+const LEGACY_CLOUD_COLLECTION = 'bilsem_data';
 const MAX_MISTAKES = 25;
-let cloudReadyPromise = null;
-let cloudUserId = null;
 
-function formatAuthAccount(user) {
-  if (!user) return null;
-  const googleProvider = Array.isArray(user.providerData)
-    ? user.providerData.find((p) => p?.providerId === 'google.com')
-    : null;
+const OperationType = {
+  CREATE: 'create',
+  UPDATE: 'update',
+  DELETE: 'delete',
+  LIST: 'list',
+  GET: 'get',
+  WRITE: 'write',
+};
+
+let cloudUserId = null;
+let connectionTested = false;
+const hydrationInFlight = new Map();
+const pendingDisplayNamesByEmail = new Map();
+const cachedCloudDisplayNames = new Map();
+
+function buildFirestoreErrorInfo(error, operationType, path) {
+  const user = auth.currentUser;
   return {
-    uid: user.uid,
-    email: user.email || googleProvider?.email || null,
-    displayName: user.displayName || googleProvider?.displayName || null,
-    photoURL: user.photoURL || googleProvider?.photoURL || null,
-    isAnonymous: Boolean(user.isAnonymous),
-    isGoogleLinked: Boolean(googleProvider) || (!user.isAnonymous && Boolean(user.email)),
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: user?.uid || null,
+      email: user?.email || null,
+      emailVerified: typeof user?.emailVerified === 'boolean' ? user.emailVerified : null,
+      isAnonymous: typeof user?.isAnonymous === 'boolean' ? user.isAnonymous : null,
+      tenantId: user?.tenantId || null,
+      providerInfo:
+        user?.providerData?.map((provider) => ({
+          providerId: provider.providerId || null,
+          email: provider.email || null,
+        })) || [],
+    },
+    operationType,
+    path,
   };
 }
 
-function translateAuthError(error) {
+function logFirestoreError(error, operationType, path) {
+  const errInfo = buildFirestoreErrorInfo(error, operationType, path);
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  return errInfo;
+}
+
+function handleFirestoreError(error, operationType, path) {
+  const errInfo = logFirestoreError(error, operationType, path);
+  throw new Error(JSON.stringify(errInfo));
+}
+
+async function testFirestoreConnectionOnce() {
+  if (connectionTested || typeof navigator === 'undefined' || !navigator.onLine) return;
+  connectionTested = true;
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Firestore çevrimdışı görünüyor. Firebase yapılandırmasını kontrol edin.');
+    }
+  }
+}
+
+function isRealAuthenticatedUser(user) {
+  return Boolean(user && user.uid && !user.isAnonymous);
+}
+
+function resolveDisplayName(user, displayNameOverride = '') {
+  const override = String(displayNameOverride || '').trim();
+  if (override) return override;
+  const uid = user?.uid;
+  if (uid && cachedCloudDisplayNames.has(uid)) {
+    const cached = cachedCloudDisplayNames.get(uid);
+    if (cached) return cached;
+  }
+  const email = user?.email ? user.email.toLowerCase() : '';
+  if (email && pendingDisplayNamesByEmail.has(email)) {
+    const pending = pendingDisplayNamesByEmail.get(email);
+    if (pending) return pending;
+  }
+  const googleProvider = Array.isArray(user?.providerData)
+    ? user.providerData.find((p) => p?.providerId === 'google.com')
+    : null;
+  return user?.displayName || googleProvider?.displayName || null;
+}
+
+function formatAuthAccount(user) {
+  if (!isRealAuthenticatedUser(user)) return null;
+  const googleProvider = Array.isArray(user.providerData)
+    ? user.providerData.find((p) => p?.providerId === 'google.com')
+    : null;
+  const passwordProvider = Array.isArray(user.providerData)
+    ? user.providerData.find((p) => p?.providerId === 'password')
+    : null;
+  const email = user.email || googleProvider?.email || passwordProvider?.email || null;
+  const isStudentPinAccount = isSyntheticStudentEmail(email);
+  const displayName = resolveDisplayName(user);
+  const accountLabel =
+    displayName ||
+    (!isStudentPinAccount && email ? email : 'Öğrenci Hesabı');
+
+  return {
+    uid: user.uid,
+    email,
+    displayName,
+    accountLabel,
+    photoURL: user.photoURL || googleProvider?.photoURL || null,
+    isAnonymous: false,
+    isGoogleLinked: Boolean(googleProvider),
+    isStudentPinAccount,
+    providerId: googleProvider ? 'google.com' : passwordProvider ? 'password' : 'firebase',
+  };
+}
+
+function translateAuthError(error, { isStudentPin = false } = {}) {
   const code = error?.code || '';
   if (code === 'auth/popup-closed-by-user') {
-    return 'Google giriş penceresi kapatıldı.';
+    return 'Giriş penceresi kapatıldı. Tekrar deneyebilirsin.';
   }
   if (code === 'auth/popup-blocked') {
     return 'Tarayıcı açılır pencereyi engelledi. Açılır pencerelere izin verip tekrar deneyin.';
   }
   if (code === 'auth/operation-not-allowed') {
-    return 'Bu Firebase projesinde Google ile Giriş henüz açılmamış. Firebase Console > Authentication > Sign-in method bölümünden Google sağlayıcısını etkinleştirin.';
+    return 'Bu giriş yöntemi Firebase projesinde henüz etkin değil. Firebase Console > Authentication > Sign-in method bölümünden E-posta/Şifre ve Google sağlayıcılarını açın.';
   }
   if (code === 'auth/unauthorized-domain') {
     return 'Bu alan adı Firebase yetkilendirilmiş alan adlarında tanımlı değil. Firebase Console > Authentication > Settings > Authorized domains bölümüne ekleyin.';
@@ -58,7 +163,43 @@ function translateAuthError(error) {
   if (code === 'auth/network-request-failed') {
     return 'İnternet bağlantısı kurulamadı. Bağlantınızı kontrol edip tekrar deneyin.';
   }
-  return error?.message || 'Google hesabı ile bağlantı kurulamadı.';
+  if (code === 'auth/invalid-email') {
+    return isStudentPin
+      ? 'Ad soyad yalnızca harf ve rakam içermelidir.'
+      : 'Lütfen geçerli bir e-posta adresi girin.';
+  }
+  if (code === 'auth/email-already-in-use') {
+    return isStudentPin
+      ? 'Bu ad ve soyad zaten kayıtlı, soyadının sonuna numara ekleyebilirsin (ör: Yılmaz2)'
+      : 'Bu e-posta adresi ile zaten bir kayıt var. "Giriş Yap" sekmesinden devam edebilirsiniz.';
+  }
+  if (code === 'auth/weak-password') {
+    return isStudentPin
+      ? 'PIN kodu 4 rakamdan oluşmalıdır.'
+      : 'Şifre en az 6 karakter uzunluğunda olmalıdır.';
+  }
+  if (code === 'auth/wrong-password') {
+    return isStudentPin
+      ? 'PIN kodu hatalı. 4 haneli kodunu kontrol edip tekrar dene.'
+      : 'E-posta veya şifre hatalı görünüyor. Bilgileri kontrol edip tekrar deneyin.';
+  }
+  if (code === 'auth/user-not-found') {
+    return isStudentPin
+      ? 'Bu ad soyad kayıtlı değil. Yeni Kayıt sekmesinden hesap oluşturabilirsin.'
+      : 'Bu e-posta adresi ile kayıtlı hesap bulunamadı.';
+  }
+  if (code === 'auth/invalid-credential') {
+    return isStudentPin
+      ? 'PIN kodu hatalı veya ad soyad bulunamadı. Bilgileri kontrol edip tekrar dene.'
+      : 'E-posta veya şifre hatalı görünüyor. Bilgileri kontrol edip tekrar deneyin.';
+  }
+  if (code === 'auth/too-many-requests') {
+    return 'Çok fazla başarısız deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.';
+  }
+  if (code === 'auth/user-disabled') {
+    return 'Bu hesap devre dışı bırakılmış.';
+  }
+  return error?.message || 'Hesap işlemi tamamlanamadı. Lütfen tekrar deneyin.';
 }
 
 function getProfileActivityScore(profile) {
@@ -102,28 +243,24 @@ function mergeProfilesSafely(localProfiles = [], cloudProfiles = []) {
   return Array.from(byId.values()).slice(0, MAX_BACKUP_PROFILES);
 }
 
-function ensureCloudSession() {
-  if (auth.currentUser) {
+function getActiveUid() {
+  if (isRealAuthenticatedUser(auth.currentUser)) {
     cloudUserId = auth.currentUser.uid;
-    cloudReadyPromise = Promise.resolve(cloudUserId);
-    return cloudReadyPromise;
+    return cloudUserId;
   }
-  if (cloudReadyPromise) return cloudReadyPromise;
-  cloudReadyPromise = signInAnonymously(auth)
-    .then((credential) => {
-      cloudUserId = credential.user.uid;
-      return cloudUserId;
-    })
-    .catch((err) => {
-      cloudReadyPromise = null;
-      console.warn('Bulut oturumu başlatılamadı:', err);
-      throw err;
-    });
-  return cloudReadyPromise;
+  return cloudUserId;
+}
+
+function getStorageKeyForUid(uid) {
+  return uid ? `${USER_STORAGE_KEY_PREFIX}${uid}` : null;
 }
 
 function getCloudDocRef(userId) {
   return doc(db, CLOUD_COLLECTION, userId);
+}
+
+function getLegacyCloudDocRef(userId) {
+  return doc(db, LEGACY_CLOUD_COLLECTION, userId);
 }
 
 function getTodayStr() {
@@ -202,9 +339,10 @@ function normalizeProfile(profile) {
     adventureHistory: Array.isArray(profile.adventureHistory)
       ? profile.adventureHistory.slice(0, 50)
       : [],
-    examProgress: profile.examProgress && typeof profile.examProgress === 'object'
-      ? profile.examProgress
-      : {},
+    examProgress:
+      profile.examProgress && typeof profile.examProgress === 'object'
+        ? profile.examProgress
+        : {},
     dayStreak: profile.dayStreak || 0,
     lastActiveDate: profile.lastActiveDate || null,
     currentCorrectStreak: profile.currentCorrectStreak || 0,
@@ -252,9 +390,13 @@ function normalizeProfile(profile) {
   };
 }
 
-function readStore() {
+function readStore(uidOverride = null) {
+  const uid = uidOverride || getActiveUid();
+  const key = getStorageKeyForUid(uid);
+  if (!key) return { profiles: [], activeProfileId: null, updatedAt: 0 };
+
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return { profiles: [], activeProfileId: null, updatedAt: 0 };
     const parsed = JSON.parse(raw);
     return {
@@ -267,32 +409,186 @@ function readStore() {
   }
 }
 
-function writeLocalOnly(data) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+function writeLocalOnly(data, uidOverride = null) {
+  const uid = uidOverride || getActiveUid();
+  const key = getStorageKeyForUid(uid);
+  if (!key) return;
+  try {
+    localStorage.setItem(key, JSON.stringify(data));
+  } catch (err) {
+    console.warn('Yerel önbellek yazılamadı:', err);
+  }
+}
+
+function buildUserCloudPayload(
+  user,
+  data,
+  { includeCreatedAt = false, displayNameOverride = '' } = {}
+) {
+  const now = data.updatedAt || Date.now();
+  const profiles = Array.isArray(data.profiles) ? data.profiles.slice(0, MAX_BACKUP_PROFILES) : [];
+  const activeProfileId =
+    profiles.length > 0 && profiles.some((p) => p.id === data.activeProfileId)
+      ? data.activeProfileId
+      : profiles[0]?.id || null;
+
+  const payload = {
+    uid: user.uid,
+    email: user.email || null,
+    displayName: resolveDisplayName(user, displayNameOverride),
+    profiles: encodeFirestoreData(profiles),
+    activeProfileId,
+    updatedAt: now,
+  };
+  if (includeCreatedAt) {
+    payload.createdAt = now;
+  }
+  return JSON.parse(JSON.stringify(payload));
 }
 
 function pushToCloud(data) {
-  ensureCloudSession()
-    .then((userId) => {
-      if (!userId) return;
-      const cleanPayload = JSON.parse(
-        JSON.stringify({
-          profiles: encodeFirestoreData(data.profiles || []),
-          activeProfileId: data.activeProfileId || null,
-          updatedAt: data.updatedAt || Date.now(),
-        })
-      );
-      setDoc(getCloudDocRef(userId), cleanPayload).catch((err) => {
-        console.warn('Bulut kayıt hatası:', err);
-      });
-    })
-    .catch((err) => console.warn('Bulut veri hazırlık hatası:', err));
+  const user = auth.currentUser;
+  if (!isRealAuthenticatedUser(user)) return;
+
+  const path = `${CLOUD_COLLECTION}/${user.uid}`;
+  const cleanPayload = buildUserCloudPayload(user, data);
+  setDoc(getCloudDocRef(user.uid), cleanPayload, { merge: true }).catch((err) => {
+    logFirestoreError(err, OperationType.WRITE, path);
+  });
 }
 
 function writeStore(data) {
   const updated = { ...data, updatedAt: Date.now() };
   writeLocalOnly(updated);
   pushToCloud(updated);
+}
+
+// Bulut Öncelikli (Firestore-First) kullanıcı verisi yükleme:
+// Önce users/{uid} belgesini getDoc ile okur; varsa buluttaki gerçek adını, tüm puanlarını,
+// seviyelerini, yıldızlarını ve Hata Kutusu verilerini yükler. Yalnızca belge yoksa (!docSnap.exists()) oluşturur.
+async function hydrateUserFromCloud(user, { displayNameOverride = '' } = {}) {
+  if (!isRealAuthenticatedUser(user)) {
+    return { exists: false, profiles: [], activeProfileId: null, displayName: null };
+  }
+
+  const uid = user.uid;
+  cloudUserId = uid;
+
+  if (hydrationInFlight.has(uid)) {
+    return hydrationInFlight.get(uid);
+  }
+
+  const task = (async () => {
+    const userPath = `${CLOUD_COLLECTION}/${uid}`;
+    let docSnap;
+    try {
+      docSnap = await getDoc(getCloudDocRef(uid));
+    } catch (error) {
+      logFirestoreError(error, OperationType.GET, userPath);
+      const cached = readStore(uid);
+      return {
+        exists: cached.profiles.length > 0,
+        profiles: cached.profiles,
+        activeProfileId: cached.activeProfileId,
+        displayName: resolveDisplayName(user, displayNameOverride),
+        offlineFallback: true,
+      };
+    }
+
+    if (docSnap.exists()) {
+      const cloud = docSnap.data() || {};
+      const cloudDisplayName =
+        typeof cloud.displayName === 'string' && cloud.displayName.trim()
+          ? cloud.displayName.trim()
+          : null;
+      if (cloudDisplayName) {
+        cachedCloudDisplayNames.set(uid, cloudDisplayName);
+      }
+
+      const decoded = decodeFirestoreData(cloud.profiles);
+      const cloudProfiles = Array.isArray(decoded)
+        ? decoded.map(normalizeProfile).filter(Boolean)
+        : [];
+      const cloudActiveId = cloudProfiles.some((p) => p.id === cloud.activeProfileId)
+        ? cloud.activeProfileId
+        : cloudProfiles[0]?.id || null;
+      const cloudUpdatedAt = Number(cloud.updatedAt) || Date.now();
+
+      writeLocalOnly(
+        {
+          profiles: cloudProfiles,
+          activeProfileId: cloudActiveId,
+          updatedAt: cloudUpdatedAt,
+        },
+        uid
+      );
+
+      return {
+        exists: true,
+        profiles: cloudProfiles,
+        activeProfileId: cloudActiveId,
+        displayName: cloudDisplayName || resolveDisplayName(user, displayNameOverride),
+      };
+    }
+
+    // Firestore'da users/{uid} hiç yok (!docSnap.exists()):
+    // Önce eski bilsem_data/{uid} belgesi varsa güvenli şekilde taşı, yoksa temiz kullanıcı belgesi oluştur.
+    let initialProfiles = [];
+    let initialActiveId = null;
+
+    try {
+      const legacySnap = await getDoc(getLegacyCloudDocRef(uid));
+      if (legacySnap.exists()) {
+        const legacyData = legacySnap.data() || {};
+        const decodedLegacy = decodeFirestoreData(legacyData.profiles);
+        if (Array.isArray(decodedLegacy) && decodedLegacy.length > 0) {
+          initialProfiles = decodedLegacy.map(normalizeProfile).filter(Boolean);
+          initialActiveId = initialProfiles.some((p) => p.id === legacyData.activeProfileId)
+            ? legacyData.activeProfileId
+            : initialProfiles[0]?.id || null;
+        }
+      }
+    } catch {
+      // Eski koleksiyon yoksa veya erişim izni yoksa sessizce geç
+    }
+
+    // İlk kez kayıt olan kullanıcı için (belge yoksa) yeni users/{uid} belgesini oluştur
+    const resolvedName = resolveDisplayName(user, displayNameOverride);
+    if (resolvedName) {
+      cachedCloudDisplayNames.set(uid, resolvedName);
+    }
+
+    const now = Date.now();
+    const initialStore = {
+      profiles: initialProfiles,
+      activeProfileId: initialActiveId,
+      updatedAt: now,
+    };
+    const initialPayload = buildUserCloudPayload(user, initialStore, {
+      includeCreatedAt: true,
+      displayNameOverride: resolvedName || '',
+    });
+
+    try {
+      await setDoc(getCloudDocRef(uid), initialPayload, { merge: true });
+    } catch (error) {
+      logFirestoreError(error, OperationType.CREATE, userPath);
+    }
+
+    writeLocalOnly(initialStore, uid);
+
+    return {
+      exists: false,
+      profiles: initialProfiles,
+      activeProfileId: initialActiveId,
+      displayName: resolvedName,
+    };
+  })().finally(() => {
+    hydrationInFlight.delete(uid);
+  });
+
+  hydrationInFlight.set(uid, task);
+  return task;
 }
 
 function pushMistake(profile, question) {
@@ -417,63 +713,243 @@ export const storageService = {
   subscribeAuth(callback) {
     if (typeof callback !== 'function') return () => {};
     return onAuthStateChanged(auth, (user) => {
-      if (user) {
-        cloudUserId = user.uid;
-        cloudReadyPromise = Promise.resolve(user.uid);
+      if (user && user.isAnonymous) {
+        // Eski anonim oturum varsa otomatik kapat
+        cloudUserId = null;
+        signOut(auth).catch(() => {});
+        callback(null);
+        return;
       }
+      cloudUserId = user?.uid || null;
       callback(formatAuthAccount(user));
     });
   },
 
   async signInWithGoogle() {
-    if (!navigator.onLine) {
-      throw new Error('Google ile eşitlemek için internet bağlantısı gereklidir.');
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new Error('Google ile giriş yapmak için internet bağlantısı gereklidir.');
     }
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
 
     let credential;
     try {
-      if (auth.currentUser && auth.currentUser.isAnonymous) {
-        try {
-          credential = await linkWithPopup(auth.currentUser, provider);
-        } catch (linkError) {
-          if (
-            linkError?.code === 'auth/credential-already-in-use' ||
-            linkError?.code === 'auth/email-already-in-use' ||
-            linkError?.code === 'auth/provider-already-linked'
-          ) {
-            credential = await signInWithPopup(auth, provider);
-          } else {
-            throw linkError;
-          }
-        }
-      } else {
-        credential = await signInWithPopup(auth, provider);
-      }
+      credential = await signInWithPopup(auth, provider);
     } catch (error) {
       throw new Error(translateAuthError(error));
     }
 
-    const user = credential.user;
-    cloudUserId = user.uid;
-    cloudReadyPromise = Promise.resolve(user.uid);
+    const hydrated = await hydrateUserFromCloud(credential.user);
+    return {
+      account: formatAuthAccount(credential.user),
+      profileCount: hydrated.profiles.length,
+    };
+  },
 
-    const local = readStore();
+  async signInWithStudentPin({ firstName = '', lastName = '', studentName = '', pin }) {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new Error('Giriş yapmak için internet bağlantısı gereklidir.');
+    }
+    const usingParts = Boolean(firstName || lastName);
+    const trimmedFirst = String(firstName || '').trim();
+    const trimmedLast = String(lastName || '').trim();
+    const syntheticEmail = usingParts
+      ? buildStudentEmailFromParts(trimmedFirst, trimmedLast)
+      : buildStudentEmail(studentName);
+    if (!syntheticEmail) {
+      throw new Error(
+        usingParts
+          ? 'Lütfen geçerli bir ad ve soyad yaz (örneğin: Zeynep Yılmaz).'
+          : 'Lütfen geçerli bir ad soyad yaz (örneğin: Zeynep Yılmaz).'
+      );
+    }
+    const cleanPin = sanitizePinInput(pin);
+    const pinPassword = buildPinPassword(cleanPin);
+    if (!pinPassword) {
+      throw new Error('PIN kodu 4 rakamdan oluşmalıdır.');
+    }
+
+    let credential;
+    try {
+      credential = await signInWithEmailAndPassword(auth, syntheticEmail, pinPassword);
+    } catch (error) {
+      throw new Error(translateAuthError(error, { isStudentPin: true }));
+    }
+
+    const hydrated = await hydrateUserFromCloud(credential.user);
+    return {
+      account: formatAuthAccount(credential.user),
+      profileCount: hydrated.profiles.length,
+    };
+  },
+
+  async registerWithStudentPin({ firstName = '', lastName = '', studentName = '', pin }) {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new Error('Yeni kayıt oluşturmak için internet bağlantısı gereklidir.');
+    }
+    const usingParts = Boolean(firstName || lastName);
+    const trimmedFirst = String(firstName || '').trim();
+    const trimmedLast = String(lastName || '').trim();
+    const trimmedName = usingParts
+      ? buildStudentFullName(trimmedFirst, trimmedLast)
+      : String(studentName || '').trim();
+    const syntheticEmail = usingParts
+      ? buildStudentEmailFromParts(trimmedFirst, trimmedLast)
+      : buildStudentEmail(trimmedName);
+    if (!syntheticEmail || !trimmedName) {
+      throw new Error('Lütfen geçerli bir ad ve soyad yaz (örneğin: Zeynep Yılmaz).');
+    }
+    const cleanPin = sanitizePinInput(pin);
+    const pinPassword = buildPinPassword(cleanPin);
+    if (!pinPassword) {
+      throw new Error('PIN kodu 4 rakamdan oluşmalıdır.');
+    }
+
+    pendingDisplayNamesByEmail.set(syntheticEmail.toLowerCase(), trimmedName);
+
+    let credential;
+    try {
+      credential = await createUserWithEmailAndPassword(auth, syntheticEmail, pinPassword);
+      await updateProfile(credential.user, { displayName: trimmedName }).catch(() => {});
+    } catch (error) {
+      pendingDisplayNamesByEmail.delete(syntheticEmail.toLowerCase());
+      throw new Error(translateAuthError(error, { isStudentPin: true }));
+    }
+
+    try {
+      const hydrated = await hydrateUserFromCloud(credential.user, {
+        displayNameOverride: trimmedName,
+      });
+      return {
+        account: formatAuthAccount(credential.user),
+        profileCount: hydrated.profiles.length,
+      };
+    } finally {
+      pendingDisplayNamesByEmail.delete(syntheticEmail.toLowerCase());
+    }
+  },
+
+  async signInWithEmail({ email, password }) {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new Error('Giriş yapmak için internet bağlantısı gereklidir.');
+    }
+    const trimmedEmail = String(email || '').trim();
+    if (!trimmedEmail || !password) {
+      throw new Error('Lütfen e-posta ve şifre alanlarını doldurun.');
+    }
+
+    let credential;
+    try {
+      credential = await signInWithEmailAndPassword(auth, trimmedEmail, password);
+    } catch (error) {
+      throw new Error(translateAuthError(error));
+    }
+
+    const hydrated = await hydrateUserFromCloud(credential.user);
+    return {
+      account: formatAuthAccount(credential.user),
+      profileCount: hydrated.profiles.length,
+    };
+  },
+
+  async registerWithEmail({ email, password, displayName = '' }) {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new Error('Yeni kayıt oluşturmak için internet bağlantısı gereklidir.');
+    }
+    const trimmedEmail = String(email || '').trim();
+    const trimmedName = String(displayName || '').trim();
+    if (!trimmedEmail || !password) {
+      throw new Error('Lütfen e-posta ve şifre alanlarını doldurun.');
+    }
+    if (password.length < 6) {
+      throw new Error('Şifre en az 6 karakter olmalıdır.');
+    }
+
+    if (trimmedName) {
+      pendingDisplayNamesByEmail.set(trimmedEmail.toLowerCase(), trimmedName);
+    }
+
+    let credential;
+    try {
+      credential = await createUserWithEmailAndPassword(auth, trimmedEmail, password);
+      if (trimmedName) {
+        await updateProfile(credential.user, { displayName: trimmedName }).catch(() => {});
+      }
+    } catch (error) {
+      pendingDisplayNamesByEmail.delete(trimmedEmail.toLowerCase());
+      throw new Error(translateAuthError(error));
+    }
+
+    try {
+      const hydrated = await hydrateUserFromCloud(credential.user, {
+        displayNameOverride: trimmedName,
+      });
+      return {
+        account: formatAuthAccount(credential.user),
+        profileCount: hydrated.profiles.length,
+      };
+    } finally {
+      pendingDisplayNamesByEmail.delete(trimmedEmail.toLowerCase());
+    }
+  },
+
+  async resetPassword(email) {
+    const trimmedEmail = String(email || '').trim();
+    if (!trimmedEmail) {
+      throw new Error('Şifre sıfırlama bağlantısı için önce e-posta adresinizi yazın.');
+    }
+    try {
+      await sendPasswordResetEmail(auth, trimmedEmail);
+    } catch (error) {
+      throw new Error(translateAuthError(error));
+    }
+  },
+
+  async signOutAccount() {
+    cloudUserId = null;
+    hydrationInFlight.clear();
+    pendingDisplayNamesByEmail.clear();
+    cachedCloudDisplayNames.clear();
+    try {
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+    } catch {
+      // yoksay
+    }
+    await signOut(auth);
+    return null;
+  },
+
+  // Geriye dönük uyumluluk için takma ad
+  async signOutGoogle() {
+    return this.signOutAccount();
+  },
+
+  async syncNow() {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new Error('Eşitleme için internet bağlantısı gereklidir.');
+    }
+    const user = auth.currentUser;
+    if (!isRealAuthenticatedUser(user)) {
+      throw new Error('Bulut eşitleme için lütfen hesabınızla giriş yapın.');
+    }
+
+    const userPath = `${CLOUD_COLLECTION}/${user.uid}`;
+    const local = readStore(user.uid);
     let cloudProfiles = [];
     let cloudActiveId = null;
+
     try {
       const snap = await getDoc(getCloudDocRef(user.uid));
       if (snap.exists()) {
-        const cloud = snap.data();
+        const cloud = snap.data() || {};
         const decoded = decodeFirestoreData(cloud.profiles);
         cloudProfiles = Array.isArray(decoded)
           ? decoded.map(normalizeProfile).filter(Boolean)
           : [];
         cloudActiveId = cloud.activeProfileId || null;
       }
-    } catch (err) {
-      console.warn('Google hesabı mevcut verileri okunamadı:', err);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, userPath);
     }
 
     const mergedProfiles = mergeProfilesSafely(local.profiles, cloudProfiles);
@@ -488,203 +964,141 @@ export const storageService = {
       activeProfileId,
       updatedAt: Date.now(),
     };
-    writeLocalOnly(updated);
+    writeLocalOnly(updated, user.uid);
 
-    const cleanPayload = JSON.parse(
-      JSON.stringify({
-        profiles: encodeFirestoreData(updated.profiles),
-        activeProfileId: updated.activeProfileId,
-        updatedAt: updated.updatedAt,
-      })
-    );
-    await setDoc(getCloudDocRef(user.uid), cleanPayload);
-
-    return {
-      account: formatAuthAccount(user),
-      profileCount: mergedProfiles.length,
-    };
-  },
-
-  async signOutGoogle() {
-    await signOut(auth);
-    cloudReadyPromise = null;
-    cloudUserId = null;
-    return null;
-  },
-
-  async syncNow() {
-    if (!navigator.onLine) {
-      throw new Error('Eşitleme için internet bağlantısı gereklidir.');
+    const cleanPayload = buildUserCloudPayload(user, updated);
+    try {
+      await setDoc(getCloudDocRef(user.uid), cleanPayload, { merge: true });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, userPath);
     }
-    const userId = await ensureCloudSession();
-    const local = readStore();
-    let cloudProfiles = [];
-    let cloudActiveId = null;
-
-    const snap = await getDoc(getCloudDocRef(userId));
-    if (snap.exists()) {
-      const cloud = snap.data();
-      const decoded = decodeFirestoreData(cloud.profiles);
-      cloudProfiles = Array.isArray(decoded)
-        ? decoded.map(normalizeProfile).filter(Boolean)
-        : [];
-      cloudActiveId = cloud.activeProfileId || null;
-    }
-
-    const mergedProfiles = mergeProfilesSafely(local.profiles, cloudProfiles);
-    const activeProfileId = mergedProfiles.some((p) => p.id === local.activeProfileId)
-      ? local.activeProfileId
-      : mergedProfiles.some((p) => p.id === cloudActiveId)
-        ? cloudActiveId
-        : mergedProfiles[0]?.id || null;
-
-    const updated = {
-      profiles: mergedProfiles,
-      activeProfileId,
-      updatedAt: Date.now(),
-    };
-    writeLocalOnly(updated);
-
-    const cleanPayload = JSON.parse(
-      JSON.stringify({
-        profiles: encodeFirestoreData(updated.profiles),
-        activeProfileId: updated.activeProfileId,
-        updatedAt: updated.updatedAt,
-      })
-    );
-    await setDoc(getCloudDocRef(userId), cleanPayload);
 
     return {
       syncedAt: updated.updatedAt,
       profileCount: mergedProfiles.length,
-      account: formatAuthAccount(auth.currentUser),
+      account: formatAuthAccount(user),
     };
   },
 
-  subscribeCloud(onSync, onError) {
+  subscribeCloud(onSync, onError, { onAuthState = null, onLoadingChange = null } = {}) {
     let active = true;
-    let unsubscribeCloud = () => {};
+    let unsubscribeSnapshot = () => {};
     let listeningUid = null;
-    let connecting = false;
+
+    testFirestoreConnectionOnce();
+
+    const detachSnapshot = () => {
+      unsubscribeSnapshot();
+      unsubscribeSnapshot = () => {};
+      listeningUid = null;
+    };
+
     const reportError = (error) => {
-      console.warn('Bulut bağlantısı başlatılamadı:', error);
+      console.warn('Bulut bağlantısı hatası:', error);
       if (typeof onError === 'function') onError(error);
     };
 
-    const attachSnapshotForUser = (userId) => {
-      if (!active || !userId || listeningUid === userId) return;
-      unsubscribeCloud();
-      listeningUid = userId;
-      unsubscribeCloud = onSnapshot(
-        getCloudDocRef(userId),
+    const attachSnapshotForUser = (user) => {
+      if (!active || !isRealAuthenticatedUser(user) || listeningUid === user.uid) return;
+      detachSnapshot();
+      listeningUid = user.uid;
+      const userPath = `${CLOUD_COLLECTION}/${user.uid}`;
+
+      unsubscribeSnapshot = onSnapshot(
+        getCloudDocRef(user.uid),
         (snap) => {
-          if (snap.metadata.hasPendingWrites) return;
+          if (!active || snap.metadata.hasPendingWrites) return;
+          if (!snap.exists()) return;
 
-          if (snap.exists()) {
-            const cloud = snap.data();
-            let decodedProfiles;
-            try {
-              decodedProfiles = decodeFirestoreData(cloud.profiles);
-            } catch (error) {
-              reportError(error);
-              return;
-            }
-            const cloudProfiles = Array.isArray(decodedProfiles)
-              ? decodedProfiles.map(normalizeProfile).filter(Boolean)
-              : [];
+          const cloud = snap.data() || {};
+          let decodedProfiles;
+          try {
+            decodedProfiles = decodeFirestoreData(cloud.profiles);
+          } catch (error) {
+            reportError(error);
+            return;
+          }
 
-            const local = readStore();
-            const cloudUpdatedAt = Number(cloud.updatedAt) || 0;
-            if (local.profiles.length > 0 && !local.updatedAt) {
-              const mergedProfiles = mergeProfilesSafely(local.profiles, cloudProfiles);
-              const activeProfileId =
-                mergedProfiles.some((profile) => profile.id === local.activeProfileId)
-                  ? local.activeProfileId
-                  : mergedProfiles.some((profile) => profile.id === cloud.activeProfileId)
-                    ? cloud.activeProfileId
-                    : mergedProfiles[0]?.id || null;
-              writeStore({ profiles: mergedProfiles, activeProfileId });
-              if (typeof onSync === 'function') onSync();
-              return;
-            }
-            if (local.profiles.length > 0 && local.updatedAt > cloudUpdatedAt) {
-              pushToCloud(local);
-              return;
-            }
-            if (local.profiles.length === 0 && local.updatedAt > cloudUpdatedAt) {
-              pushToCloud(local);
-              return;
-            }
-            const validLocalActive = cloudProfiles.some((p) => p.id === local.activeProfileId)
-              ? local.activeProfileId
-              : null;
+          const cloudProfiles = Array.isArray(decodedProfiles)
+            ? decodedProfiles.map(normalizeProfile).filter(Boolean)
+            : [];
+          const cloudUpdatedAt = Number(cloud.updatedAt) || 0;
+          const local = readStore(user.uid);
 
-            const nextActiveId =
-              validLocalActive ||
-              (cloudProfiles.some((p) => p.id === cloud.activeProfileId)
-                ? cloud.activeProfileId
-                : cloudProfiles[0]?.id || null);
+          // Sadece buluttaki kayıt daha güncel veya yerelde kayıt yoksa yerel önbelleği güncelle
+          if (local.profiles.length > 0 && local.updatedAt > cloudUpdatedAt) {
+            return;
+          }
 
-            writeLocalOnly({
+          const validLocalActive = cloudProfiles.some((p) => p.id === local.activeProfileId)
+            ? local.activeProfileId
+            : null;
+          const nextActiveId =
+            validLocalActive ||
+            (cloudProfiles.some((p) => p.id === cloud.activeProfileId)
+              ? cloud.activeProfileId
+              : cloudProfiles[0]?.id || null);
+
+          writeLocalOnly(
+            {
               profiles: cloudProfiles,
               activeProfileId: nextActiveId,
               updatedAt: cloudUpdatedAt,
-            });
+            },
+            user.uid
+          );
 
-            if (typeof onSync === 'function') onSync();
-          } else {
-            const local = readStore();
-            if (local.profiles.length > 0) pushToCloud(local);
-          }
+          if (typeof onSync === 'function') onSync();
         },
         (error) => {
           listeningUid = null;
+          logFirestoreError(error, OperationType.GET, userPath);
           reportError(error);
         }
       );
     };
 
-    const connect = () => {
-      if (!active || connecting || !navigator.onLine) return;
-      if (auth.currentUser) {
-        attachSnapshotForUser(auth.currentUser.uid);
+    const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
+      if (!active) return;
+
+      // Anonim giriş tamamen devre dışı: eski anonim oturum varsa kapat ve giriş ekranına yönlendir
+      if (!user || user.isAnonymous) {
+        detachSnapshot();
+        cloudUserId = null;
+        if (user?.isAnonymous) {
+          signOut(auth).catch(() => {});
+        }
+        if (typeof onLoadingChange === 'function') onLoadingChange(false);
+        if (typeof onAuthState === 'function') onAuthState({ authReady: true, account: null });
+        if (typeof onSync === 'function') onSync();
         return;
       }
-      connecting = true;
-      ensureCloudSession()
-        .then((userId) => {
-          connecting = false;
-          if (!active || !userId) return;
-          attachSnapshotForUser(userId);
-        })
-        .catch((error) => {
-          connecting = false;
-          reportError(error);
-        });
-    };
 
-    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
-      if (!active) return;
-      if (user) {
-        cloudUserId = user.uid;
-        cloudReadyPromise = Promise.resolve(user.uid);
-        attachSnapshotForUser(user.uid);
-      } else {
-        unsubscribeCloud();
-        unsubscribeCloud = () => {};
-        listeningUid = null;
-        if (navigator.onLine) connect();
+      cloudUserId = user.uid;
+      if (typeof onLoadingChange === 'function') onLoadingChange(true);
+      if (typeof onAuthState === 'function') {
+        onAuthState({ authReady: true, account: formatAuthAccount(user) });
       }
-    });
 
-    window.addEventListener('online', connect);
-    connect();
+      try {
+        await hydrateUserFromCloud(user);
+      } catch (error) {
+        reportError(error);
+      }
+
+      if (!active) return;
+      if (typeof onAuthState === 'function') {
+        onAuthState({ authReady: true, account: formatAuthAccount(user) });
+      }
+      if (typeof onSync === 'function') onSync();
+      if (typeof onLoadingChange === 'function') onLoadingChange(false);
+      attachSnapshotForUser(user);
+    });
 
     return () => {
       active = false;
-      window.removeEventListener('online', connect);
       unsubscribeAuth();
-      unsubscribeCloud();
+      detachSnapshot();
     };
   },
 
@@ -694,7 +1108,11 @@ export const storageService = {
 
   getActiveProfile() {
     const store = readStore();
-    return store.profiles.find((p) => p.id === store.activeProfileId) || null;
+    return (
+      store.profiles.find((p) => p.id === store.activeProfileId) ||
+      store.profiles[0] ||
+      null
+    );
   },
 
   createBackup() {
@@ -727,15 +1145,27 @@ export const storageService = {
     writeStore(store);
   },
 
-  createProfile({ name, grade, avatar = '🐱', voiceProfileId = DEFAULT_VOICE_PROFILE_ID }) {
+  createProfile({
+    name,
+    firstName = '',
+    lastName = '',
+    grade,
+    avatar = '🐱',
+    voiceProfileId = DEFAULT_VOICE_PROFILE_ID,
+  }) {
     const store = readStore();
     if (store.profiles.length >= MAX_BACKUP_PROFILES) {
       throw new Error(`En fazla ${MAX_BACKUP_PROFILES} öğrenci profili oluşturulabilir.`);
     }
     const g = Number(grade);
+    const cleanFirst = String(firstName || '').trim();
+    const cleanLast = String(lastName || '').trim();
+    const cleanFull = String(name || '').trim() || [cleanFirst, cleanLast].filter(Boolean).join(' ');
     const newProfile = normalizeProfile({
       id: `usr_${Date.now()}`,
-      name: name.trim(),
+      name: cleanFull,
+      ...(cleanFirst ? { firstName: cleanFirst } : {}),
+      ...(cleanLast ? { lastName: cleanLast } : {}),
       grade: g,
       avatar,
       stars: 0,
@@ -932,9 +1362,10 @@ export const storageService = {
       total: results.length,
       correct: correctCount,
       accuracy: results.length > 0 ? Math.round((correctCount / results.length) * 100) : 0,
-      avgTimeSec: results.length > 0
-        ? Number((totalTimeMs / results.length / 1000).toFixed(1))
-        : 0,
+      avgTimeSec:
+        results.length > 0
+          ? Number((totalTimeMs / results.length / 1000).toFixed(1))
+          : 0,
       earnedStars,
     };
 

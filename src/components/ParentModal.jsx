@@ -16,6 +16,7 @@ import {
   Check,
   FileBadge2,
   Trash2,
+  UserRoundCog,
 } from 'lucide-react';
 import { CATEGORIES, GRADE_RULES, getGradeLabel, getGradeShortLabel } from '../config/gradeRules';
 import { TEST_MODULES } from '../config/catalog';
@@ -53,6 +54,8 @@ export function ParentModal({
   onExportBackup,
   onImportBackup,
   onCloudSynced,
+  onEditProfile,
+  onSignOutAccount,
 }) {
   const [showCertificate, setShowCertificate] = useState(false);
   useEscapeKey(() => {
@@ -212,9 +215,13 @@ export function ParentModal({
     setCloudError('');
     setCloudStatus('');
     try {
-      await storageService.signOutGoogle();
+      if (typeof onSignOutAccount === 'function') {
+        await onSignOutAccount();
+      } else {
+        await storageService.signOutAccount();
+      }
       setCloudAccount(null);
-      setCloudStatus('Google hesabından çıkış yapıldı. Yerel profiller bu cihazda korundu.');
+      setCloudStatus('Hesaptan çıkış yapıldı.');
     } catch (err) {
       setCloudError(err?.message || 'Çıkış yapılamadı.');
     } finally {
@@ -749,25 +756,32 @@ export function ParentModal({
                         </div>
                         <div>
                           <h3 className="font-extrabold text-sm text-slate-900">
-                            Çoklu Cihaz Bulut Eşitleme (Google Hesabı)
+                            Bulut Hesabı ve Çoklu Cihaz Eşitleme
                           </h3>
                           <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                            Tablet, telefon ve bilgisayar arasında öğrenci profillerini, yıldızları ve haftalık koç ilerlemesini tek Google hesabında eşitleyin.
+                            Öğrencinin tüm puanları, seviyeleri, yıldızları ve Hata Kutusu verileri otomatik olarak bulutta saklanır.
                           </p>
                         </div>
                       </div>
                     </div>
 
-                    {cloudAccount?.isGoogleLinked ? (
+                    {cloudAccount ? (
                       <div className="p-3.5 rounded-xl bg-white border border-emerald-200 flex flex-wrap items-center justify-between gap-3">
                         <div className="min-w-0">
-                          <div className="text-xs font-bold text-emerald-700">Bağlı Google Hesabı</div>
+                          <div className="text-xs font-bold text-emerald-700">
+                            {cloudAccount.isGoogleLinked
+                              ? 'Bağlı Google Hesabı'
+                              : cloudAccount.isStudentPinAccount
+                                ? 'Bağlı Öğrenci PIN Hesabı'
+                                : 'Bağlı Bulut Hesabı'}
+                          </div>
                           <div className="text-sm font-extrabold text-slate-900 truncate">
-                            {cloudAccount.displayName ? `${cloudAccount.displayName} · ` : ''}
-                            {cloudAccount.email}
+                            {cloudAccount.isStudentPinAccount
+                              ? cloudAccount.accountLabel || cloudAccount.displayName || 'Öğrenci Hesabı'
+                              : `${cloudAccount.displayName ? `${cloudAccount.displayName} · ` : ''}${cloudAccount.email || cloudAccount.uid}`}
                           </div>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
                             disabled={cloudBusy}
@@ -781,9 +795,9 @@ export function ParentModal({
                             type="button"
                             disabled={cloudBusy}
                             onClick={handleSignOutGoogle}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-700 text-xs font-bold cursor-pointer"
                           >
-                            <LogOut size={14} /> Çıkış
+                            <LogOut size={14} /> Çıkış Yap / Öğrenci Değiştir
                           </button>
                         </div>
                       </div>
@@ -792,7 +806,7 @@ export function ParentModal({
                         <div>
                           <div className="text-xs font-bold text-slate-500">Mevcut Durum</div>
                           <div className="text-sm font-bold text-slate-800">
-                            Yalnızca bu cihaza bağlı oturum (Google hesabı bağlı değil)
+                            Aktif bulut hesabı bulunamadı
                           </div>
                         </div>
                         <button
@@ -818,6 +832,32 @@ export function ParentModal({
                       </p>
                     )}
                   </div>
+
+                  {/* Öğrenci Profili (Sınıf & Avatar) */}
+                  {typeof onEditProfile === 'function' && (
+                    <div className="rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-700 text-xl flex items-center justify-center shrink-0">
+                          {profile.avatar || '🦉'}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-bold text-sm text-slate-800">
+                            Öğrenci Profili (Sınıf & Avatar)
+                          </div>
+                          <div className="text-xs text-slate-500 truncate">
+                            {profile.name} · {getGradeLabel(profile.grade)}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={onEditProfile}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold cursor-pointer"
+                      >
+                        <UserRoundCog size={14} /> Düzenle
+                      </button>
+                    </div>
+                  )}
 
                   {/* Veli PIN */}
                   {hasParentPin && (

@@ -17,6 +17,7 @@ import {
   Crown,
   Flame,
   Sparkles,
+  Loader2,
 } from 'lucide-react';
 import { GRADE_RULES, getGradeLabel } from './config/gradeRules';
 import { getAvatarMeta } from './config/avatars';
@@ -54,6 +55,7 @@ import { VisualRuleCue } from './components/VisualRuleCue';
 import { AnimatedAvatar } from './components/AnimatedAvatar';
 import { ParentModal } from './components/ParentModal';
 import { HomeHub } from './components/HomeHub';
+import { AuthGate } from './components/AuthGate';
 import { RewardWalletModal } from './components/RewardWalletModal';
 import { ChestRevealModal } from './components/ChestRevealModal';
 import { AuditCenterModal } from './components/AuditCenterModal';
@@ -63,7 +65,7 @@ import { useDialogFocus } from './hooks/useDialogFocus';
 import { useGameKeyboard } from './hooks/useGameKeyboard';
 import { GameHeader } from './components/GameHeader';
 import { MemoryCountdownBar } from './components/MemoryCountdownBar';
-import { WelcomeStudio } from './components/WelcomeStudio';
+import { StudentOnboarding, StudentProfileModal } from './components/StudentProfileSetup';
 import {
   HelperAvatarProvider,
   useHelperAvatar,
@@ -71,6 +73,12 @@ import {
 } from './context/HelperAvatarContext';
 import { HelperAvatarDock } from './components/HelperAvatar';
 import { buildGuidingHint } from './config/pedagogicalHelper';
+import { getStudentFirstName } from './utils/formatStudentName';
+import { isAdminAccount } from './config/admin';
+
+const AdminPanel = lazy(() =>
+  import('./components/AdminPanel').then((module) => ({ default: module.AdminPanel }))
+);
 
 const SymmetryGame = lazy(() =>
   import('./components/SymmetryGame').then((module) => ({ default: module.SymmetryGame }))
@@ -371,12 +379,39 @@ function AppScreenHelperBridge({ config }) {
 }
 
 export default function App() {
-  const [profiles, setProfiles] = useState(() => storageService.getProfiles());
+  const [authReady, setAuthReady] = useState(false);
+  const [authAccount, setAuthAccount] = useState(() => storageService.getCloudAccount());
+  const [cloudLoading, setCloudLoading] = useState(true);
   const [activeProfile, setActiveProfile] = useState(() => storageService.getActiveProfile());
 
   const refreshProfiles = useCallback(() => {
-    setProfiles(storageService.getProfiles());
     setActiveProfile(storageService.getActiveProfile());
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = storageService.subscribeCloud(
+      () => {
+        refreshProfiles();
+      },
+      undefined,
+      {
+        onAuthState: ({ authReady: ready, account }) => {
+          setAuthAccount(account);
+          setAuthReady(ready);
+        },
+        onLoadingChange: (loading) => {
+          setCloudLoading(loading);
+        },
+      }
+    );
+    return () => unsubscribe && unsubscribe();
+  }, [refreshProfiles]);
+
+  const handleSignOutAccount = useCallback(async () => {
+    voiceService.stop();
+    await storageService.signOutAccount();
+    setAuthAccount(null);
+    setActiveProfile(null);
   }, []);
 
   const handleSetSpeechEnabled = useCallback(
@@ -393,24 +428,62 @@ export default function App() {
     [refreshProfiles]
   );
 
+  if (!authReady || (authAccount && cloudLoading)) {
+    return (
+      <div className="min-h-[100dvh] bg-gradient-to-br from-[#fdfaf4] via-[#f7f9fd] to-[#eef2ff] flex flex-col items-center justify-center p-6 text-center">
+        <div className="bg-white border border-slate-200/90 rounded-3xl shadow-sm px-7 py-6 max-w-sm w-full space-y-3">
+          <div className="w-12 h-12 mx-auto rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+            <Loader2 size={26} className="animate-spin" />
+          </div>
+          <h1 className="text-lg font-black text-slate-900">
+            {authAccount ? 'İlerlemen buluttan yükleniyor…' : 'Hesap durumu kontrol ediliyor…'}
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-600 font-medium">
+            Yıldızların, seviyelerin ve Hata Kutun hazırlanıyor.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!authAccount) {
+    return (
+      <AuthGate
+        onAuthenticated={() => {
+          setAuthAccount(storageService.getCloudAccount());
+          refreshProfiles();
+        }}
+      />
+    );
+  }
+
   return (
     <HelperAvatarProvider
       activeProfile={activeProfile}
       onSetSpeechEnabled={handleSetSpeechEnabled}
     >
       <AppContent
-        profiles={profiles}
+        key={authAccount.uid}
+        authAccount={authAccount}
         activeProfile={activeProfile}
         setActiveProfile={setActiveProfile}
         refreshProfiles={refreshProfiles}
+        onSignOutAccount={handleSignOutAccount}
       />
       <HelperAvatarDock />
     </HelperAvatarProvider>
   );
 }
 
-function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles }) {
-  const [screen, setScreen] = useState(() => (activeProfile ? 'home' : 'profiles'));
+function AppContent({
+  authAccount,
+  activeProfile,
+  setActiveProfile,
+  refreshProfiles,
+  onSignOutAccount,
+}) {
+  const isAdmin = isAdminAccount(authAccount);
+  const [screen, setScreen] = useState(() => (isAdmin && !activeProfile ? 'admin' : 'home'));
   const [homeTab, setHomeTab] = useState('adventure');
   const { celebrateCorrect, encourageWrong, announceSummary } = useHelperAvatar();
 
@@ -420,6 +493,7 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
   useEscapeKey(() => setShowBadges(false), showBadges);
   useDialogFocus(badgesDialogRef, showBadges);
   const [showWallet, setShowWallet] = useState(false);
+  const [showProfileEdit, setShowProfileEdit] = useState(false);
   const [showParent, setShowParent] = useState(false);
   const [showAudit, setShowAudit] = useState(false);
   const [finalChestReward, setFinalChestReward] = useState(null);
@@ -528,12 +602,7 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
     refreshProfiles,
   ]);
 
-  useEffect(() => {
-    const unsubscribe = storageService.subscribeCloud(() => {
-      refreshProfiles();
-    });
-    return () => unsubscribe && unsubscribe();
-  }, [refreshProfiles]);
+  // Bulut senkronizasyonu üst App bileşeninde yönetilir (auth + Firestore-first hydration)
 
   useEffect(() => {
     if (!activeProfile) return;
@@ -605,12 +674,14 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
     refreshProfiles();
   };
 
-  const handleCreateProfile = ({ name, grade, avatar, voiceProfileId }) => {
-    if (!name?.trim()) return { error: 'Lütfen öğrencinin adını yaz.' };
+  const handleCreateProfile = ({ name, firstName, lastName, grade, avatar, voiceProfileId }) => {
+    if (!name?.trim()) return { error: 'Lütfen öğrencinin adını ve soyadını yaz.' };
     let created;
     try {
       created = storageService.createProfile({
         name,
+        firstName,
+        lastName,
         grade,
         avatar,
         voiceProfileId,
@@ -624,10 +695,11 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
     setScreen('home');
     if (created.voiceEnabled) {
       const mascot = getAvatarMeta(created.avatar);
+      const spokenFirstName = getStudentFirstName(created.name, created.firstName);
       sessionStorage.setItem(`bilsem_cat_welcome_${created.id}`, 'shown');
       window.setTimeout(() => {
         voiceService.speak(
-          `Merhaba ${created.name}! Ben ${mascot.label}. Matris, şifreleme, parça bütün ve eğlenceli oyunlarla bugün zekânı geliştirebilirsin.`,
+          `Merhaba ${spokenFirstName}! Ben ${mascot.label}. Matris, şifreleme, parça bütün ve eğlenceli oyunlarla bugün zekânı geliştirebilirsin.`,
           {
             voiceProfileId: created.voiceProfileId,
             grade: created.grade,
@@ -641,42 +713,10 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
     return { ok: true };
   };
 
-  const handleSelectProfile = (profile, preferredVoiceId) => {
-    soundService.playClick();
-    const effectiveVoiceId = preferredVoiceId || profile.voiceProfileId;
-    if (preferredVoiceId && preferredVoiceId !== profile.voiceProfileId) {
-      storageService.updateProfileSettings(profile.id, { voiceProfileId: preferredVoiceId });
-    }
-    storageService.setActiveProfile(profile.id);
-    refreshProfiles();
-    setScreen('home');
-    if (profile.speechEnabled ?? profile.voiceEnabled) {
-      const mascot = getAvatarMeta(profile.avatar);
-      sessionStorage.setItem(`bilsem_cat_welcome_${profile.id}`, 'shown');
-      window.setTimeout(() => {
-        voiceService.speak(
-          `Tekrar hoş geldin ${profile.name}! ${mascot.label} bugün seninle yeni görevleri keşfetmeye hazır.`,
-          {
-            voiceProfileId: effectiveVoiceId,
-            grade: profile.grade,
-            tone: 'welcome',
-            mascotEmoji: profile.avatar,
-            audioKey: profile.avatar === '🦉' ? 'welcome_owl' : 'welcome_general',
-          }
-        );
-      }, 700);
-    }
-  };
-
-  const handleDeleteProfile = (e, id) => {
-    e.stopPropagation();
-    storageService.deleteProfile(id);
-    refreshProfiles();
-  };
-
-  const handleUpdateProfileSettingsById = (profileId, patch) => {
-    if (!profileId || !patch) return;
-    storageService.updateProfileSettings(profileId, patch);
+  const handleUpdateStudentProfile = (updates) => {
+    const latest = storageService.getActiveProfile() || activeProfile;
+    if (!latest || !updates) return;
+    storageService.updateProfileSettings(latest.id, updates);
     refreshProfiles();
   };
 
@@ -1300,16 +1340,37 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
   });
 
   // ==========================================
-  // EKRAN 1: PROFİL SEÇİMİ VE OLUŞTURMA (AYDINLIK STÜDYO + KEŞİF KAPISI)
+  // EKRAN 0: YÖNETİCİ PANELİ (YALNIZCA YETKİLİ GOOGLE HESABI)
   // ==========================================
-  if (screen === 'profiles' || !activeProfile) {
+  if (isAdmin && screen === 'admin') {
     return (
-      <WelcomeStudio
-        profiles={profiles}
-        onSelectProfile={handleSelectProfile}
-        onCreateProfile={handleCreateProfile}
-        onDeleteProfile={handleDeleteProfile}
-        onUpdateProfileSettings={handleUpdateProfileSettingsById}
+      <Suspense
+        fallback={
+          <div className="min-h-[100dvh] bg-[#f6f8fc] grid place-items-center font-bold text-slate-600">
+            Yönetici paneli yükleniyor…
+          </div>
+        }
+      >
+        <AdminPanel
+          authAccount={authAccount}
+          hasStudentProfile={Boolean(activeProfile)}
+          onGoToApp={() => setScreen('home')}
+          onSignOutAccount={onSignOutAccount}
+        />
+      </Suspense>
+    );
+  }
+
+  // ==========================================
+  // EKRAN 1: İLK KAYITTA TEK SEFERLİK SINIF & AVATAR KURULUMU
+  // ==========================================
+  if (!activeProfile) {
+    return (
+      <StudentOnboarding
+        authAccount={authAccount}
+        onComplete={handleCreateProfile}
+        onSignOutAccount={onSignOutAccount}
+        onOpenAdmin={isAdmin ? () => setScreen('admin') : null}
       />
     );
   }
@@ -1325,6 +1386,8 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
       <>
         <HomeHub
           activeProfile={activeProfile}
+          authAccount={authAccount}
+          isAdmin={isAdmin}
           homeTab={homeTab}
           onChangeTab={(tab) => {
             if (activeProfile.voiceEnabled) soundService.playClick();
@@ -1334,8 +1397,10 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
           onOpenBadges={() => setShowBadges(true)}
           onOpenWallet={() => setShowWallet(true)}
           onOpenParent={() => setShowParent(true)}
+          onOpenAdmin={isAdmin ? () => setScreen('admin') : undefined}
           onOpenAudit={() => setShowAudit(true)}
-          onSwitchProfile={() => setScreen('profiles')}
+          onEditProfile={() => setShowProfileEdit(true)}
+          onSignOutAccount={onSignOutAccount}
           onOpenMatrixLevels={openMatrixLevels}
           onOpenTestModule={(modId) => {
             if (modId === 'matrix') openMatrixLevels();
@@ -1385,6 +1450,14 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
           />
         )}
 
+        {showProfileEdit && (
+          <StudentProfileModal
+            profile={activeProfile}
+            onSave={handleUpdateStudentProfile}
+            onClose={() => setShowProfileEdit(false)}
+          />
+        )}
+
         {showBadges && (
           <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
             <div ref={badgesDialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="badges-modal-title" className="bg-white w-full max-w-lg rounded-3xl shadow-xl border border-slate-200 p-6">
@@ -1431,6 +1504,14 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
             profile={activeProfile}
             onClose={() => setShowParent(false)}
             onCloudSynced={refreshProfiles}
+            onEditProfile={() => {
+              setShowParent(false);
+              setShowProfileEdit(true);
+            }}
+            onSignOutAccount={() => {
+              setShowParent(false);
+              onSignOutAccount();
+            }}
             onExportBackup={() => storageService.createBackup()}
             onImportBackup={(backup) => {
               storageService.restoreBackup(backup);
@@ -1448,7 +1529,7 @@ function AppContent({ profiles, activeProfile, setActiveProfile, refreshProfiles
               storageService.deleteProfile(profileId);
               setShowParent(false);
               refreshProfiles();
-              setScreen('profiles');
+              setScreen('home');
             }}
           />
         )}
