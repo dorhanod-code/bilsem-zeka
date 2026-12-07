@@ -5,7 +5,6 @@ import {
   BarChart3,
   Eye,
   GraduationCap,
-  Info,
   Loader2,
   LogOut,
   RefreshCw,
@@ -279,7 +278,8 @@ function DeleteConfirmModal({ student, busy, onCancel, onConfirm }) {
               Öğrenci Verilerini Sil
             </h2>
             <p className="text-xs sm:text-sm text-slate-700 font-medium leading-relaxed">
-              Bu öğrencinin tüm ilerleme ve puan verileri kalıcı olarak silinecek, onaylıyor musunuz?
+              Bu öğrencinin giriş hesabı, tüm ilerleme ve puan verileri kalıcı olarak silinecek,
+              onaylıyor musunuz?
             </p>
           </div>
         </div>
@@ -415,7 +415,7 @@ export function AdminPanel({
       if (selectedStudent?.id === pendingDelete.id) {
         setSelectedStudent(null);
       }
-      setStatusMessage(`${pendingDelete.name} adlı öğrencinin Firestore verileri silindi.`);
+      setStatusMessage(`${pendingDelete.name} adlı öğrencinin hesabı ve tüm verileri kalıcı olarak silindi.`);
       setPendingDelete(null);
     } catch (err) {
       setError(err?.message || 'Öğrenci silinemedi.');
@@ -814,16 +814,6 @@ export function AdminPanel({
             </>
           )}
         </section>
-
-        {/* Alt Bilgi Notu */}
-        <footer className="rounded-2xl bg-slate-100/90 border border-slate-200 px-4 py-3 flex items-start gap-2.5 text-xs text-slate-600 leading-relaxed">
-          <Info size={16} className="text-slate-500 shrink-0 mt-0.5" />
-          <p>
-            Not: Buradan yapılan silme işlemi öğrencinin tüm puan ve ilerleme verilerini temizler.
-            Aynı ad-soyad ile yeniden kayıt açılabilmesi için giriş kaydını Firebase Authentication
-            sekmesinden de kaldırabilirsiniz.
-          </p>
-        </footer>
       </div>
 
       {selectedStudent && (

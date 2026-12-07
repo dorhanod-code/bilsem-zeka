@@ -1,10 +1,10 @@
-import { collection, deleteDoc, doc, getDocs } from 'firebase/firestore';
+import { collection, getDocs } from 'firebase/firestore';
 import { CATEGORIES } from '../config/gradeRules';
 import { TEST_MODULES } from '../config/catalog';
 import { getConfiguredAdminEmail } from '../config/admin';
 import { isSyntheticStudentEmail } from '../utils/studentAuth';
 import { formatStudentName } from '../utils/formatStudentName';
-import { db } from './firebase';
+import { auth, db } from './firebase';
 import { decodeFirestoreData } from './firestoreSerialization';
 
 const USERS_COLLECTION = 'users';
@@ -194,10 +194,53 @@ export const adminService = {
 
   async deleteStudent(studentId) {
     if (!studentId) throw new Error('Silinecek öğrenci kimliği bulunamadı.');
-    try {
-      await deleteDoc(doc(db, USERS_COLLECTION, studentId));
-    } catch (error) {
-      throw new Error(translateAdminFirestoreError(error));
+
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      throw new Error('Yönetici oturumu bulunamadı. Lütfen yeniden giriş yapın.');
     }
+
+    let idToken;
+    try {
+      idToken = await currentUser.getIdToken();
+    } catch {
+      throw new Error('Yönetici oturum anahtarı alınamadı. Lütfen yeniden giriş yapın.');
+    }
+
+    let response;
+    try {
+      response = await fetch('/api/delete-student', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ studentId }),
+      });
+    } catch {
+      throw new Error('Sunucuya bağlanılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.');
+    }
+
+    let payload = null;
+    try {
+      payload = await response.json();
+    } catch {
+      payload = null;
+    }
+
+    if (!response.ok || !payload?.success) {
+      if (response.status === 401) {
+        throw new Error(payload?.error || 'Oturum doğrulanamadı. Lütfen yeniden giriş yapın.');
+      }
+      if (response.status === 403) {
+        throw new Error(payload?.error || 'Bu işlem için yönetici yetkisi gerekiyor.');
+      }
+      if (response.status === 404) {
+        throw new Error('Silme servisi (/api/delete-student) bulunamadı.');
+      }
+      throw new Error(payload?.error || 'Öğrenci silinirken bir hata oluştu.');
+    }
+
+    return payload;
   },
 };
