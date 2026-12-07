@@ -3,54 +3,33 @@ import admin from 'firebase-admin';
 const DEFAULT_ADMIN_EMAIL = 'd.orhan.od@gmail.com';
 const SAFE_UID_PATTERN = /^[A-Za-z0-9:_-]{1,128}$/;
 
-function getAllowedAdminEmail() {
-  const configured =
-    typeof process.env.VITE_ADMIN_EMAIL === 'string'
-      ? process.env.VITE_ADMIN_EMAIL.trim()
-      : '';
-  return (configured || DEFAULT_ADMIN_EMAIL).toLowerCase();
-}
-
 function getFirebaseAdmin() {
   if (!admin.apps.length) {
     const rawServiceAccount = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
-    if (!rawServiceAccount || !rawServiceAccount.trim()) {
-      const err = new Error('FIREBASE_SERVICE_ACCOUNT_KEY ortam değişkeni tanımlı değil.');
-      err.code = 'MISSING_SERVICE_ACCOUNT';
-      throw err;
+    if (!rawServiceAccount) {
+      throw new Error('FIREBASE_SERVICE_ACCOUNT_KEY ortam degiskeni bos veya tanimsiz.');
     }
 
     let serviceAccount;
     try {
-      serviceAccount = JSON.parse(rawServiceAccount);
-    } catch {
-      const err = new Error('FIREBASE_SERVICE_ACCOUNT_KEY geçerli bir JSON değil.');
-      err.code = 'INVALID_SERVICE_ACCOUNT';
-      throw err;
+      const trimmed = rawServiceAccount.trim();
+      serviceAccount = JSON.parse(trimmed);
+      if (typeof serviceAccount === 'string') {
+        serviceAccount = JSON.parse(serviceAccount);
+      }
+    } catch (parseErr) {
+      console.error('[api/delete-student] JSON parse hatasi:', parseErr.message);
+      throw new Error('JSON_PARSE_FAILED: ' + parseErr.message);
     }
 
-    if (
-      !serviceAccount ||
-      typeof serviceAccount !== 'object' ||
-      typeof serviceAccount.project_id !== 'string' ||
-      typeof serviceAccount.client_email !== 'string' ||
-      typeof serviceAccount.private_key !== 'string'
-    ) {
-      const err = new Error('FIREBASE_SERVICE_ACCOUNT_KEY eksik alanlar içeriyor.');
-      err.code = 'INVALID_SERVICE_ACCOUNT';
-      throw err;
+    if (serviceAccount.private_key) {
+      serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, '\n');
     }
-
-    const normalizedServiceAccount = {
-      ...serviceAccount,
-      private_key: serviceAccount.private_key.replace(/\\n/g, '\n'),
-    };
 
     admin.initializeApp({
-      credential: admin.credential.cert(normalizedServiceAccount),
+      credential: admin.credential.cert(serviceAccount),
     });
   }
-
   return admin;
 }
 
