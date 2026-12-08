@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   ArrowLeft,
   BarChart3,
+  CheckCircle2,
+  Cloud,
   Eye,
   GraduationCap,
+  HardDrive,
   Loader2,
   LogOut,
   RefreshCw,
@@ -18,6 +22,10 @@ import {
 } from 'lucide-react';
 import { getGradeLabel } from '../config/gradeRules';
 import { adminService } from '../services/adminService';
+import {
+  clearAllErrorLogs,
+  fetchCloudErrorLogs,
+} from '../services/errorMonitorService';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 
@@ -37,6 +45,24 @@ function formatDateShort(ts, fallbackStr) {
   if (!ts) return '—';
   try {
     return new Date(ts).toLocaleDateString('tr-TR');
+  } catch {
+    return '—';
+  }
+}
+
+function formatDateTime(isoOrMs) {
+  if (!isoOrMs) return '—';
+  try {
+    const d = new Date(isoOrMs);
+    if (Number.isNaN(d.getTime())) return '—';
+    return d.toLocaleString('tr-TR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
   } catch {
     return '—';
   }
@@ -338,6 +364,7 @@ export function AdminPanel({
   onGoToApp,
   onSignOutAccount,
 }) {
+  const [activeTab, setActiveTab] = useState('students'); // 'students' | 'health'
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -347,6 +374,13 @@ export function AdminPanel({
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
+
+  // Sistem Sağlığı / Hata Kayıtları durumu
+  const [errorLogs, setErrorLogs] = useState([]);
+  const [errorLogsSource, setErrorLogsSource] = useState('cloud');
+  const [errorLogsNotice, setErrorLogsNotice] = useState('');
+  const [errorLogsLoading, setErrorLogsLoading] = useState(true);
+  const [clearingLogs, setClearingLogs] = useState(false);
 
   const loadStudents = useCallback(async () => {
     setLoading(true);
@@ -361,9 +395,59 @@ export function AdminPanel({
     }
   }, []);
 
+  const loadErrorLogs = useCallback(async () => {
+    setErrorLogsLoading(true);
+    try {
+      const res = await fetchCloudErrorLogs(50);
+      setErrorLogs(res.logs || []);
+      setErrorLogsSource(res.source || 'local');
+      setErrorLogsNotice(res.notice || '');
+    } finally {
+      setErrorLogsLoading(false);
+    }
+  }, []);
+
+  const handleClearErrorLogs = async () => {
+    setClearingLogs(true);
+    setStatusMessage('');
+    try {
+      const res = await clearAllErrorLogs();
+      setErrorLogs([]);
+      setErrorLogsNotice('');
+      setStatusMessage(res.notice || 'Hata kayıtları temizlendi.');
+    } finally {
+      setClearingLogs(false);
+    }
+  };
+
   useEffect(() => {
-    loadStudents();
-  }, [loadStudents]);
+    let cancelled = false;
+    (async () => {
+      try {
+        const list = await adminService.fetchAllStudents();
+        if (!cancelled) setStudents(list);
+      } catch (err) {
+        if (!cancelled) setError(err?.message || 'Öğrenci listesi yüklenemedi.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    (async () => {
+      try {
+        const res = await fetchCloudErrorLogs(50);
+        if (!cancelled) {
+          setErrorLogs(res.logs || []);
+          setErrorLogsSource(res.source || 'local');
+          setErrorLogsNotice(res.notice || '');
+        }
+      } finally {
+        if (!cancelled) setErrorLogsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const summary = useMemo(() => {
     const gradeCounts = { 1: 0, 2: 0, 3: 0, 4: 0, none: 0 };
@@ -447,11 +531,17 @@ export function AdminPanel({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={loadStudents}
-              disabled={loading}
+              onClick={() => {
+                if (activeTab === 'health') loadErrorLogs();
+                else loadStudents();
+              }}
+              disabled={activeTab === 'health' ? errorLogsLoading : loading}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-800 text-xs sm:text-sm font-bold transition cursor-pointer disabled:opacity-60"
             >
-              <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+              <RefreshCw
+                size={15}
+                className={(activeTab === 'health' ? errorLogsLoading : loading) ? 'animate-spin' : ''}
+              />
               <span>Yenile</span>
             </button>
 
@@ -479,6 +569,200 @@ export function AdminPanel({
           </div>
         </header>
 
+        {/* Sekme Gezinme Çubuğu */}
+        <nav
+          aria-label="Yönetici paneli sekmeleri"
+          className="bg-white rounded-2xl p-1.5 border border-slate-200/90 shadow-xs inline-flex flex-wrap gap-1.5"
+        >
+          <button
+            type="button"
+            onClick={() => setActiveTab('students')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer ${
+              activeTab === 'students'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <Users size={15} />
+            <span>Öğrenciler</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-md text-[11px] tabular-nums ${
+                activeTab === 'students'
+                  ? 'bg-white/15 text-white'
+                  : 'bg-slate-100 text-slate-600'
+              }`}
+            >
+              {students.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('health');
+              loadErrorLogs();
+            }}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer ${
+              activeTab === 'health'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <Activity size={15} />
+            <span>Sistem Sağlığı</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-md text-[11px] tabular-nums ${
+                activeTab === 'health'
+                  ? 'bg-white/20 text-white'
+                  : errorLogs.length > 0
+                  ? 'bg-rose-100 text-rose-700'
+                  : 'bg-emerald-100 text-emerald-700'
+              }`}
+            >
+              {errorLogs.length}
+            </span>
+          </button>
+        </nav>
+
+        {/* Durum / Hata Bildirimleri */}
+        {statusMessage && (
+          <div
+            role="status"
+            className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-xs sm:text-sm font-bold text-emerald-800 flex items-center justify-between gap-3"
+          >
+            <span>{statusMessage}</span>
+            <button
+              type="button"
+              onClick={() => setStatusMessage('')}
+              aria-label="Bildirimi kapat"
+              className="text-emerald-700 hover:text-emerald-900 cursor-pointer"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
+
+        {activeTab === 'health' ? (
+          <section className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
+            <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
+                  <Activity size={18} className="text-indigo-600" />
+                  Sistem Sağlığı ve Hata Kayıtları
+                </h2>
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 font-medium">
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-bold ${
+                      errorLogsSource === 'cloud'
+                        ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                        : 'bg-amber-50 border-amber-200 text-amber-800'
+                    }`}
+                  >
+                    {errorLogsSource === 'cloud' ? <Cloud size={12} /> : <HardDrive size={12} />}
+                    {errorLogsSource === 'cloud'
+                      ? 'Firestore Bulut Kayıtları (Son 50)'
+                      : 'Yerel Cihaz Kayıtları'}
+                  </span>
+                  <span>· Toplam {errorLogs.length} kayıt</span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={loadErrorLogs}
+                  disabled={errorLogsLoading}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs font-bold transition cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw size={14} className={errorLogsLoading ? 'animate-spin' : ''} />
+                  <span>Yenile</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClearErrorLogs}
+                  disabled={clearingLogs || errorLogsLoading}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-extrabold transition cursor-pointer disabled:opacity-50"
+                >
+                  {clearingLogs ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <Trash2 size={14} />
+                  )}
+                  <span>Kayıtları Temizle</span>
+                </button>
+              </div>
+            </div>
+
+            {errorLogsNotice && (
+              <div className="mx-4 sm:mx-5 mt-4 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
+                {errorLogsNotice}
+              </div>
+            )}
+
+            {errorLogsLoading ? (
+              <div className="py-16 flex flex-col items-center justify-center gap-2 text-slate-500">
+                <Loader2 size={24} className="animate-spin text-indigo-600" />
+                <span className="text-xs sm:text-sm font-bold">Hata kayıtları yükleniyor…</span>
+              </div>
+            ) : errorLogs.length === 0 ? (
+              <div className="py-16 px-4 text-center space-y-2">
+                <div className="w-12 h-12 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center">
+                  <CheckCircle2 size={24} />
+                </div>
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                  Sistem Sağlıklı Görünüyor
+                </h3>
+                <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                  Yakalanmış çalışma zamanı hatası, çökme veya bozuk soru kaydı bulunmuyor.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {errorLogs.map((log, idx) => (
+                  <div
+                    key={log.id || `${log.createdAtMs}_${idx}`}
+                    className="p-4 sm:px-5 hover:bg-slate-50/70 transition space-y-1.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-extrabold">
+                          {log.source || 'app'}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold">
+                          Ekran: {log.screen || 'app'}
+                          {log.category ? ` (${log.category})` : ''}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 text-[11px] font-bold">
+                          {log.deviceType || 'bilinmiyor'}
+                          {log.viewportWidth ? ` · ${log.viewportWidth}px` : ''}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
+                        {formatDateTime(log.createdAt || log.createdAtMs)}
+                      </span>
+                    </div>
+
+                    <p className="text-xs sm:text-sm font-bold text-slate-900 break-words">
+                      {log.message || 'Hata mesajı yok'}
+                    </p>
+
+                    {log.stack && (
+                      <details className="text-[11px] text-slate-500">
+                        <summary className="cursor-pointer font-semibold text-slate-600 hover:text-indigo-700">
+                          Teknik yığın detayı (stack)
+                        </summary>
+                        <pre className="mt-1.5 p-2.5 rounded-xl bg-slate-900 text-slate-100 text-[10px] leading-relaxed overflow-x-auto whitespace-pre-wrap break-all">
+                          {log.stack}
+                        </pre>
+                      </details>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        ) : (
+          <>
         {/* 3 Özet Kart */}
         <section className="grid grid-cols-1 md:grid-cols-3 gap-4 tabular-nums">
           <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs flex items-start justify-between gap-3">
@@ -538,24 +822,6 @@ export function AdminPanel({
             )}
           </div>
         </section>
-
-        {/* Durum / Hata Bildirimleri */}
-        {statusMessage && (
-          <div
-            role="status"
-            className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-xs sm:text-sm font-bold text-emerald-800 flex items-center justify-between gap-3"
-          >
-            <span>{statusMessage}</span>
-            <button
-              type="button"
-              onClick={() => setStatusMessage('')}
-              aria-label="Bildirimi kapat"
-              className="text-emerald-700 hover:text-emerald-900 cursor-pointer"
-            >
-              <X size={16} />
-            </button>
-          </div>
-        )}
 
         {error && (
           <div
@@ -814,6 +1080,8 @@ export function AdminPanel({
             </>
           )}
         </section>
+          </>
+        )}
       </div>
 
       {selectedStudent && (

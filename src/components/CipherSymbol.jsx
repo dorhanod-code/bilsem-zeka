@@ -164,11 +164,3 @@ export function CipherText({ text }) {
   return <span className="inline-flex flex-wrap items-center gap-0.5 align-middle">{parts}</span>;
 }
 
-export function cipherTextForSpeech(text) {
-  return CIPHER_SYMBOLS.reduce(
-    (spoken, symbol, index) => spoken.split(symbol).join(`şifre sembolü ${index + 1}`),
-    String(text || '')
-  )
-    .replace(/=/g, ' eşittir ')
-    .replace(/→/g, ' olur; ');
-}

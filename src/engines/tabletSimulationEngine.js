@@ -3,6 +3,7 @@ import { generateMatrixQuestion } from './matrixEngine';
 import { makeLogicQuestion } from './logicEngine';
 import { generateVisualMemoryQuestion } from './memoryEngine';
 import { generatePartWholeTour } from './partWholeEngine';
+import { validateAndHealQuestion } from '../utils/questionHealthGuard';
 export { generateVisualMemoryQuestion, VISUAL_MEMORY_SECONDS_BY_GRADE } from './memoryEngine';
 
 // MEB 1. sınıf (60 soru), 2-3. sınıf (70 soru), orta prova (40 soru) ve hızlı prova (30 soru)
@@ -349,12 +350,22 @@ function generateValidatedExamQuestion(area, normalizedGrade, level, areaIndex, 
 
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
     try {
-      const candidate = generateSingleAreaQuestion(
-        area,
-        normalizedGrade,
-        level,
-        areaIndex + attempt * 7,
-        { visualOnly }
+      const candidate = validateAndHealQuestion(
+        (healAttempt) =>
+          generateSingleAreaQuestion(
+            area,
+            normalizedGrade,
+            level,
+            areaIndex + attempt * 7 + healAttempt * 13,
+            { visualOnly }
+          ),
+        {
+          screen: 'exam_engine',
+          category: area,
+          grade: normalizedGrade,
+          level,
+        },
+        3
       );
       if (!validateExamQuestion(candidate, { visualOnly })) continue;
       lastValid = candidate;

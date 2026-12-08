@@ -13,7 +13,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import { ShapeSvg } from './ShapeSvg';
-import { CipherSymbolStrip, CipherText, cipherTextForSpeech } from './CipherSymbol';
+import { CipherSymbolStrip, CipherText } from './CipherSymbol';
+import { cipherTextForSpeech } from '../utils/cipherSpeech';
 import { CipherQuestionBoard } from './CipherQuestionBoard';
 import { PartWholeAnswerVisual, PartWholeQuestionVisual } from './PartWholeQuestionVisual';
 import { VisualQuestionBoard } from './VisualQuestionBoard';

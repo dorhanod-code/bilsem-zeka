@@ -42,7 +42,7 @@ import { AnimatedAvatar } from './AnimatedAvatar';
 import { AudioSettingsPopover } from './AudioSettingsPopover';
 import { voiceService } from '../services/voiceService';
 import { getWelcomeGreeting } from '../config/pedagogicalHelper';
-import { useHelperAvatar } from '../context/HelperAvatarContext';
+import { useHelperAvatar } from '../context/helperAvatarStore';
 import { getStudentFirstName } from '../utils/formatStudentName';
 
 function getRecommendedModule(activeProfile) {

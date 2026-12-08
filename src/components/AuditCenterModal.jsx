@@ -45,6 +45,8 @@ const MODULE_META = [
   { id: 'memory', label: 'Kısa Süreli Bellek', emoji: '🧠' },
   { id: 'spatial', label: 'Küp ve Perspektif', emoji: '🧊' },
   { id: 'shadow_reflection', label: 'Gölge ve Yansıma', emoji: '🪞' },
+  { id: 'story_order', label: 'Görsel Olay Sıralaması', emoji: '🎬' },
+  { id: 'figure_ground', label: 'Şekil-Zemin Algısı', emoji: '👁️' },
 ];
 
 const MODULE_LABELS = {
@@ -60,6 +62,8 @@ const MODULE_LABELS = {
   memory: 'Kısa Süreli Bellek',
   spatial: 'Küp ve Perspektif',
   shadow_reflection: 'Gölge ve Yansıma',
+  story_order: 'Görsel Olay Sıralaması',
+  figure_ground: 'Şekil-Zemin Algısı',
 };
 
 function generatePreviewSample(moduleId, grade, level) {
@@ -371,8 +375,12 @@ export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
   );
   const [previewFlagged, setPreviewFlagged] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
+  const copyTimerRef = useRef(null);
 
-  useEffect(() => () => window.clearTimeout(holdTimerRef.current), []);
+  useEffect(() => () => {
+    window.clearTimeout(holdTimerRef.current);
+    window.clearTimeout(copyTimerRef.current);
+  }, []);
 
   const updatePreviewSettings = (updates) => {
     const nextModule = updates.module ?? previewModule;
@@ -478,7 +486,11 @@ export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedId(key);
-      setTimeout(() => setCopiedId(null), 2000);
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedId(null);
+        copyTimerRef.current = null;
+      }, 2000);
     } catch {
       setCopiedId(null);
     }
@@ -742,7 +754,7 @@ export function AuditCenterModal({ profile, onClose, onProfileUpdated }) {
                       {previewModule === 'part_whole' && (
                         <PartWholePreview question={sample} showAnswer={showAnswer} />
                       )}
-                      {['analogy', 'visual_classification', 'visual_attention', 'number_sequence', 'verbal_antonym', 'memory', 'spatial', 'shadow_reflection'].includes(previewModule) && (
+                      {['analogy', 'visual_classification', 'visual_attention', 'number_sequence', 'verbal_antonym', 'memory', 'spatial', 'shadow_reflection', 'story_order', 'figure_ground'].includes(previewModule) && (
                         <LogicPreview question={sample} showAnswer={showAnswer} />
                       )}
 

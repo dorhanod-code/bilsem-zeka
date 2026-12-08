@@ -10,6 +10,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { CIPHER_LEVEL_INFO, generateCipherTour } from '../engines/cipherEngine';
+import { healQuestionBatch } from '../utils/questionHealthGuard';
 import { storageService } from '../services/storageService';
 import { soundService } from '../services/soundService';
 import { voiceService } from '../services/voiceService';
@@ -24,12 +25,12 @@ import {
   CipherSymbol,
   CipherSymbolStrip,
   CipherText,
-  cipherTextForSpeech,
 } from './CipherSymbol';
+import { cipherTextForSpeech } from '../utils/cipherSpeech';
 import {
   useHelperAvatar,
   useHelperAvatarSession,
-} from '../context/HelperAvatarContext';
+} from '../context/helperAvatarStore';
 import { buildGuidingHint } from '../config/pedagogicalHelper';
 
 const TOUR_COUNT = 10;
@@ -125,7 +126,13 @@ export function CipherGame({
 
   const startLevel = (lvl) => {
     if (profile?.voiceEnabled) soundService.playClick();
-    const list = generateCipherTour(profile?.grade || 1, lvl, TOUR_COUNT);
+    const grade = profile?.grade || 1;
+    const list = healQuestionBatch(
+      generateCipherTour(grade, lvl, TOUR_COUNT),
+      () => generateCipherTour(grade, lvl, 1)[0],
+      { screen: 'cipher_game', category: 'cipher', grade, level: lvl },
+      3
+    );
     setLevel(lvl);
     setQuestions(list);
     setIdx(0);

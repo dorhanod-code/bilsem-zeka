@@ -37,13 +37,18 @@ import { createAdaptiveCategoryPlan, getAdaptiveDifficulty } from './services/ad
 import { TEST_MODULES } from './config/catalog';
 import {
   getMatrixLevelInfo,
+  generateMatrixQuestion,
   generateMatrixTour,
 } from './engines/matrixEngine';
 import { generateCipherTour } from './engines/cipherEngine';
 import { generatePartWholeTour } from './engines/partWholeEngine';
 import { makeLogicQuestion } from './engines/logicEngine';
+import { AppErrorBoundary } from './components/AppErrorBoundary';
+import { setErrorMonitorContext } from './services/errorMonitorService';
+import { healQuestionBatch, validateAndHealQuestion } from './utils/questionHealthGuard';
 import { ShapeSvg } from './components/ShapeSvg';
-import { CipherSymbolStrip, CipherText, cipherTextForSpeech } from './components/CipherSymbol';
+import { CipherSymbolStrip, CipherText } from './components/CipherSymbol';
+import { cipherTextForSpeech } from './utils/cipherSpeech';
 import { CipherQuestionBoard } from './components/CipherQuestionBoard';
 import { PartWholeQuestionVisual } from './components/PartWholeQuestionVisual';
 import { VisualAnswer, VisualQuestionBoard } from './components/VisualQuestionBoard';
@@ -65,11 +70,11 @@ import { scrollToTopInstant } from './utils/scrollTop';
 import SpeedModeToggle from './components/SpeedModeToggle';
 import { MemoryCountdownBar } from './components/MemoryCountdownBar';
 import { StudentOnboarding, StudentProfileModal } from './components/StudentProfileSetup';
+import { HelperAvatarProvider } from './context/HelperAvatarContext';
 import {
-  HelperAvatarProvider,
   useHelperAvatar,
   useHelperAvatarSession,
-} from './context/HelperAvatarContext';
+} from './context/helperAvatarStore';
 import { HelperAvatarDock } from './components/HelperAvatar';
 import { buildGuidingHint } from './config/pedagogicalHelper';
 import { getStudentFirstName } from './utils/formatStudentName';
@@ -230,9 +235,22 @@ function generateAdventureQuestion(profile, category, existingQuestions = [], no
   };
 
   const signatures = new Set(existingQuestions.map(getQuestionSignature));
-  let question = generate();
+  const safeGenerate = (baseAttempt = 0) =>
+    validateAndHealQuestion(
+      (retryAttempt) => generate(baseAttempt + retryAttempt),
+      {
+        screen: 'adventure',
+        category,
+        grade: profile.grade,
+        level: difficulty,
+        fallbackFn: () => generateMatrixQuestion(profile.grade, difficulty),
+      },
+      3
+    );
+
+  let question = safeGenerate(0);
   for (let attempt = 1; attempt <= 6 && signatures.has(getQuestionSignature(question)); attempt += 1) {
-    question = generate(attempt);
+    question = safeGenerate(attempt);
   }
 
   return {
@@ -439,6 +457,14 @@ function AppContent({
   const [homeTab, setHomeTab] = useState('adventure');
   const { celebrateCorrect, encourageWrong, announceSummary } = useHelperAvatar();
 
+  useEffect(() => {
+    setErrorMonitorContext({
+      screen,
+      category: screen.startsWith('game_') ? screen.replace('game_', '') : '',
+      grade: activeProfile?.grade ?? null,
+    });
+  }, [screen, activeProfile?.grade]);
+
   // Modallar
   const [showBadges, setShowBadges] = useState(false);
   const badgesDialogRef = useRef(null);
@@ -454,6 +480,24 @@ function AppContent({
   // Matris & Macera Turu durumu
   const [activeAdventureNode, setActiveAdventureNode] = useState(null);
   const [adventureDiscovery, setAdventureDiscovery] = useState(null);
+
+  const handleBoundaryGoHome = useCallback(() => {
+    voiceService.stop();
+    setActiveAdventureNode(null);
+    setScreen('home');
+  }, []);
+
+  const renderWithBoundary = (sectionName, node, category = '') => (
+    <AppErrorBoundary
+      key={`${sectionName}_${category}`}
+      sectionName={sectionName}
+      category={category}
+      resetKey={screen}
+      onGoHome={handleBoundaryGoHome}
+    >
+      {node}
+    </AppErrorBoundary>
+  );
   const [comboBanner, setComboBanner] = useState(null);
   const [tourLevel, setTourLevel] = useState(1);
   const [tourQuestions, setTourQuestions] = useState([]);
@@ -928,7 +972,18 @@ function AppContent({
     if (!activeProfile) return;
     if (activeProfile.voiceEnabled) soundService.playClick();
 
-    const list = generateMatrixTour(activeProfile.grade, level, TOUR_LENGTH);
+    const rawList = generateMatrixTour(activeProfile.grade, level, TOUR_LENGTH);
+    const list = healQuestionBatch(
+      rawList,
+      () => generateMatrixQuestion(activeProfile.grade, level),
+      {
+        screen: 'practice_matrix',
+        category: 'matrix',
+        grade: activeProfile.grade,
+        level,
+      },
+      3
+    );
     setActiveAdventureNode(null);
     setTourLevel(level);
     setTourQuestions(list);
@@ -1453,7 +1508,8 @@ function AppContent({
     );
   }
   if (screen === 'tablet_simulation') {
-    return (
+    return renderWithBoundary(
+      'tablet_simulation',
       <Suspense fallback={<div className="min-h-screen bg-slate-50 grid place-items-center font-bold">Simülasyon yükleniyor...</div>}>
         <TabletSimulation
           profile={activeProfile}
@@ -1472,7 +1528,8 @@ function AppContent({
           }}
           onStartMistakeReview={startMistakeReview}
         />
-      </Suspense>
+      </Suspense>,
+      'tablet_simulation'
     );
   }
   if (screen === 'adventure_discovery' && adventureDiscovery) {
@@ -1611,7 +1668,8 @@ function AppContent({
       setScreen('home');
     };
     if (activeAdventureNode.workshopGameId === 'symmetry') {
-      return (
+      return renderWithBoundary(
+        'adventure_workshop',
         <Suspense fallback={<div className="min-h-screen bg-slate-50 grid place-items-center font-bold">Simetri görevi yükleniyor...</div>}>
           <SymmetryGame
             profile={activeProfile}
@@ -1620,10 +1678,12 @@ function AppContent({
             onToggleVoice={handleToggleVoice}
             adventureMission={workshopMissionConfig}
           />
-        </Suspense>
+        </Suspense>,
+        'symmetry'
       );
     }
-    return (
+    return renderWithBoundary(
+      'adventure_workshop',
       <Suspense fallback={<div className="min-h-screen bg-slate-50 grid place-items-center font-bold">Atölye görevi yükleniyor...</div>}>
         <WorkshopGame
           profile={activeProfile}
@@ -1632,11 +1692,13 @@ function AppContent({
           onProfileUpdated={refreshProfiles}
           adventureMission={workshopMissionConfig}
         />
-      </Suspense>
+      </Suspense>,
+      activeAdventureNode.workshopGameId
     );
   }
 if (screen === 'game_symmetry') {
-    return (
+    return renderWithBoundary(
+      'game_symmetry',
       <Suspense fallback={<div className="min-h-screen bg-slate-50 grid place-items-center font-bold">Oyun yükleniyor...</div>}>
       <SymmetryGame
         profile={activeProfile}
@@ -1647,7 +1709,8 @@ if (screen === 'game_symmetry') {
         onProfileUpdated={refreshProfiles}
         onToggleVoice={handleToggleVoice}
       />
-      </Suspense>
+      </Suspense>,
+      'symmetry'
     );
   }
   if (
@@ -1660,7 +1723,8 @@ if (screen === 'game_symmetry') {
     screen === 'game_melody_ear'
   ) {
     const gameId = screen.replace('game_', '');
-    return (
+    return renderWithBoundary(
+      screen,
       <Suspense fallback={<div className="min-h-screen bg-slate-50 grid place-items-center font-bold">Atölye oyunu yükleniyor...</div>}>
         <WorkshopGame
           profile={activeProfile}
@@ -1671,11 +1735,13 @@ if (screen === 'game_symmetry') {
           }}
           onProfileUpdated={refreshProfiles}
         />
-      </Suspense>
+      </Suspense>,
+      gameId
     );
   }
   if (screen === 'game_part_whole') {
-    return (
+    return renderWithBoundary(
+      'game_part_whole',
       <Suspense fallback={<div className="min-h-screen bg-[#f6f8fc] grid place-items-center font-bold">Soru modülü yükleniyor...</div>}>
         <PartWholeGame
           profile={activeProfile}
@@ -1686,11 +1752,13 @@ if (screen === 'game_symmetry') {
           onProfileUpdated={refreshProfiles}
           onToggleVoice={handleToggleVoice}
         />
-      </Suspense>
+      </Suspense>,
+      'part_whole'
     );
   }
   if (screen === 'game_cipher') {
-    return (
+    return renderWithBoundary(
+      'game_cipher',
       <Suspense fallback={<div className="min-h-screen bg-[#f6f8fc] grid place-items-center font-bold">Oyun yükleniyor...</div>}>
       <CipherGame
         profile={activeProfile}
@@ -1701,7 +1769,8 @@ if (screen === 'game_symmetry') {
         onProfileUpdated={refreshProfiles}
         onToggleVoice={handleToggleVoice}
       />
-      </Suspense>
+      </Suspense>,
+      'cipher'
     );
   }
   if (
@@ -1717,7 +1786,8 @@ if (screen === 'game_symmetry') {
     screen === 'game_figure_ground'
   ) {
     const category = screen.replace('game_', '');
-    return (
+    return renderWithBoundary(
+      screen,
       <Suspense fallback={<div className="min-h-screen bg-[#f6f8fc] grid place-items-center font-bold">Modül yükleniyor...</div>}>
       <LogicGame
         key={`${activeProfile.id}_${category}`}
@@ -1730,7 +1800,8 @@ if (screen === 'game_symmetry') {
         onProfileUpdated={refreshProfiles}
         onToggleVoice={handleToggleVoice}
       />
-      </Suspense>
+      </Suspense>,
+      category
     );
   }
   // ==========================================
@@ -1858,7 +1929,8 @@ if (screen === 'game_symmetry') {
       question.category !== 'memory' ||
       (memoryPreview.key === currentMemoryKey && memoryPreview.hidden);
 
-    return (
+    return renderWithBoundary(
+      activeAdventureNode ? 'adventure_practice' : 'practice_matrix',
       <div className="min-h-[100dvh] bg-[#f6f8fc] px-2 pt-1.5 sm:p-5 pb-40 sm:pb-28 flex flex-col items-center">
         <AppScreenHelperBridge
           config={{
@@ -2108,7 +2180,8 @@ if (screen === 'game_symmetry') {
             questionKey={`practice:${tourLevel}:${tourIndex}:${question.id || tourIndex}`}
           />
         )}
-      </div>
+      </div>,
+      question.category || 'matrix'
     );
   }
 
@@ -2372,7 +2445,8 @@ if (screen === 'game_symmetry') {
       ? mistakeSelectedId === 'reviewed'
       : mistakeSelectedId === q.correctOptionId;
 
-    return (
+    return renderWithBoundary(
+      'review_mistakes',
       <div className="min-h-[100dvh] bg-rose-50/40 px-2 pt-1.5 sm:p-4 pb-40 sm:pb-28 flex flex-col items-center">
         <AppScreenHelperBridge
           config={{
@@ -2610,7 +2684,8 @@ if (screen === 'game_symmetry') {
             questionKey={`mistake:${mistakeIdx}:${q.id || mistakeIdx}`}
           />
         )}
-      </div>
+      </div>,
+      q.category || 'review'
     );
   }
 
@@ -2665,7 +2740,8 @@ if (screen === 'game_symmetry') {
   // EKRAN 8: BİLSEM DENEME SINAVI (MİNİ DENEME SERİSİ)
   // ==========================================
   if (screen === 'exam_running' && activeProfile) {
-    return (
+    return renderWithBoundary(
+      'exam_running',
       <Suspense
         fallback={
           <div className="min-h-screen bg-slate-50 grid place-items-center font-bold text-slate-600">
@@ -2692,7 +2768,8 @@ if (screen === 'game_symmetry') {
           }}
           onStartMistakeReview={startMistakeReview}
         />
-      </Suspense>
+      </Suspense>,
+      'mini_exam'
     );
   }
 

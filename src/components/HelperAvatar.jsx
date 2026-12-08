@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, AudioLines, Lightbulb, Volume2, VolumeX, X } from 'lucide-react';
 import { AnimatedAvatar } from './AnimatedAvatar';
-import { useHelperAvatar } from '../context/HelperAvatarContext';
+import { useHelperAvatar } from '../context/helperAvatarStore';
 import { voiceService } from '../services/voiceService';
 
 const MOOD_RING_CLASSES = {

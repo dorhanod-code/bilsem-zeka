@@ -17,6 +17,7 @@ import {
   SYMMETRY_COLORS,
   generateSymmetryTour,
 } from '../engines/symmetryEngine';
+import { healQuestionBatch } from '../utils/questionHealthGuard';
 import { storageService } from '../services/storageService';
 import { soundService } from '../services/soundService';
 import { voiceService } from '../services/voiceService';
@@ -28,7 +29,7 @@ import { scrollToTopInstant } from '../utils/scrollTop';
 import {
   useHelperAvatar,
   useHelperAvatarSession,
-} from '../context/HelperAvatarContext';
+} from '../context/helperAvatarStore';
 import { buildGuidingHint } from '../config/pedagogicalHelper';
 
 const TOUR_COUNT = 5;
@@ -144,7 +145,18 @@ export function SymmetryGame({
     clearScheduledTimeouts();
     voiceService.stop();
     if (voiceEnabled && !adventureMission) soundService.playClick();
-    const list = generateSymmetryTour(profileGrade, lvl, customCount);
+    const list = healQuestionBatch(
+      generateSymmetryTour(profileGrade, lvl, customCount),
+      () => generateSymmetryTour(profileGrade, lvl, 1)[0],
+      {
+        kind: 'symmetry',
+        screen: 'symmetry_game',
+        category: 'symmetry',
+        grade: profileGrade,
+        level: lvl,
+      },
+      3
+    );
     setLevel(lvl);
     setPuzzles(list);
     setIdx(0);

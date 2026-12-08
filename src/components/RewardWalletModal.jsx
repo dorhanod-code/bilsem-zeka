@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   X,
   Gift,
@@ -51,6 +51,14 @@ export function RewardWalletModal({
   const [parentUnlocked, setParentUnlocked] = useState(false);
   const [pinError, setPinError] = useState('');
   const [savedNotice, setSavedNotice] = useState(false);
+  const savedNoticeTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (savedNoticeTimerRef.current) {
+      window.clearTimeout(savedNoticeTimerRef.current);
+      savedNoticeTimerRef.current = null;
+    }
+  }, []);
 
   const tpl10 = getCouponTemplate(profile, 10);
   const tpl16 = getCouponTemplate(profile, 16);
@@ -125,7 +133,11 @@ export function RewardWalletModal({
       16: form16,
     });
     setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2200);
+    if (savedNoticeTimerRef.current) window.clearTimeout(savedNoticeTimerRef.current);
+    savedNoticeTimerRef.current = window.setTimeout(() => {
+      setSavedNotice(false);
+      savedNoticeTimerRef.current = null;
+    }, 2200);
   };
 
   return (

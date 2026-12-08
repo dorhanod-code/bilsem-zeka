@@ -10,7 +10,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { CipherQuestionBoard } from './CipherQuestionBoard';
-import { CipherText, cipherTextForSpeech } from './CipherSymbol';
+import { cipherTextForSpeech } from '../utils/cipherSpeech';
 import { MemoryCountdownBar } from './MemoryCountdownBar';
 import { VisualRuleCue } from './VisualRuleCue';
 import { StickyExamActionBar } from './StickyFeedbackBar';
@@ -34,7 +34,7 @@ import {
 import {
   useHelperAvatar,
   useHelperAvatarSession,
-} from '../context/HelperAvatarContext';
+} from '../context/helperAvatarStore';
 
 export function MiniExamRunner({
   profile,
@@ -535,11 +535,7 @@ export function MiniExamRunner({
             <>
               {!isFirstGrade && currentQuestion.promptText && (
                 <p className="text-center text-xs sm:text-base font-extrabold text-slate-800 leading-snug">
-                  {currentQuestion.category === 'cipher' ? (
-                    <CipherText text={currentQuestion.promptText} />
-                  ) : (
-                    currentQuestion.promptText
-                  )}
+                  {currentQuestion.promptText}
                 </p>
               )}
               <ExamVisualBoard visualData={currentQuestion.visualData} />

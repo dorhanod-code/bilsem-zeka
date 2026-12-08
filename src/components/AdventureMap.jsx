@@ -77,7 +77,7 @@ export function AdventureMap({
 }) {
   const scrollRef = useRef(null);
   const [activeChestModal, setActiveChestModal] = useState(null);
-  const [activeZoneId, setActiveZoneId] = useState(ADVENTURE_ZONES[0].id);
+  const [manualZone, setManualZone] = useState(null);
   const [lockedNotice, setLockedNotice] = useState(null);
 
   const unlockedStep = profile.adventureStep || 1;
@@ -105,13 +105,15 @@ export function AdventureMap({
   const pct = Math.round((completedCount / 16) * 100);
   const mistakesCount = Array.isArray(profile.mistakes) ? profile.mistakes.length : 0;
 
+  const activeZoneId =
+    manualZone?.step === activeNode.step ? manualZone.id : activeZone.id;
+
   // İlk açılışta haritayı öğrencinin bulunduğu durağa yumuşakça kaydır
   useEffect(() => {
-    setActiveZoneId(activeZone.id);
     if (!scrollRef.current) return;
     const targetScroll = Math.max(0, activeNode.y - 210);
     scrollRef.current.scrollTo({ top: targetScroll, behavior: 'smooth' });
-  }, [activeNode.step, activeNode.y, activeZone.id]);
+  }, [activeNode.step, activeNode.y]);
 
   // Tüm yol + tamamlanan yol segmenti
   const allPoints = ADVENTURE_NODES.map((n) => ({
@@ -123,7 +125,7 @@ export function AdventureMap({
   const completedPathD = buildSmoothPath(allPoints.slice(0, completedIdx));
 
   const scrollToZone = (zone) => {
-    setActiveZoneId(zone.id);
+    setManualZone({ step: activeNode.step, id: zone.id });
     if (!scrollRef.current) return;
     scrollRef.current.scrollTo({ top: zone.scrollY, behavior: 'smooth' });
   };
@@ -133,7 +135,7 @@ export function AdventureMap({
     const midY = scrollRef.current.scrollTop + 210;
     const found = ADVENTURE_ZONES.find((z) => midY >= z.yStart && midY < z.yEnd);
     if (found && found.id !== activeZoneId) {
-      setActiveZoneId(found.id);
+      setManualZone({ step: activeNode.step, id: found.id });
     }
   };
 

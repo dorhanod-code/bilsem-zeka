@@ -14,11 +14,12 @@ import {
   Volume2,
 } from 'lucide-react';
 import { CipherQuestionBoard } from './CipherQuestionBoard';
-import { cipherTextForSpeech } from './CipherSymbol';
+import { cipherTextForSpeech } from '../utils/cipherSpeech';
 import { VisualRuleCue } from './VisualRuleCue';
 import { MemoryCountdownBar } from './MemoryCountdownBar';
 import { StickyExamActionBar } from './StickyFeedbackBar';
 import { scrollToTopInstant } from '../utils/scrollTop';
+import { validateAndHealQuestion } from '../utils/questionHealthGuard';
 import {
   ExamCategoryReport,
   ExamExitConfirmModal,
@@ -44,7 +45,7 @@ import {
 import {
   useHelperAvatar,
   useHelperAvatarSession,
-} from '../context/HelperAvatarContext';
+} from '../context/helperAvatarStore';
 
 const COUNT_DESCRIPTIONS = {
   30: { label: 'Hızlı Prova', desc: 'Kısa süreyle sınav ısınması' },
@@ -192,9 +193,21 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
       if (includeWarmup) {
         setWarmupStep(0);
         setWarmupAudioTested(false);
-        setWarmupTapQuestion(generateMatrixQuestion(grade, 1));
+        setWarmupTapQuestion(
+          validateAndHealQuestion(
+            () => generateMatrixQuestion(grade, 1),
+            { screen: 'tablet_warmup', category: 'matrix', grade, level: 1 },
+            3
+          )
+        );
         setWarmupTapSubmitted(false);
-        setWarmupMemoryQuestion(generateVisualMemoryQuestion(grade, 1, 0));
+        setWarmupMemoryQuestion(
+          validateAndHealQuestion(
+            (attempt) => generateVisualMemoryQuestion(grade, 1, attempt * 5),
+            { screen: 'tablet_warmup', category: 'memory', grade, level: 1 },
+            3
+          )
+        );
         setWarmupMemoryHidden(false);
         setWarmupMemorySubmitted(false);
         setPhase('warmup');

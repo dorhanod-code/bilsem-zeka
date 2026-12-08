@@ -26,19 +26,33 @@ export function StickyFeedbackBar({
   questionKey = '',
 }) {
   const lockedRef = useRef(false);
+  const unlockTimerRef = useRef(null);
   const [expandedKey, setExpandedKey] = useState(null);
   const expanded = expandedKey === questionKey;
 
   useEffect(() => {
     lockedRef.current = false;
+    if (unlockTimerRef.current) {
+      window.clearTimeout(unlockTimerRef.current);
+      unlockTimerRef.current = null;
+    }
   }, [questionKey]);
+
+  useEffect(() => () => {
+    if (unlockTimerRef.current) {
+      window.clearTimeout(unlockTimerRef.current);
+      unlockTimerRef.current = null;
+    }
+  }, []);
 
   const handleNextClick = () => {
     if (lockedRef.current) return;
     lockedRef.current = true;
     onNext?.();
-    window.setTimeout(() => {
+    if (unlockTimerRef.current) window.clearTimeout(unlockTimerRef.current);
+    unlockTimerRef.current = window.setTimeout(() => {
       lockedRef.current = false;
+      unlockTimerRef.current = null;
     }, 350);
   };
 
@@ -125,17 +139,31 @@ export function StickyExamActionBar({
   questionKey = '',
 }) {
   const lockedRef = useRef(false);
+  const unlockTimerRef = useRef(null);
 
   useEffect(() => {
     lockedRef.current = false;
+    if (unlockTimerRef.current) {
+      window.clearTimeout(unlockTimerRef.current);
+      unlockTimerRef.current = null;
+    }
   }, [questionKey]);
+
+  useEffect(() => () => {
+    if (unlockTimerRef.current) {
+      window.clearTimeout(unlockTimerRef.current);
+      unlockTimerRef.current = null;
+    }
+  }, []);
 
   const handleConfirmClick = () => {
     if (disabled || lockedRef.current) return;
     lockedRef.current = true;
     onConfirm?.();
-    window.setTimeout(() => {
+    if (unlockTimerRef.current) window.clearTimeout(unlockTimerRef.current);
+    unlockTimerRef.current = window.setTimeout(() => {
       lockedRef.current = false;
+      unlockTimerRef.current = null;
     }, 350);
   };
 

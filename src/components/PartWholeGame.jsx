@@ -7,6 +7,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { generatePartWholeTour } from '../engines/partWholeEngine';
+import { healQuestionBatch } from '../utils/questionHealthGuard';
 import { PartWholeAnswerVisual, PartWholeQuestionVisual } from './PartWholeQuestionVisual';
 import { VisualRuleCue } from './VisualRuleCue';
 import { GameHeader } from './GameHeader';
@@ -23,7 +24,7 @@ import { FlagQuestionButton } from './FlagQuestionButton';
 import {
   useHelperAvatar,
   useHelperAvatarSession,
-} from '../context/HelperAvatarContext';
+} from '../context/helperAvatarStore';
 import { buildGuidingHint } from '../config/pedagogicalHelper';
 
 const LEVEL_INFO = getTestLevelInfo('part_whole');
@@ -66,7 +67,12 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated, onToggleVoice
 
   const startLevel = (lvl) => {
     voiceService.stop();
-    const list = generatePartWholeTour(profile.grade, lvl, 10);
+    const list = healQuestionBatch(
+      generatePartWholeTour(profile.grade, lvl, 10),
+      () => generatePartWholeTour(profile.grade, lvl, 1)[0],
+      { screen: 'part_whole_game', category: 'part_whole', grade: profile.grade, level: lvl },
+      3
+    );
     setLevel(lvl);
     setQuestions(list);
     setIndex(0);

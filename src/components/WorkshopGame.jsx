@@ -22,6 +22,7 @@ import {
   WORKSHOP_LEVEL_INFO,
   makeWorkshopRound,
 } from '../engines/workshopEngine';
+import { validateAndHealQuestion } from '../utils/questionHealthGuard';
 import { getGradeLabel } from '../config/gradeRules';
 import { FlagQuestionButton } from './FlagQuestionButton';
 import { ShapeSvg } from './ShapeSvg';
@@ -30,7 +31,7 @@ import { scrollToTopInstant } from '../utils/scrollTop';
 import {
   useHelperAvatar,
   useHelperAvatarSession,
-} from '../context/HelperAvatarContext';
+} from '../context/helperAvatarStore';
 import { buildGuidingHint } from '../config/pedagogicalHelper';
 
 const AUDIO_STIMULUS_WORKSHOPS = new Set(['rhythm_repeat', 'auditory_memory', 'melody_ear']);
@@ -379,7 +380,17 @@ export function WorkshopGame({
     setAudioReplaysUsed(0);
     setMelodyCursor({ phrase: null, index: -1 });
 
-    const next = makeWorkshopRound(gameId, profileGrade, lvl, index);
+    const next = validateAndHealQuestion(
+      (attempt) => makeWorkshopRound(gameId, profileGrade, lvl, index + attempt * 7),
+      {
+        kind: 'workshop',
+        screen: 'workshop_game',
+        category: gameId,
+        grade: profileGrade,
+        level: lvl,
+      },
+      3
+    );
     setRound(next);
     setSelected([]);
     setInput('');
@@ -790,7 +801,7 @@ export function WorkshopGame({
 
           <div className="bg-orange-50 border border-orange-200 rounded-2xl p-4 text-sm text-orange-950 font-medium">
             Her seviyede <strong>{roundCount} benzersiz tur</strong> tamamla. Sonraki seviyenin kilidini açmak için en az{' '}
-            <strong>4 doğru (%80)</strong> yapmalısın.
+            <strong>{Math.ceil(roundCount * 0.8)} doğru (%80)</strong> yapmalısın.
           </div>
 
           <div className="space-y-3">
@@ -900,7 +911,7 @@ export function WorkshopGame({
                 ? `🎉 Tebrikler! Seviye ${summary.nextLevel} kilidi açıldı (+${summary.bonusStars || 0} ⭐ bonus)!`
                 : summary.passed
                 ? `Harika performans! (+${summary.bonusStars || 0} ⭐ bonus)`
-                : 'Sonraki seviyeyi açmak için 5 turdan en az 4 doğru yapmalısın.'}
+                : `Sonraki seviyeyi açmak için ${summary.total || roundCount} turdan en az ${Math.ceil((summary.total || roundCount) * 0.8)} doğru yapmalısın.`}
             </p>
           </div>
 

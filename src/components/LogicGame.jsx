@@ -7,7 +7,8 @@ import {
   Star,
   Volume2,
 } from 'lucide-react';
-import { generateLogicTour } from '../engines/logicEngine';
+import { generateLogicTour, makeLogicQuestion } from '../engines/logicEngine';
+import { healQuestionBatch } from '../utils/questionHealthGuard';
 import { VisualAnswer, VisualQuestionBoard } from './VisualQuestionBoard';
 import { VisualRuleCue } from './VisualRuleCue';
 import { FlagQuestionButton } from './FlagQuestionButton';
@@ -25,7 +26,7 @@ import SpeedModeToggle from './SpeedModeToggle';
 import {
   useHelperAvatar,
   useHelperAvatarSession,
-} from '../context/HelperAvatarContext';
+} from '../context/helperAvatarStore';
 import { buildGuidingHint } from '../config/pedagogicalHelper';
 
 const MODULES = {
@@ -44,9 +45,15 @@ const MODULES = {
 export function LogicGame({ profile, category, onBack, onProfileUpdated, onToggleVoice }) {
   const speedSeconds = GRADE_RULES[profile.grade]?.timePerQuestionSec || 45;
   const [level, setLevel] = useState(() => profile.stats?.[category]?.unlockedLevel || 1);
-  const [questions, setQuestions] = useState(() =>
-    generateLogicTour(category, profile.grade, 10, profile.stats?.[category]?.unlockedLevel || 1)
-  );
+  const [questions, setQuestions] = useState(() => {
+    const initialLevel = profile.stats?.[category]?.unlockedLevel || 1;
+    return healQuestionBatch(
+      generateLogicTour(category, profile.grade, 10, initialLevel),
+      (idx, attempt) => makeLogicQuestion(category, profile.grade, idx + attempt * 11, initialLevel),
+      { screen: 'logic_game', category, grade: profile.grade, level: initialLevel },
+      3
+    );
+  });
   const [index, setIndex] = useState(0);
   const [selectedId, setSelectedId] = useState(null);
   const [correctCount, setCorrectCount] = useState(0);
@@ -105,7 +112,14 @@ export function LogicGame({ profile, category, onBack, onProfileUpdated, onToggl
     voiceService.stop();
     if (profile.voiceEnabled) soundService.playClick();
     setLevel(nextLevel);
-    setQuestions(generateLogicTour(category, profile.grade, 10, nextLevel));
+    setQuestions(
+      healQuestionBatch(
+        generateLogicTour(category, profile.grade, 10, nextLevel),
+        (idx, attempt) => makeLogicQuestion(category, profile.grade, idx + attempt * 11, nextLevel),
+        { screen: 'logic_game', category, grade: profile.grade, level: nextLevel },
+        3
+      )
+    );
     setIndex(0);
     setSelectedId(null);
     setCorrectCount(0);
