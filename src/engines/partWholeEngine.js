@@ -146,72 +146,102 @@ function unionSlices(first, second) {
 
 function combineSlices(first, second, operation) {
   if (operation === 'xor') {
-    return [...first.filter((slice) => !second.includes(slice)), ...second.filter((slice) => !first.includes(slice))]
-      .sort((a, b) => a - b);
+    return [
+      ...first.filter((slice) => !second.includes(slice)),
+      ...second.filter((slice) => !first.includes(slice)),
+    ].sort((a, b) => a - b);
   }
   return unionSlices(first, second);
 }
 
+function normalizeSlices(slices) {
+  return [...new Set((slices || []).filter((s) => s >= 0 && s <= 3))].sort((a, b) => a - b);
+}
+
 function makePartPair(firstCount, secondCount, operation) {
-  for (let attempt = 0; attempt < 32; attempt += 1) {
-    const first = shuffle([0, 1, 2, 3]).slice(0, firstCount);
-    const second = shuffle([0, 1, 2, 3]).slice(0, secondCount);
+  for (let attempt = 0; attempt < 36; attempt += 1) {
+    const first = normalizeSlices(shuffle([0, 1, 2, 3]).slice(0, firstCount));
+    const second = normalizeSlices(shuffle([0, 1, 2, 3]).slice(0, secondCount));
     const result = combineSlices(first, second, operation);
     const hasSharedSlice = first.some((slice) => second.includes(slice));
-    if (operation !== 'xor' || (result.length > 0 && hasSharedSlice)) {
+    if (operation === 'xor') {
+      if (result.length > 0 && hasSharedSlice) {
+        return { first, second, result };
+      }
+    } else if (result.length > Math.max(first.length, second.length) || (!hasSharedSlice && result.length > 0)) {
       return { first, second, result };
     }
   }
 
   const first = Array.from({ length: firstCount }, (_, index) => index);
-  const second = [
-    first[0],
-    ...Array.from({ length: secondCount - 1 }, (_, index) => (index + firstCount) % 4),
-  ];
-  return { first, second, result: combineSlices(first, second, operation) };
+  const second = operation === 'xor'
+    ? [
+        first[0],
+        ...Array.from({ length: Math.max(1, secondCount - 1) }, (_, index) => (index + firstCount) % 4),
+      ]
+    : Array.from({ length: secondCount }, (_, index) => (index + firstCount) % 4);
+  const normFirst = normalizeSlices(first);
+  const normSecond = normalizeSlices(second);
+  return { first: normFirst, second: normSecond, result: combineSlices(normFirst, normSecond, operation) };
 }
 
-function makeDistinctDistractors(answerSlices, row, col, optionCount) {
-  const candidates = [
-    [...answerSlices].reverse(),
-    [row],
-    [col],
-    [row, (col + 1) % 4],
-    [0, 1],
-    [1, 2],
-    [2, 3],
-    [0, 3],
-    [0, 2],
-    [1, 3],
-    [0, 1, 2],
-    [1, 2, 3],
+function makeDistinctDistractors(answerSlices, firstSlices, secondSlices, operation, optionCount) {
+  const answer = normalizeSlices(answerSlices);
+  const answerKey = answer.join(',');
+  const complement = [0, 1, 2, 3].filter((s) => !answer.includes(s));
+
+  // Güçlü BİLSEM yakın-çeldiricileri: yanlış işlem (XOR vs birleşim), tek kaynak parça, 1 dilim kaydırma/eksiltme
+  const nearMissCandidates = [
+    operation === 'xor' ? unionSlices(firstSlices, secondSlices) : combineSlices(firstSlices, secondSlices, 'xor'),
+    normalizeSlices(firstSlices),
+    normalizeSlices(secondSlices),
+    normalizeSlices(answer.map((s) => (s + 1) % 4)),
+    normalizeSlices(answer.map((s) => (s + 2) % 4)),
+    complement,
   ];
-  const answerKey = answerSlices.join(',');
+
+  // +1 veya -1 dilim yakın çeldiricileri
+  for (let s = 0; s < 4; s += 1) {
+    if (!answer.includes(s)) {
+      nearMissCandidates.push(normalizeSlices([...answer, s]));
+    } else if (answer.length > 1) {
+      nearMissCandidates.push(answer.filter((x) => x !== s));
+    }
+  }
+
+  const fallbackPool = [
+    [0], [1], [2], [3],
+    [0, 1], [1, 2], [2, 3], [0, 3], [0, 2], [1, 3],
+    [0, 1, 2], [1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2, 3],
+  ];
+
   const used = new Set([answerKey]);
   const result = [];
 
-  for (const slices of shuffle(candidates)) {
-    const normalized = [...new Set(slices)].sort((a, b) => a - b);
+  const tryPush = (raw) => {
+    const normalized = normalizeSlices(raw);
+    if (normalized.length === 0) return;
     const key = normalized.join(',');
     if (!used.has(key)) {
       used.add(key);
       result.push(normalized);
     }
+  };
+
+  // Önce en güçlü 2 yakın-çeldiriciyi (yanlış işlem / tek kaynak), ardından kalanları karıştırarak seç
+  nearMissCandidates.slice(0, 3).forEach((cand) => {
+    if (result.length < optionCount - 1) tryPush(cand);
+  });
+  for (const cand of shuffle(nearMissCandidates.slice(3))) {
     if (result.length >= optionCount - 1) break;
+    tryPush(cand);
+  }
+  for (const cand of shuffle(fallbackPool)) {
+    if (result.length >= optionCount - 1) break;
+    tryPush(cand);
   }
 
-  let slice = 0;
-  while (result.length < optionCount - 1) {
-    const normalized = [slice % 4];
-    const key = normalized.join(',');
-    if (!used.has(key)) {
-      used.add(key);
-      result.push(normalized);
-    }
-    slice += 1;
-  }
-
-  return result;
+  return result.slice(0, optionCount - 1);
 }
 
 /**
@@ -219,16 +249,21 @@ function makeDistinctDistractors(answerSlices, row, col, optionCount) {
  * Sürekli bir Raven geometrik halısından tek bir kare kesilir; çocuk kesilen
  * parçayı döndürmeden/aynalama yapmadan kenar devamlılığına bakarak seçer.
  */
-function makeMosaicCompletionQuestion(grade, level, index, optionCount) {
-  const gridSize = level >= 3 ? 3 : 2;
-  const family = MOSAIC_FAMILIES[(index + level * 2 + Math.floor(Math.random() * MOSAIC_FAMILIES.length)) % MOSAIC_FAMILIES.length];
+function makeMosaicCompletionQuestion(grade, level, index, optionCount, preferredFamily = null) {
+  const gridSize = grade === 1
+    ? (level >= 4 ? 3 : 2)
+    : grade === 2
+      ? (level >= 3 ? 3 : 2)
+      : (level >= 2 ? 3 : 2);
+  const family = preferredFamily
+    || MOSAIC_FAMILIES[(index + level * 2 + Math.floor(Math.random() * MOSAIC_FAMILIES.length)) % MOSAIC_FAMILIES.length];
   const palette = MOSAIC_PALETTES[(index + grade + level + Math.floor(Math.random() * MOSAIC_PALETTES.length)) % MOSAIC_PALETTES.length];
   const [primary, secondary, accent] = palette;
   const variant = (index + level) % 2;
 
   // Yalnızca köşe kareleri seçilir: merkez yönü tek olduğu için 0°/90°/180°/270° döndürmeler %100 görsel olarak farklıdır
   const missingSpots = gridSize === 2
-    ? (level === 1 ? [[1, 1]] : [[1, 1], [0, 1], [1, 0], [0, 0]])
+    ? (grade === 1 && level === 1 ? [[1, 1]] : [[1, 1], [0, 1], [1, 0], [0, 0]])
     : [[2, 2], [0, 2], [2, 0], [0, 0]];
   const [missingRow, missingCol] = missingSpots[(index + Math.floor(Math.random() * missingSpots.length)) % missingSpots.length];
 
@@ -254,8 +289,8 @@ function makeMosaicCompletionQuestion(grade, level, index, optionCount) {
   const swapPA = { ...correctTile, primary: accent, accent: primary };
   const swapSA = { ...correctTile, secondary: accent, accent: secondary };
 
-  // L1-2: renk takası + belirgin 180°/90° dönüş; L3-5: tüm 90°/180°/270° dönüşler + ince renk takası
-  const prioritized = level <= 2
+  // 1. Sınıf L1-2: belirgin renk takası + 180°/90° dönüş; üst sınıflar/seviyeler: tüm 90°/180°/270° dönüşler + ince renk takası
+  const prioritized = (grade === 1 && level <= 2) || level === 1
     ? [swapPS, rot180, rot90, swapPA, rot270, swapSA]
     : [rot90, rot180, rot270, swapPS, swapPA, swapSA];
 
@@ -345,16 +380,15 @@ function shapeKey(cells) {
 
 function makePolyominoQuestion(grade, level, index, optionCount) {
   const pieceColorOffset = Math.floor(Math.random() * COLORS.length);
-  // Seviye 1-2: 2 parçalı sade yapboz; Seviye 3: karışık; Seviye 4-5: 3 parçalı ileri yapboz ağırlıklı
-  const eligible = level <= 2
+  // 1. Sınıf: 2 parçalı somut yapboz (L1-4); 2. Sınıf: L1-2 iki parçalı, L3+ karışık; 3-4. Sınıf: L3+ üç parçalı ağırlıklı
+  const eligible = (grade === 1 && level <= 4) || level <= 2
     ? POLYOMINO_TEMPLATES.filter((t) => t.pieces.length === 2)
-    : level >= 4
+    : (grade >= 3 && level >= 3) || level >= 4
       ? POLYOMINO_TEMPLATES.filter((t) => t.pieces.length === 3)
       : POLYOMINO_TEMPLATES;
   const template = eligible[(Math.floor(Math.random() * eligible.length) + index + level) % eligible.length];
 
-  const baseCells = normalizeCells(template.positioned.flat());
-  const answerCells = baseCells;
+  const answerCells = normalizeCells(template.positioned.flat());
 
   const candidates = [
     transformCells(answerCells, 1),
@@ -362,7 +396,7 @@ function makePolyominoQuestion(grade, level, index, optionCount) {
     transformCells(answerCells, 3),
     transformCells(answerCells, 4),
     transformCells(answerCells, 0),
-    normalizeCells(answerCells.slice(1)),
+    ...(answerCells.length > 2 ? [normalizeCells(answerCells.slice(1))] : []),
   ];
 
   const answerKey = shapeKey(answerCells);
@@ -370,7 +404,7 @@ function makePolyominoQuestion(grade, level, index, optionCount) {
   const seen = new Set([answerKey]);
   candidates.forEach((cells) => {
     const key = shapeKey(cells);
-    if (!seen.has(key)) {
+    if (!seen.has(key) && cells.length > 0) {
       seen.add(key);
       wrong.push(cells);
     }
@@ -432,164 +466,247 @@ function makePolyominoQuestion(grade, level, index, optionCount) {
   };
 }
 
+function makeSliceQuestion(grade, level, index, optionCount) {
+  const size = grade === 1 ? 2 : grade === 2 && level <= 3 ? 2 : 3;
+  const sourceColor = COLORS[(index + level + Math.floor(Math.random() * COLORS.length)) % COLORS.length];
+  // 1. sınıfta veya Seviye 1-2'de yalnızca birleştirme; 2-4. sınıf Seviye 3+ XOR açılır
+  const operation = grade > 1 && level >= 3 && (index + level) % 2 === 0 ? 'xor' : 'union';
+
+  let grid;
+  let answerSlices;
+  let refFirst;
+  let refSecond;
+
+  if (size === 2) {
+    const pieceCount = grade === 1 && level <= 2 ? 1 : 2;
+    const pair = makePartPair(pieceCount, pieceCount, operation);
+    refFirst = pair.first;
+    refSecond = pair.second;
+    answerSlices = pair.result;
+    grid = [
+      [
+        { kind: 'quad', slices: [], color: sourceColor },
+        { kind: 'quad', slices: pair.first, color: sourceColor },
+      ],
+      [
+        { kind: 'quad', slices: pair.second, color: sourceColor },
+        null,
+      ],
+    ];
+  } else {
+    const firstCount = level >= 4 || grade === 4 ? 2 : 1;
+    const topPair = makePartPair(firstCount, 2, operation);
+    const middlePair = makePartPair(firstCount, 2, operation);
+    const bottomPair = makePartPair(firstCount, 2, operation);
+    refFirst = bottomPair.first;
+    refSecond = bottomPair.second;
+    answerSlices = bottomPair.result;
+    grid = [
+      [
+        { kind: 'quad', slices: topPair.first, color: sourceColor },
+        { kind: 'quad', slices: topPair.second, color: sourceColor },
+        { kind: 'quad', slices: topPair.result, color: sourceColor },
+      ],
+      [
+        { kind: 'quad', slices: middlePair.first, color: sourceColor },
+        { kind: 'quad', slices: middlePair.second, color: sourceColor },
+        { kind: 'quad', slices: middlePair.result, color: sourceColor },
+      ],
+      [
+        { kind: 'quad', slices: bottomPair.first, color: sourceColor },
+        { kind: 'quad', slices: bottomPair.second, color: sourceColor },
+        null,
+      ],
+    ];
+  }
+
+  const ruleExample = grade === 2 && operation === 'xor'
+    ? { first: [0, 1], second: [1, 2], result: [0, 2], color: sourceColor }
+    : null;
+
+  const wrongSlices = makeDistinctDistractors(answerSlices, refFirst, refSecond, operation, optionCount);
+  const allOptions = shuffle([
+    { isCorrect: true, slices: answerSlices },
+    ...wrongSlices.map((slices) => ({ isCorrect: false, slices })),
+  ]);
+  let correctOptionId = 'A';
+  const options = allOptions.map((option, optionIdx) => {
+    const id = OPTION_IDS[optionIdx];
+    if (option.isCorrect) correctOptionId = id;
+    return {
+      id,
+      kind: 'quad',
+      slices: option.slices,
+      color: sourceColor,
+    };
+  });
+
+  return {
+    id: `pw_${grade}_${level}_${index}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+    category: 'part_whole',
+    grade,
+    difficulty: level,
+    level,
+    ruleType: operation === 'xor' ? 'part_xor' : 'part_union',
+    audioKey: operation === 'xor' ? 'prompt_part_xor' : 'prompt_part_union',
+    promptText: operation === 'xor'
+      ? 'Ortak dilimleri sil. Farklı kalan parçalar hangi seçenekte?'
+      : 'Parçaları birleştirerek eksik sağ alt parçayı bul.',
+    voiceText: operation === 'xor'
+      ? 'Ortak dilimleri yok say. Farklı kalan parçaları bul.'
+      : 'Birleşen parçaların dilimlerini inceleyip eksik parçayı seç.',
+    visualData: {
+      layout: 'part_whole',
+      gridSize: size,
+      grid,
+      ...(ruleExample ? { ruleExample } : {}),
+    },
+    options,
+    correctOptionId,
+    questionData: { mode: 'slices', operation, answerSlices },
+    explanation: operation === 'xor'
+      ? `İlk iki parçadaki ortak dilimler iptal olur; farklı kalan ${answerSlices.length} dilimi seç.`
+      : size === 2
+        ? 'Sağ üst ve sol alt parçaların dilimleri birleştirilince eksik sağ alt parça oluşur.'
+        : 'Her satırda ilk iki parçayı birleştirerek üçüncü parçayı oluştur. Eksik parça aynı kuralı izler.',
+  };
+}
+
+function optionCanonicalKey(opt) {
+  if (!opt) return '';
+  if (opt.kind === 'quad') {
+    return `quad:${normalizeSlices(opt.slices).join(',')}:${opt.color || ''}`;
+  }
+  const vd = opt.visualData;
+  if (!vd) return '';
+  if (vd.kind === 'mosaic_piece') {
+    return `mosaic:${vd.family}:${vd.gridSize}:${vd.tileRow}:${vd.tileCol}:${vd.tileRotation}:${Boolean(vd.tileFlipX)}:${vd.primary}:${vd.secondary}:${vd.accent}:${vd.variant}`;
+  }
+  if (vd.kind === 'polyomino') {
+    const cells = (vd.cells || []).map((c) => `${c.row},${c.column}`).sort().join('|');
+    return `poly:${vd.gridSize}:${cells}`;
+  }
+  return JSON.stringify(vd);
+}
+
+export function validatePartWholeQuestion(question, expectedOptionCount) {
+  if (!question || !Array.isArray(question.options) || !question.visualData) return false;
+  if (expectedOptionCount && question.options.length !== expectedOptionCount) return false;
+  const correctOptions = question.options.filter((opt) => opt.id === question.correctOptionId);
+  if (correctOptions.length !== 1) return false;
+
+  const keys = question.options.map(optionCanonicalKey);
+  if (keys.some((k) => !k) || new Set(keys).size !== keys.length) return false;
+
+  const { layout } = question.visualData;
+  if (layout === 'mosaic') {
+    const board = question.visualData.board;
+    if (!board || board.kind !== 'mosaic_pattern') return false;
+    const maxIdx = (board.gridSize || 2) - 1;
+    const isCorner = (board.missingRow === 0 || board.missingRow === maxIdx)
+      && (board.missingCol === 0 || board.missingCol === maxIdx);
+    if (!isCorner) return false;
+    const exactMatches = question.options.filter((opt) => {
+      const vd = opt.visualData;
+      return vd?.kind === 'mosaic_piece'
+        && !vd.tileFlipX
+        && vd.tileRotation === 0
+        && vd.tileRow === board.missingRow
+        && vd.tileCol === board.missingCol
+        && vd.primary === board.primary
+        && vd.secondary === board.secondary
+        && vd.accent === board.accent;
+    });
+    return exactMatches.length === 1 && exactMatches[0].id === question.correctOptionId;
+  }
+
+  if (layout === 'polyomino') {
+    const pieces = question.visualData.pieces || [];
+    if (pieces.length < 2) return false;
+    const answerCells = question.questionData?.answerCells;
+    if (!Array.isArray(answerCells) || answerCells.length === 0) return false;
+    const ansKey = shapeKey(answerCells);
+    const matches = question.options.filter((opt) => {
+      const cells = opt.visualData?.cells || [];
+      if (cells.length === 0) return false;
+      const normalized = cells.map((c) => [c.row, c.column]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      return shapeKey(normalized) === ansKey;
+    });
+    return matches.length === 1 && matches[0].id === question.correctOptionId;
+  }
+
+  if (layout === 'part_whole') {
+    const flat = (question.visualData.grid || []).flat();
+    const nullCount = flat.filter((cell) => cell === null).length;
+    if (nullCount !== 1) return false;
+    const ansSlices = normalizeSlices(question.questionData?.answerSlices);
+    if (ansSlices.length === 0) return false;
+    const ansKey = ansSlices.join(',');
+    const matches = question.options.filter(
+      (opt) => opt.kind === 'quad' && normalizeSlices(opt.slices).join(',') === ansKey
+    );
+    return matches.length === 1 && matches[0].id === question.correctOptionId;
+  }
+
+  return false;
+}
+
+function makeDeterministicFallback(grade, level, index, optionCount) {
+  const family = MOSAIC_FAMILIES[index % MOSAIC_FAMILIES.length];
+  return makeMosaicCompletionQuestion(grade, level, index, optionCount, family);
+}
+
 export function generatePartWholeTour(grade = 1, level = 1, count = 10) {
   const normalizedGrade = Math.min(4, Math.max(1, Number(grade) || 1));
   const normalizedLevel = Math.min(5, Math.max(1, Number(level) || 1));
-  const size = normalizedGrade <= 2 && normalizedLevel <= 3 ? 2 : normalizedGrade === 1 ? 2 : 3;
   const optionCount = normalizedGrade <= 2 ? 4 : 5;
   const questions = [];
   const signatures = new Set();
-  let duplicateAttempts = 0;
+  const usedMosaicFamilies = new Set();
+
+  // Ardışık tekrar üretmeyen dengeli 5'li döngü (Mozaik %40, Dilimler %40, Yapboz %20-40)
+  const modeCycle = normalizedLevel === 1
+    ? ['mosaic', 'slices', 'polyomino', 'mosaic', 'slices']
+    : ['mosaic', 'polyomino', 'slices', 'mosaic', 'slices'];
+
+  const MAX_RETRIES_PER_SLOT = 24;
 
   for (let i = 0; i < count; i += 1) {
-    // 5 seviyeli kademeli dağılım:
-    // L1: Mozaik + Birleştirme dilimleri + 2'li Yapboz (XOR yok)
-    // L2+: Mozaik (en güçlü MEB becerisi %40) + Dilimler + Yapboz
-    const modeCycle = normalizedLevel === 1
-      ? ['mosaic', 'slices', 'polyomino', 'mosaic', 'slices']
-      : ['mosaic', 'polyomino', 'slices', 'mosaic', 'slices'];
     const mode = modeCycle[(i + normalizedLevel - 1) % modeCycle.length];
+    let accepted = null;
 
-    if (mode === 'mosaic') {
-      const candidate = makeMosaicCompletionQuestion(normalizedGrade, normalizedLevel, i, optionCount);
-      const sig = `mosaic|${candidate.questionData.family}|${candidate.questionData.gridSize}|${candidate.questionData.missingRow}|${candidate.questionData.missingCol}|${candidate.visualData.board.primary}`;
-      if (signatures.has(sig) && duplicateAttempts < 40) {
-        duplicateAttempts += 1;
-        i -= 1;
-        continue;
+    for (let attempt = 0; attempt < MAX_RETRIES_PER_SLOT; attempt += 1) {
+      let candidate;
+      let sig;
+
+      if (mode === 'mosaic') {
+        const freshFamilies = MOSAIC_FAMILIES.filter((f) => !usedMosaicFamilies.has(f));
+        const pool = freshFamilies.length > 0 ? freshFamilies : MOSAIC_FAMILIES;
+        const pickedFamily = pool[(i + attempt + normalizedLevel) % pool.length];
+        candidate = makeMosaicCompletionQuestion(normalizedGrade, normalizedLevel, i + attempt, optionCount, pickedFamily);
+        sig = `mosaic|${candidate.questionData.family}|${candidate.questionData.gridSize}|${candidate.questionData.missingRow}|${candidate.questionData.missingCol}|${candidate.visualData.board.primary}`;
+      } else if (mode === 'polyomino') {
+        candidate = makePolyominoQuestion(normalizedGrade, normalizedLevel, i + attempt, optionCount);
+        sig = `poly|${shapeKey(candidate.questionData.answerCells)}`;
+      } else {
+        candidate = makeSliceQuestion(normalizedGrade, normalizedLevel, i + attempt, optionCount);
+        sig = `slices|${candidate.visualData.gridSize}|${candidate.questionData.operation}|${JSON.stringify(candidate.visualData.grid)}|${candidate.questionData.answerSlices.join('-')}`;
       }
-      duplicateAttempts = 0;
+
+      if (!validatePartWholeQuestion(candidate, optionCount)) continue;
+      if (signatures.has(sig) && attempt < MAX_RETRIES_PER_SLOT - 4) continue;
+
       signatures.add(sig);
-      questions.push(candidate);
-      continue;
+      if (mode === 'mosaic') usedMosaicFamilies.add(candidate.questionData.family);
+      accepted = candidate;
+      break;
     }
 
-    if (mode === 'polyomino') {
-      const candidate = makePolyominoQuestion(normalizedGrade, normalizedLevel, i, optionCount);
-      const sig = `poly|${shapeKey(candidate.questionData.answerCells)}`;
-      if (signatures.has(sig) && duplicateAttempts < 25) {
-        duplicateAttempts += 1;
-        i -= 1;
-        continue;
-      }
-      duplicateAttempts = 0;
-      signatures.add(sig);
-      questions.push(candidate);
-      continue;
+    if (!accepted) {
+      accepted = makeDeterministicFallback(normalizedGrade, normalizedLevel, i, optionCount);
     }
 
-    let grid;
-    let answerSlices;
-    const sourceColor = COLORS[(i + normalizedLevel) % COLORS.length];
-    // Seviye 1-2 veya 1. sınıfta sadece birleştirme; Seviye 3+ (2-4. sınıf) XOR açılır
-    const operation = normalizedGrade > 1 && normalizedLevel >= 3 && (i + normalizedLevel) % 2 === 0 ? 'xor' : 'union';
-
-    if (size === 2) {
-      const pieceCount = normalizedGrade === 1 && normalizedLevel <= 2 ? 1 : 2;
-      const pair = makePartPair(pieceCount, pieceCount, operation);
-      answerSlices = pair.result;
-      grid = [
-        [
-          { kind: 'quad', slices: [], color: sourceColor },
-          { kind: 'quad', slices: pair.first, color: sourceColor },
-        ],
-        [
-          { kind: 'quad', slices: pair.second, color: sourceColor },
-          null,
-        ],
-      ];
-    } else {
-      const firstCount = normalizedLevel >= 4 || normalizedGrade === 4 ? 2 : 1;
-      const topPair = makePartPair(firstCount, 2, operation);
-      const middlePair = makePartPair(firstCount, 2, operation);
-      const bottomPair = makePartPair(firstCount, 2, operation);
-      answerSlices = bottomPair.result;
-      grid = [
-        [
-          { kind: 'quad', slices: topPair.first, color: sourceColor },
-          { kind: 'quad', slices: topPair.second, color: sourceColor },
-          { kind: 'quad', slices: topPair.result, color: sourceColor },
-        ],
-        [
-          { kind: 'quad', slices: middlePair.first, color: sourceColor },
-          { kind: 'quad', slices: middlePair.second, color: sourceColor },
-          { kind: 'quad', slices: middlePair.result, color: sourceColor },
-        ],
-        [
-          { kind: 'quad', slices: bottomPair.first, color: sourceColor },
-          { kind: 'quad', slices: bottomPair.second, color: sourceColor },
-          null,
-        ],
-      ];
-    }
-
-    const ruleExample = normalizedGrade === 2 && operation === 'xor'
-      ? { first: [0, 1], second: [1, 2], result: [0, 2], color: sourceColor }
-      : null;
-    const signature = `${size}|${operation}|${JSON.stringify(grid)}|${answerSlices.join('-')}`;
-    if (signatures.has(signature)) {
-      duplicateAttempts += 1;
-      if (duplicateAttempts > 100) {
-        throw new Error(`Parça-bütün turunda ${count} benzersiz soru üretilemedi.`);
-      }
-      i -= 1;
-      continue;
-    }
-    duplicateAttempts = 0;
-    signatures.add(signature);
-
-    const wrongSlices = makeDistinctDistractors(
-      answerSlices,
-      i % 4,
-      (i + normalizedLevel) % 4,
-      optionCount
-    );
-    const allOptions = shuffle([
-      { isCorrect: true, slices: answerSlices },
-      ...wrongSlices.map((slices) => ({ isCorrect: false, slices })),
-    ]);
-    const letters = ['A', 'B', 'C', 'D', 'E'];
-    let correctOptionId = 'A';
-    const options = allOptions.map((option, optionIdx) => {
-      const id = letters[optionIdx];
-      if (option.isCorrect) correctOptionId = id;
-      return {
-        id,
-        kind: 'quad',
-        slices: option.slices,
-        color: sourceColor,
-      };
-    });
-
-    questions.push({
-      id: `pw_${normalizedGrade}_${normalizedLevel}_${i}_${Date.now()}`,
-      category: 'part_whole',
-      grade: normalizedGrade,
-      difficulty: normalizedLevel,
-      level: normalizedLevel,
-      ruleType: operation === 'xor' ? 'part_xor' : 'part_union',
-      audioKey: operation === 'xor' ? 'prompt_part_xor' : 'prompt_part_union',
-      promptText: operation === 'xor'
-        ? 'Ortak dilimleri sil. Farklı kalan parçalar hangi seçenekte?'
-        : 'Parçaları birleştirerek eksik sağ alt parçayı bul.',
-      voiceText: operation === 'xor'
-        ? 'Ortak dilimleri yok say. Farklı kalan parçaları bul.'
-        : 'Birleşen parçaların dilimlerini inceleyip eksik parçayı seç.',
-      visualData: {
-        layout: 'part_whole',
-        gridSize: size,
-        grid,
-        ...(ruleExample ? { ruleExample } : {}),
-      },
-      options,
-      correctOptionId,
-      questionData: { mode: 'slices', operation, answerSlices },
-      explanation: operation === 'xor'
-        ? `İlk iki parçadaki ortak dilimler iptal olur; farklı kalan ${answerSlices.length} dilimi seç.`
-        : size === 2
-          ? 'Sağ üst ve sol alt parçaların dilimleri birleştirilince eksik sağ alt parça oluşur.'
-          : 'Her satırda ilk iki parçayı birleştirerek üçüncü parçayı oluştur. Eksik parça aynı kuralı izler.',
-    });
+    questions.push(accepted);
   }
 
   return questions;

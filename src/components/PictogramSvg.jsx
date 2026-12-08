@@ -1533,7 +1533,7 @@ export function FigureGroundSvg({ layers = [], size = 220 }) {
       viewBox="0 0 100 100"
       role="img"
       aria-label="Üst üste binmiş gizli şekiller"
-      className="select-none rounded-2xl bg-slate-50 border-2 border-slate-200 p-2"
+      className="select-none max-w-full h-auto rounded-2xl bg-slate-50 border-2 border-slate-200 p-2"
     >
       {/* Hafif dikkat dağıtıcı arka ızgara çizgileri */}
       <line x1="10" y1="50" x2="90" y2="50" stroke="#e2e8f0" strokeWidth="1" strokeDasharray="3 3" />

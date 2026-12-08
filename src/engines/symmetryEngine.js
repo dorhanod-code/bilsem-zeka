@@ -77,6 +77,25 @@ const COLOR_ROTATIONS = [
   ['amber', 'emerald', 'rose', 'violet'],
 ];
 
+const RECENT_SIGNATURES = new Set();
+const MAX_RECENT_SIGNATURES = 140;
+
+function rememberSignature(sig) {
+  if (RECENT_SIGNATURES.size >= MAX_RECENT_SIGNATURES) {
+    const first = RECENT_SIGNATURES.values().next().value;
+    if (first !== undefined) RECENT_SIGNATURES.delete(first);
+  }
+  RECENT_SIGNATURES.add(sig);
+}
+
+function normalizeGrade(grade) {
+  return Math.min(4, Math.max(1, Math.floor(Number(grade) || 1)));
+}
+
+function normalizeLevel(level) {
+  return Math.min(5, Math.max(1, Math.floor(Number(level) || 1)));
+}
+
 function randInt(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
@@ -93,7 +112,19 @@ function serializeGrid(grid) {
   return grid.map((row) => row.map((c) => c || '.').join('')).join('/');
 }
 
-function getLevelConfig(grade, level, roundIdx) {
+function countCells(grid) {
+  let count = 0;
+  for (let r = 0; r < grid.length; r += 1) {
+    for (let c = 0; c < grid[r].length; c += 1) {
+      if (grid[r][c]) count += 1;
+    }
+  }
+  return count;
+}
+
+function getLevelConfig(rawGrade, rawLevel, roundIdx) {
+  const grade = normalizeGrade(rawGrade);
+  const level = normalizeLevel(rawLevel);
   const isUpper = grade >= 3;
   const isGrade1 = grade === 1;
   const paletteIds = COLOR_ROTATIONS[(roundIdx + level) % COLOR_ROTATIONS.length];
@@ -105,22 +136,22 @@ function getLevelConfig(grade, level, roundIdx) {
       rows: size,
       cols: size,
       colorIds: [paletteIds[0]],
-      minCells: size === 3 ? 3 : 4,
-      maxCells: size === 3 ? 5 : 6,
+      minCells: isGrade1 ? 3 : 4,
+      maxCells: isGrade1 ? 4 : isUpper ? 6 : 5,
       prompt: 'Sol taraftaki desenin dikey aynadaki yansımasını sağ tarafa boya.',
     };
   }
 
   if (level === 2) {
-    const rows = isGrade1 ? 3 : 3;
+    const rows = 3;
     const cols = isGrade1 ? 3 : 4;
     return {
       axis: 'horizontal',
       rows,
       cols,
       colorIds: [paletteIds[0]],
-      minCells: cols === 3 ? 3 : 4,
-      maxCells: cols === 3 ? 5 : 6,
+      minCells: isGrade1 ? 3 : 4,
+      maxCells: isGrade1 ? 4 : isUpper ? 6 : 5,
       prompt: 'Üstteki desenin yatay su aynasındaki yansımasını alt tarafa boya.',
     };
   }
@@ -134,8 +165,8 @@ function getLevelConfig(grade, level, roundIdx) {
       rows,
       cols,
       colorIds: paletteIds.slice(0, 2),
-      minCells: isGrade1 ? 4 : 5,
-      maxCells: isGrade1 ? 5 : 7,
+      minCells: isGrade1 ? 3 : 5,
+      maxCells: isGrade1 ? 5 : isUpper ? 7 : 6,
       prompt:
         axis === 'vertical'
           ? 'Renklere dikkat ederek dikey ayna yansımasını oluştur.'
@@ -144,46 +175,46 @@ function getLevelConfig(grade, level, roundIdx) {
   }
 
   if (level === 4) {
-  const axis = roundIdx % 2 === 0 ? 'vertical' : 'horizontal';
-  const rows =
-    axis === 'horizontal'
-      ? isUpper
-        ? 4
-        : 3
-      : grade === 4
-      ? 5
-      : 4;
-  const cols = grade === 4 ? 5 : 4;
-  const colorCount = grade === 4 ? 4 : isUpper ? 3 : 2;
+    const axis = roundIdx % 2 === 0 ? 'vertical' : 'horizontal';
+    const rows =
+      axis === 'horizontal'
+        ? isUpper
+          ? 4
+          : 3
+        : grade === 4
+        ? 5
+        : 4;
+    const cols = grade === 4 ? 5 : 4;
+    const colorCount = grade === 4 ? 4 : isUpper ? 3 : 2;
+    return {
+      axis,
+      rows,
+      cols,
+      colorIds: paletteIds.slice(0, colorCount),
+      minCells: grade === 4 ? 7 : isUpper ? 6 : isGrade1 ? 4 : 5,
+      maxCells: grade === 4 ? 9 : isUpper ? 8 : isGrade1 ? 6 : 7,
+      prompt:
+        axis === 'vertical'
+          ? 'Kopuk karelere ve renklere dikkat ederek dikey yansımayı tamamla.'
+          : 'Kopuk karelere ve renklere dikkat ederek yatay yansımayı tamamla.',
+    };
+  }
+
+  // Seviye 5: 45° Köşegen (Çapraz) Ayna
+  const size = isUpper ? 5 : 4;
+  const colorCount = grade === 4 ? 3 : isGrade1 ? 1 : 2;
   return {
-    axis,
-    rows,
-    cols,
+    axis: 'diagonal',
+    rows: size,
+    cols: size,
     colorIds: paletteIds.slice(0, colorCount),
-    minCells: grade === 4 ? 7 : isUpper ? 6 : 5,
-    maxCells: grade === 4 ? 9 : isUpper ? 8 : 7,
-    prompt:
-      axis === 'vertical'
-        ? 'Kopuk karelere ve renklere dikkat ederek dikey yansımayı tamamla.'
-        : 'Kopuk karelere ve renklere dikkat ederek yatay yansımayı tamamla.',
+    minCells: grade === 4 ? 6 : isUpper ? 5 : isGrade1 ? 3 : 4,
+    maxCells: grade === 4 ? 8 : isUpper ? 7 : isGrade1 ? 4 : 5,
+    prompt: 'Çapraz ayna çizgisinin diğer tarafına simetrik deseni boya.',
   };
 }
 
-// Seviye 5: 45° Köşegen (Çapraz) Ayna
-const size = isUpper ? 5 : 4;
-const colorCount = grade === 4 ? 3 : isGrade1 ? 1 : 2;
-return {
-  axis: 'diagonal',
-  rows: size,
-  cols: size,
-  colorIds: paletteIds.slice(0, colorCount),
-  minCells: grade === 4 ? 6 : size === 4 ? 3 : 5,
-  maxCells: grade === 4 ? 8 : size === 4 ? 5 : 7,
-  prompt: 'Çapraz ayna çizgisinin diğer tarafına simetrik deseni boya.',
-  };
-}
-
-function mirrorGrid(source, axis) {
+export function mirrorGrid(source, axis) {
   const rows = source.length;
   const cols = source[0].length;
   const target = createEmptyGrid(rows, cols);
@@ -220,8 +251,10 @@ function passesPedagogicalQuality(source, axis, colorIds) {
 
   for (let r = 0; r < rows; r += 1) {
     for (let c = 0; c < cols; c += 1) {
-      if (source[r][c]) {
-        usedColors.add(source[r][c]);
+      const val = source[r][c];
+      if (val) {
+        if (!SYMMETRY_COLORS[val]) return false;
+        usedColors.add(val);
         filledCoords.push([r, c]);
       }
     }
@@ -269,9 +302,104 @@ function passesPedagogicalQuality(source, axis, colorIds) {
     return diffCount >= 2 && colSet.size >= 2 && rowSet.size >= 2;
   }
 
-  // Köşegen ayna: aynaya farklı uzaklıklarda (c - r) en az 2 katman bulunmalı
+  // Köşegen ayna: tüm boyalı kareler üst-sağ üçgende (c > r) ve en az 2 farklı ayna uzaklığında olmalı
+  if (filledCoords.some(([r, c]) => c <= r)) return false;
   const distances = new Set(filledCoords.map(([r, c]) => c - r));
   return distances.size >= 2;
+}
+
+export function validateSymmetryPuzzle(puzzle) {
+  if (!puzzle || typeof puzzle !== 'object') return false;
+  const { axis, rows, cols, colorIds, source, solution } = puzzle;
+  if (!['vertical', 'horizontal', 'diagonal'].includes(axis)) return false;
+  if (!Number.isInteger(rows) || !Number.isInteger(cols) || rows < 3 || cols < 3) return false;
+  if (axis === 'diagonal' && rows !== cols) return false;
+  if (!Array.isArray(colorIds) || colorIds.length === 0) return false;
+  if (!colorIds.every((id) => Boolean(SYMMETRY_COLORS[id]))) return false;
+  if (!Array.isArray(source) || source.length !== rows) return false;
+  if (!Array.isArray(solution) || solution.length !== rows) return false;
+  if (!source.every((r) => Array.isArray(r) && r.length === cols)) return false;
+  if (!solution.every((r) => Array.isArray(r) && r.length === cols)) return false;
+
+  if (!passesPedagogicalQuality(source, axis, colorIds)) return false;
+
+  const expected = mirrorGrid(source, axis);
+  if (serializeGrid(solution) !== serializeGrid(expected)) return false;
+
+  if (countCells(source) !== countCells(solution)) return false;
+  if (axis === 'diagonal') {
+    for (let r = 0; r < rows; r += 1) {
+      for (let c = 0; c < cols; c += 1) {
+        if (c <= r && source[r][c] !== null) return false;
+        if (r <= c && solution[r][c] !== null) return false;
+      }
+    }
+  }
+
+  return true;
+}
+
+function buildDeterministicFallbackSource(config, variantIdx = 0) {
+  const { axis, rows, cols, colorIds, minCells } = config;
+  const grid = createEmptyGrid(rows, cols);
+  const targetCount = Math.max(3, minCells, colorIds.length);
+  const chosen = [];
+  const add = (r, c) => {
+    if (
+      r >= 0 &&
+      r < rows &&
+      c >= 0 &&
+      c < cols &&
+      !chosen.some(([cr, cc]) => cr === r && cc === c)
+    ) {
+      chosen.push([r, c]);
+    }
+  };
+
+  if (axis === 'diagonal') {
+    // Üst-sağ üçgende garantili 2 katmanlı asimetrik desen
+    const shift = variantIdx % Math.max(1, rows - 2);
+    add(shift, shift + 1); // c - r = 1
+    add(0, cols - 1); // c - r = cols - 1 >= 3
+    add(1, cols - 1);
+    for (let r = 0; r < rows && chosen.length < targetCount; r += 1) {
+      for (let c = r + 1; c < cols && chosen.length < targetCount; c += 1) {
+        add(r, c);
+      }
+    }
+  } else if (axis === 'vertical') {
+    // Dikey ayna için kendi içinde kesin asimetrik L-tabanlı desen
+    const rowShift = variantIdx % rows;
+    const nextRow = (rowShift + 1) % rows;
+    add(rowShift, cols - 1);
+    add(nextRow, cols - 1);
+    add(nextRow, cols - 2);
+    for (let r = 0; r < rows && chosen.length < targetCount; r += 1) {
+      for (let c = cols - 1; c >= 0 && chosen.length < targetCount; c -= 1) {
+        // Kendi içinde simetrik sütun eşleşmesini kırmak için sol kenardan tek nokta ekle
+        if (c === 0 && r !== rowShift) continue;
+        add(r, c);
+      }
+    }
+  } else {
+    // Yatay ayna için kendi içinde kesin asimetrik L-tabanlı desen
+    const colShift = variantIdx % cols;
+    const nextCol = (colShift + 1) % cols;
+    add(rows - 1, colShift);
+    add(rows - 1, nextCol);
+    add(rows - 2, nextCol);
+    for (let c = 0; c < cols && chosen.length < targetCount; c += 1) {
+      for (let r = rows - 1; r >= 0 && chosen.length < targetCount; r -= 1) {
+        if (r === 0 && c !== colShift) continue;
+        add(r, c);
+      }
+    }
+  }
+
+  chosen.slice(0, targetCount).forEach(([r, c], idx) => {
+    grid[r][c] = colorIds[idx % colorIds.length];
+  });
+  return grid;
 }
 
 function generatePatternByArchetype(config, archetype) {
@@ -287,7 +415,6 @@ function generatePatternByArchetype(config, archetype) {
       }
     }
     const chosen = [];
-    // Önce aynaya bitişik bir başlangıç noktası seç
     const nearMirror = candidates.filter(([r, c]) => c - r === 1);
     const farMirror = candidates.filter(([r, c]) => c - r >= 2);
     if (nearMirror.length) chosen.push(pick(nearMirror));
@@ -322,7 +449,6 @@ function generatePatternByArchetype(config, archetype) {
   const chosen = [];
   const hasCell = (r, c) => chosen.some(([cr, cc]) => cr === r && cc === c);
 
-  // Aynaya temas eden başlangıç tohumu
   const seed =
     axis === 'vertical'
       ? [randInt(0, rows - 1), cols - 1]
@@ -348,7 +474,6 @@ function generatePatternByArchetype(config, archetype) {
       }
     }
   } else if (archetype === 'corner') {
-    // Merdiven / L benzeri yönlü şekil
     const startR = axis === 'vertical' ? pick([0, rows - 1]) : rows - 1;
     const startC = axis === 'vertical' ? cols - 1 : pick([0, cols - 1]);
     chosen.push([startR, startC]);
@@ -371,7 +496,6 @@ function generatePatternByArchetype(config, archetype) {
       if (!hasCell(cr, cc)) chosen.push([cr, cc]);
     }
   } else {
-    // Kopuk adacıklar: aynaya yakın + aynadan uzak ayrı noktalar
     chosen.push(seed);
     const farSeed =
       axis === 'vertical'
@@ -388,7 +512,6 @@ function generatePatternByArchetype(config, archetype) {
     }
   }
 
-  // Renkleri dengeli dağıt
   chosen.forEach(([r, c], idx) => {
     const color =
       idx < colorIds.length ? colorIds[idx] : colorIds[idx % colorIds.length];
@@ -398,56 +521,81 @@ function generatePatternByArchetype(config, archetype) {
   return grid;
 }
 
-export function generateSymmetryTour(grade = 1, level = 1, count = 5) {
+export function generateSymmetryTour(rawGrade = 1, rawLevel = 1, rawCount = 5) {
+  const grade = normalizeGrade(rawGrade);
+  const level = normalizeLevel(rawLevel);
+  const count = Math.max(1, Math.floor(Number(rawCount) || 5));
   const puzzles = [];
-  const usedSignatures = new Set();
+  const usedTourSignatures = new Set();
   const archetypes = ['connected', 'corner', 'islands', 'connected', 'islands'];
 
   for (let i = 0; i < count; i += 1) {
     const config = getLevelConfig(grade, level, i);
     const archetype = archetypes[i % archetypes.length];
-    let bestSource = null;
+    let bestPuzzle = null;
 
-    for (let attempt = 0; attempt < 80; attempt += 1) {
+    const buildPuzzleObj = (source) => {
+      const solution = mirrorGrid(source, config.axis);
+      const explanation =
+        config.axis === 'vertical'
+          ? 'Dikey aynada sağ–sol yer değiştirir: aynaya bitişik kareler yine aynaya bitişik, en dıştaki kareler en dışta olmalıdır.'
+          : config.axis === 'horizontal'
+          ? 'Yatay su yansımasında üst–alt yer değiştirir: ayna çizgisine en yakın satır, altta da en yakın satırda görünür.'
+          : 'Çapraz aynada satır ve sütun yer değiştirir: bir karenin aynaya olan dik uzaklığı karşı tarafta da eşit olmalıdır.';
+
+      return {
+        id: `sym_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+        round: i + 1,
+        grade,
+        level,
+        axis: config.axis,
+        rows: config.rows,
+        cols: config.cols,
+        colorIds: config.colorIds,
+        source,
+        solution,
+        targetCellCount: countCells(solution),
+        promptText: config.prompt,
+        explanation,
+      };
+    };
+
+    for (let attempt = 0; attempt < 90; attempt += 1) {
       const candidate = generatePatternByArchetype(config, archetype);
       const signature = `${config.axis}|${config.rows}x${config.cols}|${serializeGrid(candidate)}`;
-      if (
-        !usedSignatures.has(signature) &&
-        passesPedagogicalQuality(candidate, config.axis, config.colorIds)
-      ) {
-        usedSignatures.add(signature);
-        bestSource = candidate;
+      const skipRecent = attempt < 55 && RECENT_SIGNATURES.has(signature);
+      if (skipRecent || usedTourSignatures.has(signature)) continue;
+
+      const puzzleObj = buildPuzzleObj(candidate);
+      if (validateSymmetryPuzzle(puzzleObj)) {
+        usedTourSignatures.add(signature);
+        rememberSignature(signature);
+        bestPuzzle = puzzleObj;
         break;
       }
     }
 
-    // Son çare yedek üretimi (imza çakışmasını yine de önler)
-    if (!bestSource) {
-      bestSource = generatePatternByArchetype(config, 'islands');
-      usedSignatures.add(`${config.axis}|fallback|${i}|${serializeGrid(bestSource)}`);
+    // Doğrulanmış deterministik yedek üretici (asla geçersiz veya boş desen üretmez)
+    if (!bestPuzzle) {
+      for (let v = 0; v < 8; v += 1) {
+        const fallbackSource = buildDeterministicFallbackSource(config, i + v);
+        const fallbackPuzzle = buildPuzzleObj(fallbackSource);
+        const signature = `${config.axis}|${config.rows}x${config.cols}|${serializeGrid(fallbackSource)}`;
+        if (validateSymmetryPuzzle(fallbackPuzzle) && !usedTourSignatures.has(signature)) {
+          usedTourSignatures.add(signature);
+          rememberSignature(signature);
+          bestPuzzle = fallbackPuzzle;
+          break;
+        }
+      }
     }
 
-    const solution = mirrorGrid(bestSource, config.axis);
-    const explanation =
-      config.axis === 'vertical'
-        ? 'Dikey aynada sağ–sol yer değiştirir: aynaya bitişik kareler yine aynaya bitişik, en dıştaki kareler en dışta olmalıdır.'
-        : config.axis === 'horizontal'
-        ? 'Yatay su yansımasında üst–alt yer değiştirir: ayna çizgisine en yakın satır, altta da en yakın satırda görünür.'
-        : 'Çapraz aynada satır ve sütun yer değiştirir: bir karenin aynaya olan dik uzaklığı karşı tarafta da eşit olmalıdır.';
+    if (!bestPuzzle) {
+      const safeSource = buildDeterministicFallbackSource(config, i);
+      bestPuzzle = buildPuzzleObj(safeSource);
+    }
 
-    puzzles.push({
-      id: `sym_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
-      round: i + 1,
-      level,
-      axis: config.axis,
-      rows: config.rows,
-      cols: config.cols,
-      colorIds: config.colorIds,
-      source: bestSource,
-      solution,
-      promptText: config.prompt,
-      explanation,
-    });
+    puzzles.push(bestPuzzle);
   }
 
   return puzzles;

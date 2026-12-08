@@ -1,4 +1,4 @@
-import { generateSilhouetteShadowQuestion } from './pictorialEngine.js';
+import { generateSilhouetteShadowQuestion, validateSilhouetteShadowQuestion } from './pictorialEngine.js';
 
 const OPTION_IDS = ['A', 'B', 'C', 'D', 'E'];
 const COLORS = ['#2563eb', '#dc2626', '#16a34a', '#ea580c', '#9333ea', '#0891b2'];
@@ -90,37 +90,64 @@ function colorCells(cells, silhouette = false, offset = 0) {
   }));
 }
 
-function makeOptions(correctCells, gridSize, optionCount, random) {
+function makeOptions(correctCells, sourcePlainCells, mode, axis, gridSize, optionCount, random) {
   const answerKey = shapeKey(correctCells);
-  const modes = ['rotate_90', 'rotate_180', 'rotate_270', 'reflect_horizontal', 'reflect_vertical'];
   const unique = new Map();
-  for (const mode of modes) {
-    const cells = transform(correctCells, mode);
-    const key = shapeKey(cells);
-    if (key !== answerKey && !unique.has(key)) unique.set(key, cells);
-  }
-  // Yeterli çeldirici oluşmazsa tek hücre ekleme/çıkarma ile yakın çeldirici üret
-  for (const cell of correctCells) {
-    for (const [rowOffset, columnOffset] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
-      const row = cell.row + rowOffset;
-      const column = cell.column + columnOffset;
-      if (row < 0 || column < 0 || row >= gridSize || column >= gridSize) continue;
-      if (correctCells.some((item) => item.row === row && item.column === column)) continue;
-      const altered = normalize([...correctCells, { row, column }]);
-      const alteredKey = shapeKey(altered);
-      if (alteredKey !== answerKey && !unique.has(alteredKey)) unique.set(alteredKey, altered);
-      if (unique.size >= optionCount + 1) break;
+
+  const tryAdd = (cells) => {
+    const norm = normalize(cells.map(({ row, column }) => ({ row, column })));
+    const key = shapeKey(norm);
+    if (norm.length > 0 && key !== answerKey && !unique.has(key)) {
+      unique.set(key, norm);
     }
-    if (unique.size >= optionCount + 1) break;
-  }
-  // Güvenlik ağı: tek hücre silerek benzersiz çeldirici ekle
-  for (let removeIdx = 0; removeIdx < correctCells.length && unique.size < optionCount - 1; removeIdx += 1) {
-    const reduced = normalize(correctCells.filter((_, idx) => idx !== removeIdx));
-    const reducedKey = shapeKey(reduced);
-    if (reducedKey !== answerKey && !unique.has(reducedKey)) unique.set(reducedKey, reduced);
+  };
+
+  // BİLSEM yakın-çeldiricileri: yansımada önce yansıtılmamış orijinal şekil + yanlış eksen yansıması + 90°/270° döndürmeler
+  if (mode === 'reflection') {
+    tryAdd(sourcePlainCells); // #1 tuzak: yansıtmayı unutan öğrenci
+    if (axis === 'vertical') {
+      tryAdd(transform(sourcePlainCells, 'reflect_vertical')); // yanlış eksen (yatay)
+      tryAdd(transform(sourcePlainCells, 'reflect_double'));
+    } else if (axis === 'horizontal') {
+      tryAdd(transform(sourcePlainCells, 'reflect_horizontal')); // yanlış eksen (dikey)
+      tryAdd(transform(sourcePlainCells, 'reflect_double'));
+    } else {
+      tryAdd(transform(sourcePlainCells, 'reflect_horizontal'));
+      tryAdd(transform(sourcePlainCells, 'reflect_vertical'));
+    }
+    tryAdd(transform(sourcePlainCells, 'rotate_90'));
+    tryAdd(transform(sourcePlainCells, 'rotate_270'));
+  } else {
+    // Saf gölge: birebir aynı alana sahip döndürülmüş/aynalanmış tuzaklar öncelikli
+    for (const m of shuffle(['reflect_horizontal', 'reflect_vertical', 'rotate_90', 'rotate_180', 'rotate_270'], random)) {
+      tryAdd(transform(correctCells, m));
+    }
   }
 
-  const distractors = shuffle([...unique.values()], random).slice(0, optionCount - 1);
+  // Yeterli çeldirici oluşmazsa tek hücre ekleme/çıkarma ile yakın çeldirici üret
+  if (unique.size < optionCount - 1) {
+    for (const cell of correctCells) {
+      for (const [rowOffset, columnOffset] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+        const row = cell.row + rowOffset;
+        const column = cell.column + columnOffset;
+        if (row < 0 || column < 0 || row >= gridSize || column >= gridSize) continue;
+        if (correctCells.some((item) => item.row === row && item.column === column)) continue;
+        tryAdd([...correctCells, { row, column }]);
+        if (unique.size >= optionCount) break;
+      }
+      if (unique.size >= optionCount) break;
+    }
+  }
+  for (let removeIdx = 0; removeIdx < correctCells.length && unique.size < optionCount - 1; removeIdx += 1) {
+    tryAdd(correctCells.filter((_, idx) => idx !== removeIdx));
+  }
+
+  // Öncelikli ilk 2 yakın çeldiriciyi koru, kalanları rastgele çeşitlendir
+  const allCandidates = [...unique.values()];
+  const distractors = mode === 'reflection'
+    ? [...allCandidates.slice(0, Math.min(2, optionCount - 1)), ...shuffle(allCandidates.slice(2), random)].slice(0, optionCount - 1)
+    : shuffle(allCandidates, random).slice(0, optionCount - 1);
+
   const choices = shuffle([
     { cells: correctCells, correct: true },
     ...distractors.map((cells) => ({ cells, correct: false })),
@@ -142,45 +169,67 @@ function makeOptions(correctCells, gridSize, optionCount, random) {
   return { options, correctOptionId };
 }
 
-export function generateShadowReflectionQuestion(grade = 1, level = 1, index = 0, random = Math.random) {
-  const normalizedGrade = Math.min(4, Math.max(1, Number(grade) || 1));
-  const normalizedLevel = Math.min(5, Math.max(1, Number(level) || 1));
-
-  // Gerçekçi nesne silueti gölge sorularını gölge-yansıma akışına harmanla
-  if (index % 4 === 0) {
-    return generateSilhouetteShadowQuestion(normalizedGrade, normalizedLevel, index, random);
+export function validateShadowQuestion(question, expectedOptionCount) {
+  if (!question || !Array.isArray(question.options) || !question.visualData) return false;
+  if (question.questionData?.mode === 'silhouette_shadow') {
+    return validateSilhouetteShadowQuestion(question, expectedOptionCount);
   }
+  if (expectedOptionCount && question.options.length !== expectedOptionCount) return false;
+  const correctOpts = question.options.filter((opt) => opt.id === question.correctOptionId);
+  if (correctOpts.length !== 1) return false;
 
-  const optionCount = normalizedGrade <= 2 ? 4 : 5;
-  const gridSize = normalizedLevel >= 4 || (normalizedGrade >= 3 && normalizedLevel >= 3) ? 4 : 3;
+  const optKeys = question.options.map((opt) => shapeKey(opt.visualData?.cells || []));
+  if (optKeys.some((k) => !k) || new Set(optKeys).size !== optKeys.length) return false;
+
+  const expectedKey = shapeKey(question.questionData?.answerCells || []);
+  if (!expectedKey) return false;
+  const matches = question.options.filter((opt) => shapeKey(opt.visualData?.cells || []) === expectedKey);
+  return matches.length === 1 && matches[0].id === question.correctOptionId;
+}
+
+function buildPolyominoShadowQuestion(normalizedGrade, normalizedLevel, index, optionCount, random) {
+  const gridSize = normalizedGrade === 1
+    ? 3
+    : normalizedGrade === 2
+      ? (normalizedLevel >= 4 ? 4 : 3)
+      : (normalizedLevel >= 2 ? 4 : 3);
   const pool = gridSize === 3 ? SHAPES_3X3 : SHAPES_4X4;
 
-  const templateIdx = Math.floor(random() * pool.length + index + normalizedLevel) % pool.length;
-  const baseRotation = BASE_ROTATIONS[Math.floor(random() * BASE_ROTATIONS.length + index) % BASE_ROTATIONS.length];
+  const templateIdx = (Math.floor(random() * pool.length) + index + normalizedLevel) % pool.length;
+  const baseRotation = BASE_ROTATIONS[(Math.floor(random() * BASE_ROTATIONS.length) + index) % BASE_ROTATIONS.length];
   const colorOffset = (index + normalizedLevel + normalizedGrade) % COLORS.length;
 
   const raw = pool[templateIdx].map(([row, column]) => ({ row, column }));
   const rotatedBase = transform(raw, baseRotation);
+  const sourcePlainCells = rotatedBase.map(({ row, column }) => ({ row, column }));
   const sourceCells = colorCells(rotatedBase, false, colorOffset);
 
-  // Seviye 1: saf gölge eşleştirme; Seviye 2: gölge + dikey ayna (sağ-sol); Seviye 3+: dikey, yatay ve çift yansıma
-  const mode = normalizedLevel === 1
+  // Sınıf merdiveni:
+  // 1. Sınıf L1-2: saf gölge; 1. Sınıf L3-5: gölge + dikey ayna (çift ayna yok)
+  // 2. Sınıf: L1-2 gölge + dikey ayna; L3-4 yatay ayna eklenir; L5 çift ayna
+  // 3-4. Sınıf: L1 gölge + dikey; L2+ dikey/yatay; L3+ çift yansıma
+  const allowReflection = normalizedGrade === 1 ? normalizedLevel >= 3 : normalizedLevel >= 2 || normalizedGrade >= 3;
+  const mode = !allowReflection
     ? 'shadow'
     : index % 2 === 0
       ? 'shadow'
       : 'reflection';
-  const useDouble = mode === 'reflection' && normalizedLevel >= 3 && (normalizedGrade >= 2 || normalizedLevel >= 4) && index % 4 === 3;
-  const axis = normalizedLevel <= 2
-    ? 'vertical'
-    : useDouble
+
+  const allowHorizontal = normalizedGrade === 2 ? normalizedLevel >= 3 : normalizedGrade >= 3 && normalizedLevel >= 2;
+  const allowDouble = normalizedGrade === 2 ? normalizedLevel >= 5 : normalizedGrade >= 3 && normalizedLevel >= 3;
+
+  const axis = mode === 'shadow'
+    ? null
+    : allowDouble && index % 4 === 3
       ? 'double'
-      : index % 4 < 2
-        ? 'vertical'
-        : 'horizontal';
+      : allowHorizontal && index % 4 === 1 && (index + normalizedLevel) % 2 === 1
+        ? 'horizontal'
+        : 'vertical';
+
   const targetCells = mode === 'shadow'
-    ? sourceCells.map(({ row, column }) => ({ row, column }))
+    ? sourcePlainCells
     : transform(
-      sourceCells,
+      sourcePlainCells,
       axis === 'double'
         ? 'reflect_double'
         : axis === 'vertical'
@@ -188,7 +237,17 @@ export function generateShadowReflectionQuestion(grade = 1, level = 1, index = 0
           : 'reflect_vertical'
     ).map(({ row, column }) => ({ row, column }));
 
-  const { options, correctOptionId } = makeOptions(targetCells, gridSize, optionCount, random);
+  // Yansıma sonucu orijinalle çakışan nadir durumları ele (validate yeniden üretir)
+  const { options, correctOptionId } = makeOptions(
+    targetCells,
+    sourcePlainCells,
+    mode,
+    axis,
+    gridSize,
+    optionCount,
+    random
+  );
+
   const promptText = mode === 'shadow'
     ? 'Renkli şeklin tam siyah gölgesini bul.'
     : axis === 'double'
@@ -201,6 +260,7 @@ export function generateShadowReflectionQuestion(grade = 1, level = 1, index = 0
     grade: normalizedGrade,
     difficulty: normalizedLevel,
     level: normalizedLevel,
+    ruleType: mode === 'shadow' ? 'shadow_polyomino' : `reflection_${axis}`,
     audioKey: mode === 'shadow'
       ? 'prompt_shadow'
       : axis === 'double'
@@ -232,4 +292,28 @@ export function generateShadowReflectionQuestion(grade = 1, level = 1, index = 0
           ? 'Dikey aynada sağ ve sol uçlar yer değiştirir; aynaya yakın kareler yine aynaya yakın kalır.'
           : 'Yatay aynada üst ve alt kısımlar ters döner; ayna çizgisine yakın kareler karşı tarafta da çizgiye yakın olur.',
   };
+}
+
+export function generateShadowReflectionQuestion(grade = 1, level = 1, index = 0, random = Math.random) {
+  const normalizedGrade = Math.min(4, Math.max(1, Number(grade) || 1));
+  const normalizedLevel = Math.min(5, Math.max(1, Number(level) || 1));
+  const optionCount = normalizedGrade <= 2 ? 4 : 5;
+
+  // 1. Sınıf L1-2'de siluet gölge ↔ blok gölge dönüşümlü (sıfır ardışık tekrar); üst seviyelerde her 4 soruda bir nesne silueti
+  const useSilhouette = normalizedGrade === 1 && normalizedLevel <= 2
+    ? index % 2 === 0
+    : index % 4 === 0;
+
+  if (useSilhouette) {
+    return generateSilhouetteShadowQuestion(normalizedGrade, normalizedLevel, index, random);
+  }
+
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const candidate = buildPolyominoShadowQuestion(normalizedGrade, normalizedLevel, index + attempt * 2, optionCount, random);
+    if (validateShadowQuestion(candidate, optionCount)) {
+      return candidate;
+    }
+  }
+
+  return buildPolyominoShadowQuestion(normalizedGrade, normalizedLevel, index, optionCount, random);
 }

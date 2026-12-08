@@ -406,7 +406,7 @@ export function ShapeSvg({
         viewBox="0 0 100 100"
         role="img"
         aria-label="Eksik parçalı görsel desen"
-        className="select-none rounded-2xl shadow-sm border-2 border-slate-300 bg-white"
+        className="select-none max-w-full h-auto rounded-2xl shadow-sm border-2 border-slate-300 bg-white"
       >
         <defs>
           <clipPath id={clipId}>
@@ -472,7 +472,7 @@ export function ShapeSvg({
         viewBox={`${vx} ${vy} ${step} ${step}`}
         role="img"
         aria-label="Desen parçası seçeneği"
-        className="select-none rounded-xl border-2 border-slate-300 bg-white overflow-hidden"
+        className="select-none max-w-full h-auto rounded-xl border-2 border-slate-300 bg-white overflow-hidden"
       >
         <g transform={transforms.join(' ')}>
           {renderMosaicArtwork({ family, primary, secondary, accent, variant })}
@@ -506,7 +506,7 @@ export function ShapeSvg({
     const dotPos = cornerDot?.position ? dotCoords[cornerDot.position] : null;
 
     return (
-      <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="Detaylı görsel kart" className="select-none">
+      <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="Detaylı görsel kart" className="select-none max-w-full h-auto">
         <defs>
           {isStriped && (
             <pattern id={stripeId} width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -580,7 +580,7 @@ export function ShapeSvg({
     const cellW = 84 / n;
     const start = 8;
     return (
-      <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="Sayı matrisi tablosu" className="select-none">
+      <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="Sayı matrisi tablosu" className="select-none max-w-full h-auto">
         <rect x="4" y="4" width="92" height="92" rx="12" fill="#f8fafc" stroke="#cbd5e1" strokeWidth="2" />
         {rows.map((row, r) =>
           row.map((val, c) => {
@@ -630,7 +630,7 @@ export function ShapeSvg({
         viewBox="0 0 150 100"
         role="img"
         aria-label="Şekil sayı eşitliği"
-        className="select-none"
+        className="select-none max-w-full h-auto"
       >
         <rect x="2" y="2" width="146" height="96" rx="12" fill="#f8fafc" stroke="#cbd5e1" strokeWidth="2" />
         {rows.map((eq, idx) => {
@@ -742,7 +742,7 @@ export function ShapeSvg({
 
   if (kind === 'cube_net') {
     return (
-      <svg width={size} height={size * 1.15} viewBox="0 0 120 150" role="img" aria-label="Renkli küp açınımı" className="select-none">
+      <svg width={size} height={size * 1.15} viewBox="0 0 120 150" role="img" aria-label="Renkli küp açınımı" className="select-none max-w-full h-auto">
         {(faces || []).map((face) => (
           <g key={face.id}>
             <rect
@@ -794,7 +794,7 @@ export function ShapeSvg({
       .flatMap((row, r) => row.map((height, c) => ({ r, c, height })))
       .sort((a, b) => a.r + a.c - (b.r + b.c));
     return (
-      <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="İzometrik küp yığını" className="select-none">
+      <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="İzometrik küp yığını" className="select-none max-w-full h-auto">
         <title>İzometrik küp yığını</title>
         {positions.flatMap(({ r, c, height }) =>
           Array.from({ length: height }, (_, layer) => {

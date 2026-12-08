@@ -8,7 +8,6 @@ import {
   ArrowRight,
   Lock,
   Award,
-  Timer,
   Play,
   X,
   EyeOff,
@@ -41,7 +40,6 @@ import { TEST_MODULES } from './config/catalog';
 import {
   getMatrixLevelInfo,
   generateMatrixTour,
-  generateMiniExamQuestions,
 } from './engines/matrixEngine';
 import { generateCipherTour } from './engines/cipherEngine';
 import { generatePartWholeTour } from './engines/partWholeEngine';
@@ -98,6 +96,9 @@ const PartWholeGame = lazy(() =>
 );
 const TabletSimulation = lazy(() =>
   import('./components/TabletSimulation').then((module) => ({ default: module.TabletSimulation }))
+);
+const MiniExamRunner = lazy(() =>
+  import('./components/MiniExamRunner').then((module) => ({ default: module.MiniExamRunner }))
 );
 
 const TOUR_LENGTH = 10;
@@ -242,57 +243,6 @@ function generateAdventureQuestion(profile, category, existingQuestions = [], no
   };
 }
 
-function buildExamBatch(grade, count) {
-  const questions = [];
-  const matrixCount = Math.max(2, Math.round(count * 0.24));
-  const cipherCount = Math.max(1, Math.round(count * 0.16));
-  const partWholeCount = Math.max(1, Math.round(count * 0.14));
-  const remaining = Math.max(0, count - matrixCount - cipherCount - partWholeCount);
-  const extraCategories = [
-    'visual_classification',
-    'visual_attention',
-    'analogy',
-    'spatial',
-    'shadow_reflection',
-    'story_order',
-    'figure_ground',
-    'number_sequence',
-  ];
-
-  for (let chunkStart = 0; chunkStart < matrixCount; chunkStart += 10) {
-    const chunk = Math.min(10, matrixCount - chunkStart);
-    questions.push(...generateMiniExamQuestions(grade, chunk));
-  }
-
-  let cipherGenerated = 0;
-  for (let level = 1; level <= 5 && cipherGenerated < cipherCount; level += 1) {
-    const levelCount = Math.min(
-      Math.ceil(cipherCount / 5),
-      cipherCount - cipherGenerated
-    );
-    questions.push(...generateCipherTour(grade, level, levelCount));
-    cipherGenerated += levelCount;
-  }
-
-  if (partWholeCount > 0) {
-    let generated = 0;
-    for (let level = 1; level <= 5 && generated < partWholeCount; level += 1) {
-      const levelCount = Math.min(Math.ceil(partWholeCount / 5), partWholeCount - generated);
-      questions.push(...generatePartWholeTour(grade, level, levelCount));
-      generated += levelCount;
-    }
-  }
-
-  for (let idx = 0; idx < remaining; idx += 1) {
-    const category = extraCategories[idx % extraCategories.length];
-    const level = Math.min(5, Math.floor((idx * 5) / Math.max(1, remaining)) + 1);
-    questions.push(makeLogicQuestion(category, grade, idx + 1, level));
-  }
-
-  return questions
-    .slice(0, count)
-    .sort((a, b) => (a.difficulty || a.level || 1) - (b.difficulty || b.level || 1));
-}
 
 function QuestionBoard({ visualData, accent = 'indigo', compact = false, blankMark = true }) {
   const blankBorder =
@@ -527,11 +477,6 @@ function AppContent({
     title: '1. Deneme',
     questionCount: EXAM_LENGTH,
   });
-  const [examQuestions, setExamQuestions] = useState([]);
-  const [examIndex, setExamIndex] = useState(0);
-  const [examResults, setExamResults] = useState([]);
-  const [examTimeLeft, setExamTimeLeft] = useState(45);
-  const [examSummary, setExamSummary] = useState(null);
 
   // Hata Kutusu tekrar durumu
   const [mistakeQueue, setMistakeQueue] = useState([]);
@@ -552,60 +497,6 @@ function AppContent({
   const memoryPreviewDurationMs =
     (activeMemoryQuestion?.questionData?.previewDurationSec || 5) * 1000;
 
-  const submitExamAnswer = useCallback((optId) => {
-    const currentQ = examQuestions[examIndex];
-    if (!currentQ || !activeProfile) return;
-
-    const elapsed = Date.now() - questionStartRef.current;
-    const isCorrect = optId === currentQ.correctOptionId;
-    const nextResults = [
-      ...examResults,
-      {
-        question: currentQ,
-        category: currentQ.category,
-        selectedId: optId,
-        isCorrect,
-        responseTimeMs: elapsed,
-      },
-    ];
-
-    if (examIndex + 1 < examQuestions.length) {
-      if (activeProfile.voiceEnabled) soundService.playClick();
-      const rule = GRADE_RULES[activeProfile.grade];
-      setExamResults(nextResults);
-      setExamIndex((i) => i + 1);
-      setExamTimeLeft(rule.timePerQuestionSec);
-      questionStartRef.current = Date.now();
-    } else {
-      const summary = storageService.recordExamResult(activeProfile.id, {
-        results: nextResults,
-        examNumber: activeExamMeta.number,
-        examTitle: activeExamMeta.title,
-      });
-      setExamResults(nextResults);
-      setExamSummary(summary);
-      refreshProfiles();
-      if (activeProfile.voiceEnabled) soundService.playFanfare();
-      setScreen('exam_result');
-      window.setTimeout(() => {
-        announceSummary({
-          areaTitle: activeExamMeta.title || 'BİLSEM Deneme Sınavı',
-          category: 'exam',
-          correct: summary.correct,
-          total: summary.total,
-          studentName: activeProfile.name,
-        });
-      }, 450);
-    }
-  }, [
-    activeExamMeta,
-    activeProfile,
-    announceSummary,
-    examIndex,
-    examQuestions,
-    examResults,
-    refreshProfiles,
-  ]);
 
   // Bulut senkronizasyonu üst App bileşeninde yönetilir (auth + Firestore-first hydration)
 
@@ -638,21 +529,6 @@ function AppContent({
     return () => voiceService.stop();
   }, [screen]);
 
-  // Deneme geri sayım zamanlayıcısı (son 5 saniyede yumuşak tik uyarısı)
-  useEffect(() => {
-    if (screen !== 'exam_running') return undefined;
-    if (examTimeLeft <= 0) {
-      submitExamAnswer(null);
-      return undefined;
-    }
-    if (examTimeLeft <= 5) {
-      soundService.playTick();
-    }
-    const timer = setInterval(() => {
-      setExamTimeLeft((t) => t - 1);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [screen, examTimeLeft, examIndex, submitExamAnswer]);
 
   const handleToggleVoice = () => {
     if (!activeProfile) return;
@@ -1320,15 +1196,7 @@ function AppContent({
       questionCount,
     };
 
-    const rule = GRADE_RULES[activeProfile.grade];
-    const list = buildExamBatch(activeProfile.grade, meta.questionCount);
     setActiveExamMeta(meta);
-    setExamQuestions(list);
-    setExamIndex(0);
-    setExamResults([]);
-    setExamSummary(null);
-    setExamTimeLeft(rule.timePerQuestionSec);
-    questionStartRef.current = Date.now();
     setScreen('exam_running');
 
     if (activeProfile.voiceEnabled) {
@@ -1363,14 +1231,6 @@ function AppContent({
     canNext: mistakeSelectedId !== null,
     onSelect: handleMistakeAnswer,
     onNext: handleNextMistake,
-  });
-
-  useGameKeyboard({
-    enabled: screen === 'exam_running' && Boolean(examQuestions[examIndex]),
-    options: examQuestions[examIndex]?.options || [],
-    canSelect: true,
-    canNext: false,
-    onSelect: submitExamAnswer,
   });
 
   // ==========================================
@@ -2815,208 +2675,37 @@ if (screen === 'game_symmetry') {
   }
 
   // ==========================================
-  // EKRAN 8: BİLSEM DENEME SINAVI
+  // EKRAN 8: BİLSEM DENEME SINAVI (MİNİ DENEME SERİSİ)
   // ==========================================
-  if (screen === 'exam_running' && examQuestions[examIndex]) {
-    const currentQ = examQuestions[examIndex];
-    const isLowTime = examTimeLeft <= 10;
-
+  if (screen === 'exam_running' && activeProfile) {
     return (
-      <div className="min-h-screen bg-slate-50 p-4 pb-24 flex flex-col items-center">
-        <AppScreenHelperBridge
-          config={{
-            visible: true,
-            mode: 'exam',
-            questionKey: `exam_${activeExamMeta.number}_${examIndex}_${currentQ.id || examIndex}`,
-            questionText: cipherTextForSpeech(currentQ.voiceText || currentQ.promptText || ''),
-            category: currentQ.category || 'matrix',
-            isAnswered: false,
-            autoSpeak: true,
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-slate-50 grid place-items-center font-bold text-slate-600">
+            Deneme sınavı hazırlanıyor…
+          </div>
+        }
+      >
+        <MiniExamRunner
+          key={`${activeProfile.id}_${activeExamMeta.number}_${activeExamMeta.questionCount}`}
+          profile={activeProfile}
+          examMeta={activeExamMeta}
+          onComplete={(results, meta) => {
+            const summary = storageService.recordExamResult(activeProfile.id, {
+              results,
+              examNumber: meta.examNumber,
+              examTitle: meta.examTitle,
+            });
+            refreshProfiles();
+            return summary;
           }}
-        />
-        <div className="w-full max-w-2xl space-y-5">
-          <div className="flex items-center justify-between bg-white px-4 py-3 rounded-2xl shadow-sm border border-slate-200">
-            <button
-              onClick={() => setScreen('home')}
-              className="text-sm font-bold text-slate-500 hover:text-red-600 cursor-pointer"
-            >
-              Çıkış
-            </button>
-
-            <div className="font-extrabold text-slate-800 text-sm sm:text-base">
-              {activeExamMeta.title}: {examIndex + 1} / {examQuestions.length} • Sv. {currentQ.difficulty || currentQ.level || 1}
-            </div>
-
-            <div
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-xl font-extrabold text-sm ${
-                isLowTime ? 'bg-red-100 text-red-700 animate-pulse' : 'bg-indigo-50 text-indigo-700'
-              }`}
-            >
-              <Timer size={16} /> {examTimeLeft} sn
-            </div>
-          </div>
-
-          <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-indigo-600 transition-all"
-              style={{ width: `${((examIndex + 1) / examQuestions.length) * 100}%` }}
-            />
-          </div>
-
-          {currentQ.category === 'cipher' ? (
-            <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200">
-              <CipherQuestionBoard question={currentQ} />
-            </div>
-          ) : currentQ.category === 'part_whole' ? (
-            <div className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200 space-y-5">
-              <p className="text-center font-extrabold text-slate-800">{currentQ.promptText}</p>
-              <PartWholeQuestionVisual visualData={currentQ.visualData} size={320} />
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {currentQ.promptText && currentQ.category !== 'matrix' && (
-                <div className="bg-white px-5 py-3.5 rounded-2xl border border-slate-200 text-center font-extrabold text-slate-800">
-                  {currentQ.promptText}
-                </div>
-              )}
-              {currentQ.visualData && (
-                <QuestionBoard visualData={currentQ.visualData} accent="indigo" />
-              )}
-            </div>
-          )}
-
-          <div
-            className={`grid gap-3 ${
-              currentQ.options.length === 5 ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-4'
-            }`}
-          >
-            {currentQ.options.map((opt) => (
-              <button
-                key={opt.id}
-                onClick={() => submitExamAnswer(opt.id)}
-                className="relative p-4 rounded-2xl border-2 bg-white border-slate-200 hover:border-indigo-500 hover:bg-indigo-50/40 flex flex-col items-center justify-center gap-2 transition cursor-pointer"
-              >
-                <span className="absolute top-2 left-2.5 text-xs font-extrabold text-slate-400">
-                  {opt.id}
-                </span>
-                {opt.visualData ? (
-                  <VisualAnswer option={opt} size={72} />
-                ) : opt.type === 'symbols' ? (
-                  <CipherSymbolStrip symbols={opt.values || []} size="sm" />
-                ) : opt.kind === 'quad' ? (
-                  <ShapeSvg kind="quad" slices={opt.slices} color={opt.color} size={72} />
-                ) : opt.value !== undefined ? (
-                  <span className="pt-2 text-lg font-black text-slate-800 text-center">{opt.value}</span>
-                ) : (
-                  <div className="flex items-center justify-center gap-1.5 pt-3 flex-wrap">
-                    {(opt.values || []).map((value, index) => (
-                      <span
-                        key={`${value}-${index}`}
-                        className="min-w-9 h-9 px-2 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center font-black text-slate-800"
-                      >
-                        {value}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // ==========================================
-  // EKRAN 9: DENEME SONUÇ ÖZETİ
-  // ==========================================
-  if (screen === 'exam_result' && examSummary) {
-    return (
-      <div className="min-h-screen bg-slate-50 p-4 sm:p-6 pb-24 flex flex-col items-center">
-        <AppScreenHelperBridge
-          config={{
-            visible: true,
-            mode: 'summary',
-            questionKey: '',
-            category: 'exam',
-            autoSpeak: false,
+          onBackToExams={() => {
+            setHomeTab('exams');
+            setScreen('home');
           }}
+          onStartMistakeReview={startMistakeReview}
         />
-        <div className="w-full max-w-2xl bg-white rounded-3xl shadow-sm border border-slate-200 p-6 sm:p-8 space-y-6">
-          <div className="text-center">
-            <div className="text-5xl mb-2">🏆</div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-              {activeExamMeta.title} Tamamlandı!
-            </h1>
-            <p className="text-slate-500 mt-1">
-              Tebrikler {activeProfile.name}, işte sınav özetin:
-            </p>
-          </div>
-
-          <div className="grid grid-cols-3 gap-3 text-center">
-            <div className="bg-emerald-50 p-4 rounded-2xl border border-emerald-100">
-              <div className="text-xs font-bold text-emerald-700">Doğru</div>
-              <div className="text-2xl font-black text-emerald-700 mt-1">
-                {examSummary.correct}/{examSummary.total}
-              </div>
-            </div>
-            <div className="bg-indigo-50 p-4 rounded-2xl border border-indigo-100">
-              <div className="text-xs font-bold text-indigo-700">Ort. Hız</div>
-              <div className="text-2xl font-black text-indigo-700 mt-1">{examSummary.avgTimeSec} sn</div>
-            </div>
-            <div className="bg-amber-50 p-4 rounded-2xl border border-amber-100">
-              <div className="text-xs font-bold text-amber-700">Kazanılan</div>
-              <div className="text-2xl font-black text-amber-700 mt-1">+{examSummary.earnedStars} ⭐</div>
-            </div>
-          </div>
-
-          <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
-            {examResults.map((res, i) => (
-              <div
-                key={i}
-                className={`p-3.5 rounded-2xl border text-sm flex items-start justify-between gap-3 ${
-                  res.isCorrect ? 'bg-emerald-50/50 border-emerald-200' : 'bg-red-50/50 border-red-200'
-                }`}
-              >
-                <div>
-                  <div className="font-bold text-slate-900">
-                    Soru {i + 1} (Sv. {res.question.difficulty}):{' '}
-                    {res.isCorrect ? 'Doğru' : `Yanlış (Doğru: ${res.question.correctOptionId})`}
-                  </div>
-                  {!res.isCorrect && (
-                    <p className="text-xs text-slate-600 mt-0.5">
-                      {res.question.category === 'cipher'
-                        ? <CipherText text={res.question.explanation} />
-                        : res.question.explanation}
-                    </p>
-                  )}
-                </div>
-                <span className="text-xs font-bold text-slate-500 shrink-0">
-                  {(res.responseTimeMs / 1000).toFixed(1)} sn
-                </span>
-              </div>
-            ))}
-          </div>
-
-          <div className="flex gap-3">
-            <button
-              onClick={() => {
-                setHomeTab('exams');
-                setScreen('home');
-              }}
-              className="flex-1 py-3.5 rounded-2xl border-2 border-slate-200 font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
-            >
-              Deneme Listesine Dön
-            </button>
-            <button
-              onClick={() => startMiniExam(activeExamMeta)}
-              className="flex-1 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer"
-            >
-              Tekrar Çöz
-            </button>
-          </div>
-        </div>
-      </div>
+      </Suspense>
     );
   }
 

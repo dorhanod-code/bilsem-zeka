@@ -32,8 +32,8 @@ export function PartWholeQuestionVisual({ visualData, size = 300 }) {
 
   if (visualData?.layout === 'mosaic' && visualData.board) {
     return (
-      <div className="flex flex-col items-center justify-center">
-        <div className="p-2.5 sm:p-3.5 rounded-2xl bg-slate-50 border-2 border-slate-200 shadow-xs">
+      <div className="flex flex-col items-center justify-center w-full">
+        <div className="p-2.5 sm:p-3.5 rounded-2xl bg-slate-50 border-2 border-slate-200 shadow-xs max-w-full">
           <ShapeSvg {...visualData.board} size={Math.min(size, 232)} />
         </div>
       </div>
@@ -44,16 +44,16 @@ export function PartWholeQuestionVisual({ visualData, size = 300 }) {
   const { gridSize = 2, grid = [], ruleExample } = visualData;
   const cellSize = Math.floor(Math.min(size, 300) / gridSize);
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 w-full">
       {visualData.mode !== 'missing_piece' && <PartWholeRuleExample example={ruleExample} />}
       <div
-        className="grid gap-2 mx-auto max-w-sm"
+        className="grid gap-2 mx-auto w-full max-w-[272px] sm:max-w-sm"
         style={{ gridTemplateColumns: `repeat(${gridSize}, minmax(0, 1fr))` }}
       >
         {grid.flat().map((cell, index) => (
           <div
             key={index}
-            className="aspect-square rounded-xl border-2 border-slate-200 bg-slate-50 flex items-center justify-center"
+            className="aspect-square rounded-xl border-2 border-slate-200 bg-slate-50 flex items-center justify-center p-1 [&>svg]:max-w-[84%] [&>svg]:max-h-[84%]"
             style={{ minWidth: Math.min(cellSize, 54) }}
           >
             {cell

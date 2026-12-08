@@ -1205,22 +1205,36 @@ const VISUAL_STORIES = [
   },
 ];
 
-export function generateStoryOrderQuestion(grade = 1, level = 1, index = 0, random = Math.random) {
-  const normalizedGrade = Math.min(4, Math.max(1, Number(grade) || 1));
-  const normalizedLevel = Math.min(5, Math.max(1, Number(level) || 1));
-  const optionCount = GRADE_RULES[normalizedGrade]?.optionsCount || 4;
+const recentStoryIds = [];
+const recentSilhouetteIds = [];
 
-  const maxTier = normalizedLevel <= 2 ? 1 : normalizedLevel <= 4 ? 2 : 3;
-  const eligibleStories = VISUAL_STORIES.filter((s) => s.tier <= maxTier);
-  const storyPool = eligibleStories.length > 0 ? eligibleStories : VISUAL_STORIES;
-  const story = storyPool[(index + normalizedLevel * 2 + normalizedGrade + Math.floor(random() * storyPool.length)) % storyPool.length];
+export function validateStoryOrderQuestion(question, expectedOptionCount) {
+  if (!question || !Array.isArray(question.options) || !question.visualData) return false;
+  if (expectedOptionCount && question.options.length !== expectedOptionCount) return false;
+  const correctOpts = question.options.filter((opt) => opt.id === question.correctOptionId);
+  if (correctOpts.length !== 1) return false;
 
+  const optPicts = question.options.map((opt) => opt.visualData?.pictogram).filter(Boolean);
+  if (optPicts.length !== question.options.length || new Set(optPicts).size !== optPicts.length) return false;
+  if (optPicts.some((p) => !PICTOGRAM_LABELS[p])) return false;
+
+  const seq = question.visualData.sequence || [];
+  const nullCount = seq.filter((cell) => cell === null).length;
+  if (nullCount !== 1) return false;
+  if (seq.some((cell) => cell !== null && !PICTOGRAM_LABELS[cell.pictogram])) return false;
+
+  const expectedAnswer = question.questionData?.answer;
+  return Boolean(expectedAnswer) && correctOpts[0].visualData?.pictogram === expectedAnswer;
+}
+
+function buildStoryOrderFromStory(story, normalizedGrade, normalizedLevel, index, optionCount, random) {
   const frames =
     normalizedGrade === 1 && normalizedLevel <= 2 && story.frames.length === 4
       ? [story.frames[0], story.frames[1], story.frames[3]]
       : story.frames;
 
-  // Seviye 1: son kare; Seviye 2: ilk veya son; Seviye 3-5: ara (orta) kareler ağırlıklı
+  // Sınıf & seviye merdiveni:
+  // L1 veya 1. Sınıf L1-2: son kare (doğal akış sonucu); L2: ilk veya son; L3-5: ara (neden-sonuç orta) kareler ağırlıklı
   const missingIdx =
     normalizedLevel === 1
       ? frames.length - 1
@@ -1231,11 +1245,14 @@ export function generateStoryOrderQuestion(grade = 1, level = 1, index = 0, rand
           : (index + normalizedLevel) % frames.length;
   const answerPictogram = frames[missingIdx];
 
-  const otherStoryFrames = frames.filter((p) => p !== answerPictogram);
+  // Yakın çeldirici: aynı hikayenin diğer zaman aşamaları + kavramsal ilişkili nesneler
+  const otherStoryFrames = frames.filter((p) => p !== answerPictogram && PICTOGRAM_LABELS[p]);
+  const validStoryDistractors = (story.distractors || []).filter((p) => p !== answerPictogram && PICTOGRAM_LABELS[p]);
   const distractorPool = [
     ...shuffle(otherStoryFrames, random).slice(0, Math.min(2, optionCount - 2)),
-    ...shuffle(story.distractors, random),
-  ].filter((p, idx, arr) => p !== answerPictogram && arr.indexOf(p) === idx);
+    ...shuffle(validStoryDistractors, random),
+    ...shuffle(Object.keys(PICTOGRAM_LABELS), random),
+  ].filter((p, idx, arr) => p !== answerPictogram && PICTOGRAM_LABELS[p] && arr.indexOf(p) === idx);
 
   const choices = shuffle([
     { pictogram: answerPictogram, correct: true },
@@ -1250,6 +1267,7 @@ export function generateStoryOrderQuestion(grade = 1, level = 1, index = 0, rand
   });
 
   const sequence = frames.map((p, idx) => (idx === missingIdx ? null : makePictogramVisual(p)));
+  const posRule = missingIdx === 0 ? 'story_start' : missingIdx === frames.length - 1 ? 'story_end' : 'story_middle';
 
   return {
     id: `story_order_${normalizedGrade}_${normalizedLevel}_${index}_${Math.random().toString(36).slice(2, 7)}`,
@@ -1257,6 +1275,7 @@ export function generateStoryOrderQuestion(grade = 1, level = 1, index = 0, rand
     grade: normalizedGrade,
     level: normalizedLevel,
     difficulty: normalizedLevel,
+    ruleType: posRule,
     audioKey: 'prompt_story_order',
     promptText: 'Olayların oluş sırasına göre soru işareti yerine hangi resim gelmelidir?',
     voiceText: 'Resimlerdeki olay sırasına bak. Soru işareti yerine hangi resim gelmelidir?',
@@ -1278,9 +1297,56 @@ export function generateStoryOrderQuestion(grade = 1, level = 1, index = 0, rand
   };
 }
 
+export function generateStoryOrderQuestion(grade = 1, level = 1, index = 0, random = Math.random) {
+  const normalizedGrade = Math.min(4, Math.max(1, Number(grade) || 1));
+  const normalizedLevel = Math.min(5, Math.max(1, Number(level) || 1));
+  const optionCount = GRADE_RULES[normalizedGrade]?.optionsCount || 4;
+
+  // Sınıf-temelli zorluk bandı
+  let minTier = 1;
+  let maxTier = 1;
+  if (normalizedGrade === 1) {
+    minTier = 1;
+    maxTier = normalizedLevel <= 3 ? 1 : 2;
+  } else if (normalizedGrade === 2) {
+    minTier = normalizedLevel >= 5 ? 2 : 1;
+    maxTier = normalizedLevel <= 2 ? 1 : normalizedLevel <= 4 ? 2 : 3;
+  } else {
+    minTier = normalizedLevel >= 4 ? 2 : 1;
+    maxTier = normalizedLevel <= 1 ? 1 : normalizedLevel <= 3 ? 2 : 3;
+  }
+
+  const eligibleStories = VISUAL_STORIES.filter((s) => s.tier >= minTier && s.tier <= maxTier);
+  const storyPool = eligibleStories.length > 0 ? eligibleStories : VISUAL_STORIES;
+  const startIdx = (index + normalizedLevel * 2 + normalizedGrade + Math.floor(random() * storyPool.length)) % storyPool.length;
+
+  for (let attempt = 0; attempt < Math.min(14, storyPool.length + 4); attempt += 1) {
+    const story = storyPool[(startIdx + attempt) % storyPool.length];
+    if (
+      random === Math.random &&
+      attempt < storyPool.length - 1 &&
+      storyPool.length > 5 &&
+      recentStoryIds.includes(story.id)
+    ) {
+      continue;
+    }
+    const candidate = buildStoryOrderFromStory(story, normalizedGrade, normalizedLevel, index, optionCount, random);
+    if (validateStoryOrderQuestion(candidate, optionCount)) {
+      if (random === Math.random) {
+        recentStoryIds.push(story.id);
+        if (recentStoryIds.length > 8) recentStoryIds.shift();
+      }
+      return candidate;
+    }
+  }
+
+  return buildStoryOrderFromStory(VISUAL_STORIES[0], normalizedGrade, normalizedLevel, index, optionCount, random);
+}
+
 // ======================================================
 // 4. NESNE SİLUETİ GÖLGE (PICTORIAL SILHOUETTE SHADOW)
 // ======================================================
+// Yalnızca yatay eksende kesinlikle asimetrik olan siluetler (yatay simetrik rocket/chair/umbrella çıkarıldı!)
 const ASYMMETRIC_SILHOUETTES = [
   { id: 'bird', peers: ['duck', 'hen', 'airplane', 'fish'] },
   { id: 'rabbit', peers: ['cat', 'dog', 'elephant', 'duck'] },
@@ -1289,28 +1355,46 @@ const ASYMMETRIC_SILHOUETTES = [
   { id: 'dog', peers: ['cat', 'elephant', 'rabbit', 'cow'] },
   { id: 'duck', peers: ['bird', 'hen', 'fish', 'ship'] },
   { id: 'fish', peers: ['bird', 'duck', 'airplane', 'banana'] },
-  { id: 'ship', peers: ['airplane', 'car', 'umbrella', 'house'] },
+  { id: 'ship', peers: ['airplane', 'car', 'house', 'train'] },
   { id: 'airplane', peers: ['bird', 'ship', 'fish', 'car'] },
   { id: 'caterpillar', peers: ['fish', 'banana', 'carrot', 'duck'] },
   { id: 'hen', peers: ['duck', 'bird', 'rabbit', 'cat'] },
   { id: 'shoe', peers: ['sock', 'glove', 'car', 'ship'] },
   { id: 'key', peers: ['toothbrush', 'pencil', 'paintbrush', 'hammer'] },
-  { id: 'umbrella', peers: ['tree', 'hat', 'ship', 'flower'] },
   { id: 'guitar', peers: ['hammer', 'key', 'toothbrush', 'scissors'] },
   { id: 'hammer', peers: ['key', 'guitar', 'scissors', 'nail'] },
   { id: 'leaf_green', peers: ['water_drop', 'flower_bud', 'acorn', 'pear'] },
   { id: 'hand', peers: ['glove', 'foot', 'flower', 'tree'] },
-  { id: 'watering_can', peers: ['chair', 'ship', 'car', 'train'] },
-  { id: 'train', peers: ['bus', 'car', 'ship', 'rocket'] },
-  { id: 'rocket', peers: ['airplane', 'candle_tall', 'pencil', 'tree'] },
-  { id: 'chair', peers: ['house', 'train', 'brick', 'hammer'] },
+  { id: 'watering_can', peers: ['ship', 'car', 'train', 'shoe'] },
+  { id: 'train', peers: ['bus', 'car', 'ship', 'airplane'] },
 ];
 
-export function generateSilhouetteShadowQuestion(grade = 1, level = 1, index = 0, random = Math.random) {
-  const normalizedGrade = Math.min(4, Math.max(1, Number(grade) || 1));
-  const normalizedLevel = Math.min(5, Math.max(1, Number(level) || 1));
-  const optionCount = GRADE_RULES[normalizedGrade]?.optionsCount || 4;
-  const entry = ASYMMETRIC_SILHOUETTES[(index + normalizedLevel + normalizedGrade + Math.floor(random() * ASYMMETRIC_SILHOUETTES.length)) % ASYMMETRIC_SILHOUETTES.length];
+export function validateSilhouetteShadowQuestion(question, expectedOptionCount) {
+  if (!question || !Array.isArray(question.options) || !question.visualData) return false;
+  if (expectedOptionCount && question.options.length !== expectedOptionCount) return false;
+  const correctOpts = question.options.filter((opt) => opt.id === question.correctOptionId);
+  if (correctOpts.length !== 1) return false;
+
+  const srcPict = question.visualData.pictogram;
+  const srcFlip = Boolean(question.visualData.flipX);
+  if (!PICTOGRAM_LABELS[srcPict]) return false;
+
+  const keys = question.options.map((opt) => {
+    const vd = opt.visualData;
+    if (!vd || !PICTOGRAM_LABELS[vd.pictogram]) return '';
+    return `${vd.pictogram}|${Boolean(vd.flipX)}|${vd.rotation || 0}`;
+  });
+  if (keys.some((k) => !k) || new Set(keys).size !== keys.length) return false;
+
+  const targetKey = `${srcPict}|${srcFlip}|0`;
+  const matches = question.options.filter((opt) => {
+    const vd = opt.visualData;
+    return `${vd.pictogram}|${Boolean(vd.flipX)}|${vd.rotation || 0}` === targetKey;
+  });
+  return matches.length === 1 && matches[0].id === question.correctOptionId;
+}
+
+function buildSilhouetteQuestionFromEntry(entry, normalizedGrade, normalizedLevel, index, optionCount, random) {
   const sourceFlip = (index + normalizedLevel) % 2 === 1;
 
   const correctVisual = makePictogramVisual(entry.id, {
@@ -1319,22 +1403,31 @@ export function generateSilhouetteShadowQuestion(grade = 1, level = 1, index = 0
     rotation: 0,
   });
 
-  const distractorCandidates = [
-    makePictogramVisual(entry.id, { silhouette: true, flipX: !sourceFlip, rotation: 0 }),
-    makePictogramVisual(entry.id, { silhouette: true, flipX: sourceFlip, rotation: 90 }),
-    makePictogramVisual(entry.id, { silhouette: true, flipX: sourceFlip, rotation: 180 }),
-    ...entry.peers
-      .filter((p) => PICTOGRAM_LABELS[p])
-      .slice(0, 2)
-      .map((peer) => makePictogramVisual(peer, { silhouette: true, flipX: sourceFlip, rotation: 0 })),
-  ];
+  const peerVisuals = entry.peers
+    .filter((p) => p !== entry.id && PICTOGRAM_LABELS[p])
+    .map((peer) => makePictogramVisual(peer, { silhouette: true, flipX: sourceFlip, rotation: 0 }));
 
-  const orderedDistractors =
-    normalizedLevel <= 2
-      ? [distractorCandidates[0], distractorCandidates[3], distractorCandidates[4], distractorCandidates[1], distractorCandidates[2]].filter(Boolean)
-      : distractorCandidates;
+  const flipTrap = makePictogramVisual(entry.id, { silhouette: true, flipX: !sourceFlip, rotation: 0 });
+  const rot90 = makePictogramVisual(entry.id, { silhouette: true, flipX: sourceFlip, rotation: 90 });
+  const rot180 = makePictogramVisual(entry.id, { silhouette: true, flipX: sourceFlip, rotation: 180 });
+  const rot270 = makePictogramVisual(entry.id, { silhouette: true, flipX: sourceFlip, rotation: 270 });
 
-  const pickedDistractors = orderedDistractors.slice(0, optionCount - 1);
+  // 1-2. seviye: ayna yönü tuzağı + yakın nesneler + 90° dönüş; 3-5. seviye: yön ve döndürme tuzakları ağırlıklı
+  const orderedDistractors = normalizedLevel <= 2
+    ? [flipTrap, peerVisuals[0], peerVisuals[1], rot90, rot180, ...peerVisuals.slice(2)].filter(Boolean)
+    : [flipTrap, rot90, rot180, rot270, peerVisuals[0], peerVisuals[1]].filter(Boolean);
+
+  const seen = new Set([`${entry.id}|${sourceFlip}|0`]);
+  const pickedDistractors = [];
+  for (const cand of orderedDistractors) {
+    const key = `${cand.pictogram}|${Boolean(cand.flipX)}|${cand.rotation || 0}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      pickedDistractors.push(cand);
+    }
+    if (pickedDistractors.length >= optionCount - 1) break;
+  }
+
   const choices = shuffle([
     { visualData: correctVisual, correct: true },
     ...pickedDistractors.map((visualData) => ({ visualData, correct: false })),
@@ -1353,6 +1446,7 @@ export function generateSilhouetteShadowQuestion(grade = 1, level = 1, index = 0
     grade: normalizedGrade,
     level: normalizedLevel,
     difficulty: normalizedLevel,
+    ruleType: 'silhouette_shadow',
     audioKey: 'prompt_silhouette_shadow',
     promptText: 'Renkli resmin yönü ve duruşu birebir aynı olan siyah gölgesini bul.',
     voiceText: 'Renkli resme dikkatlice bak. Yönü ve duruşu aynı olan siyah gölgeyi seç.',
@@ -1370,6 +1464,34 @@ export function generateSilhouetteShadowQuestion(grade = 1, level = 1, index = 0
     },
     explanation: `Doğru gölge ${PICTOGRAM_LABELS[entry.id] || 'nesnenin'} dış çizgisi ve baktığı yönle birebir aynıdır; ters dönmüş veya farklı şekilleri eleyerek bulabilirsin.`,
   };
+}
+
+export function generateSilhouetteShadowQuestion(grade = 1, level = 1, index = 0, random = Math.random) {
+  const normalizedGrade = Math.min(4, Math.max(1, Number(grade) || 1));
+  const normalizedLevel = Math.min(5, Math.max(1, Number(level) || 1));
+  const optionCount = GRADE_RULES[normalizedGrade]?.optionsCount || 4;
+  const startIdx = (index + normalizedLevel + normalizedGrade + Math.floor(random() * ASYMMETRIC_SILHOUETTES.length)) % ASYMMETRIC_SILHOUETTES.length;
+
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const entry = ASYMMETRIC_SILHOUETTES[(startIdx + attempt) % ASYMMETRIC_SILHOUETTES.length];
+    if (
+      random === Math.random &&
+      attempt < ASYMMETRIC_SILHOUETTES.length - 1 &&
+      recentSilhouetteIds.includes(entry.id)
+    ) {
+      continue;
+    }
+    const candidate = buildSilhouetteQuestionFromEntry(entry, normalizedGrade, normalizedLevel, index, optionCount, random);
+    if (validateSilhouetteShadowQuestion(candidate, optionCount)) {
+      if (random === Math.random) {
+        recentSilhouetteIds.push(entry.id);
+        if (recentSilhouetteIds.length > 8) recentSilhouetteIds.shift();
+      }
+      return candidate;
+    }
+  }
+
+  return buildSilhouetteQuestionFromEntry(ASYMMETRIC_SILHOUETTES[0], normalizedGrade, normalizedLevel, index, optionCount, random);
 }
 
 // ======================================================
@@ -1391,30 +1513,62 @@ const LAYER_OFFSETS = [
   { dx: 0, dy: 0, scale: 0.82, rotation: 0 },
 ];
 
-export function generateFigureGroundQuestion(grade = 1, level = 1, index = 0, random = Math.random) {
-  const normalizedGrade = Math.min(4, Math.max(1, Number(grade) || 1));
-  const normalizedLevel = Math.min(5, Math.max(1, Number(level) || 1));
-  const optionCount = GRADE_RULES[normalizedGrade]?.optionsCount || 4;
+export function validateFigureGroundQuestion(question, expectedOptionCount) {
+  if (!question || !Array.isArray(question.options) || !question.visualData) return false;
+  if (expectedOptionCount && question.options.length !== expectedOptionCount) return false;
+  const correctOpts = question.options.filter((opt) => opt.id === question.correctOptionId);
+  if (correctOpts.length !== 1) return false;
 
-  const usePictograms = normalizedLevel <= 2 || index % 2 === 0;
-  const findMissing = normalizedLevel >= 3 && index % 3 === 2;
+  const layers = question.visualData.layers || [];
+  if (layers.length < 2) return false;
+
+  const usePictograms = Boolean(question.questionData?.usePictograms);
+  const presentSet = new Set(layers.map((layer) => (usePictograms ? layer.pictogram : layer.shape)).filter(Boolean));
+  if (presentSet.size !== layers.length) return false;
+
+  const optItems = question.options.map((opt) => (usePictograms ? opt.visualData?.pictogram : opt.visualData?.shape));
+  if (optItems.some((item) => !item) || new Set(optItems).size !== optItems.length) return false;
+  if (usePictograms && optItems.some((p) => !PICTOGRAM_LABELS[p])) return false;
+
+  const isMissingMode = question.questionData?.mode === 'find_missing_from_overlap';
+  const validMatches = question.options.filter((opt) => {
+    const key = usePictograms ? opt.visualData?.pictogram : opt.visualData?.shape;
+    return isMissingMode ? !presentSet.has(key) : presentSet.has(key);
+  });
+  return validMatches.length === 1 && validMatches[0].id === question.correctOptionId;
+}
+
+function buildFigureGroundCandidate(normalizedGrade, normalizedLevel, index, optionCount, random) {
+  // Sınıf & seviye merdiveni:
+  // 1. Sınıf L1-2: yalnızca renkli nesne çizimleri + "içinde olanı bul"
+  // 1. Sınıf L3-5: nesne + geometrik karışık, L4+'ta "içinde olmayanı bul" açılır
+  // 2. Sınıf: L1-2 gömülü bulma; L3+ "içinde olmayan" açılır; L4+ tek renk (monokrom)
+  // 3-4. Sınıf: L3+ monokrom, L4-5 geometrik şekillerde hafif açı döndürme
+  const allowMissing = normalizedGrade === 1 ? normalizedLevel >= 4 : normalizedLevel >= 3;
+  const allowGeometric = normalizedGrade === 1 ? normalizedLevel >= 3 : normalizedLevel >= 2 || normalizedGrade >= 3;
+  const usePictograms = !allowGeometric ? true : index % 2 === 0;
+  const findMissing = allowMissing && index % 3 === 2;
+
   const pool = usePictograms ? FG_PICTOGRAMS : FG_SHAPES;
   const shuffledPool = shuffle(pool, random);
 
   const maxAllowedLayers = Math.max(2, pool.length - (optionCount - 1));
-  const targetLayerCount = normalizedLevel === 1 ? 2 : normalizedLevel <= 3 ? 3 : 4;
-  const layerCount = Math.min(
-    maxAllowedLayers,
-    findMissing ? optionCount - 1 : 4,
-    targetLayerCount
-  );
+  const targetLayerCount = normalizedGrade === 1
+    ? (normalizedLevel <= 2 ? 2 : 3)
+    : normalizedLevel === 1
+      ? 2
+      : normalizedLevel <= 3
+        ? 3
+        : 4;
+  const layerCount = Math.min(maxAllowedLayers, targetLayerCount);
 
   let presentItems;
   let answerItem;
   let distractorItems;
 
   if (findMissing) {
-    const insideCount = Math.max(3, optionCount - 1);
+    // İçinde olmayanı bul: tüm çeldiriciler kesinlikle çizimin içinde, yalnızca doğru cevap dışarıda
+    const insideCount = Math.min(pool.length - 1, Math.max(3, optionCount - 1));
     presentItems = shuffledPool.slice(0, insideCount);
     answerItem = shuffledPool[insideCount];
     distractorItems = presentItems.slice(0, optionCount - 1);
@@ -1426,13 +1580,17 @@ export function generateFigureGroundQuestion(grade = 1, level = 1, index = 0, ra
 
   const offsets = shuffle(LAYER_OFFSETS, random);
   const colors = shuffle(FG_COLORS, random);
+  const monochrome = normalizedGrade >= 3 ? normalizedLevel >= 3 : normalizedLevel >= 4;
+  const rotateGeo = !usePictograms && normalizedGrade >= 3 && normalizedLevel >= 4;
+  const angleOptions = [0, 15, -15, 25];
 
   const layers = presentItems.map((item, idx) => {
     const pos = offsets[idx % offsets.length];
-    const color = normalizedLevel >= 4 ? '#1e293b' : colors[idx % colors.length];
+    const color = monochrome ? '#1e293b' : colors[idx % colors.length];
+    const rotation = rotateGeo ? angleOptions[(idx + index) % angleOptions.length] : 0;
     return usePictograms
-      ? { pictogram: item, color, ...pos }
-      : { shape: item, color, ...pos };
+      ? { pictogram: item, color, ...pos, rotation: 0 }
+      : { shape: item, color, ...pos, rotation };
   });
 
   const makeOptVisual = (item) =>
@@ -1460,12 +1618,15 @@ export function generateFigureGroundQuestion(grade = 1, level = 1, index = 0, ra
     ? 'Üst üste binmiş çizgilere dikkatlice bak. Hangi şekil bu çizimin içinde yoktur?'
     : 'Üst üste binmiş çizgilere dikkatlice bak. Bu çizimin içinde gizli olan şekli bul.';
 
+  const ruleType = `${findMissing ? 'fg_missing' : 'fg_embedded'}_${usePictograms ? 'pictogram' : 'shape'}`;
+
   return {
     id: `fig_ground_${normalizedGrade}_${normalizedLevel}_${index}_${Math.random().toString(36).slice(2, 7)}`,
     category: 'figure_ground',
     grade: normalizedGrade,
     level: normalizedLevel,
     difficulty: normalizedLevel,
+    ruleType,
     audioKey: findMissing ? 'prompt_figure_ground_missing' : 'prompt_figure_ground',
     promptText,
     voiceText,
@@ -1486,3 +1647,19 @@ export function generateFigureGroundQuestion(grade = 1, level = 1, index = 0, ra
       : 'Karmaşık çizgileri tek tek dış sınırlarından takip ettiğinde yalnızca doğru seçenekteki şeklin çizimin içinde gizli olduğunu görebilirsin.',
   };
 }
+
+export function generateFigureGroundQuestion(grade = 1, level = 1, index = 0, random = Math.random) {
+  const normalizedGrade = Math.min(4, Math.max(1, Number(grade) || 1));
+  const normalizedLevel = Math.min(5, Math.max(1, Number(level) || 1));
+  const optionCount = GRADE_RULES[normalizedGrade]?.optionsCount || 4;
+
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const candidate = buildFigureGroundCandidate(normalizedGrade, normalizedLevel, index, optionCount, random);
+    if (validateFigureGroundQuestion(candidate, optionCount)) {
+      return candidate;
+    }
+  }
+
+  return buildFigureGroundCandidate(normalizedGrade, 1, 0, optionCount, random);
+}
+

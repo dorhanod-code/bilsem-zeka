@@ -114,16 +114,33 @@ export function VisualQuestionBoard({ visualData, size = 220, compact = false, b
       );
     }
 
+    const isDenseCompact = compact && seq.length >= 4;
     return (
-      <div className={`flex items-center justify-center flex-wrap ${compact ? 'gap-1' : 'gap-1.5 sm:gap-2'}`}>
+      <div
+        className={`flex items-center justify-center ${
+          isDenseCompact ? 'flex-nowrap gap-0.5 sm:gap-1 max-w-full' : compact ? 'flex-wrap gap-1' : 'flex-wrap gap-1.5 sm:gap-2'
+        }`}
+      >
         {seq.map((cell, index) => (
-          <div key={index} className="flex items-center gap-1 sm:gap-1.5">
-            <div className={`${compact ? 'w-11 h-11' : 'w-13 h-13 sm:w-20 sm:h-20 [&>svg]:w-10 [&>svg]:h-10 sm:[&>svg]:w-14 sm:[&>svg]:h-14'} rounded-xl border-2 flex items-center justify-center ${cell ? 'border-slate-200 bg-slate-50' : 'border-dashed border-indigo-400 bg-indigo-50'}`}>
+          <div key={index} className={`flex items-center ${isDenseCompact ? 'gap-0.5' : 'gap-1 sm:gap-1.5'}`}>
+            <div
+              className={`${
+                isDenseCompact
+                  ? 'w-7 h-7 sm:w-9 sm:h-9 rounded-lg border [&>svg]:w-5 [&>svg]:h-5 sm:[&>svg]:w-6 sm:[&>svg]:h-6'
+                  : compact
+                    ? 'w-9 h-9 sm:w-11 sm:h-11 rounded-xl border-2 [&>svg]:w-6 [&>svg]:h-6 sm:[&>svg]:w-8 sm:[&>svg]:h-8'
+                    : 'w-13 h-13 sm:w-20 sm:h-20 rounded-xl border-2 [&>svg]:w-10 [&>svg]:h-10 sm:[&>svg]:w-14 sm:[&>svg]:h-14'
+              } flex items-center justify-center shrink-0 ${
+                cell ? 'border-slate-200 bg-slate-50' : 'border-dashed border-indigo-400 bg-indigo-50'
+              }`}
+            >
               {cell
-                ? <ShapeSvg {...cell} size={compact ? 34 : 54} />
+                ? <ShapeSvg {...cell} size={isDenseCompact ? 22 : compact ? 32 : 54} />
                 : blankMark && <span className="text-xl sm:text-2xl font-black text-indigo-500">?</span>}
             </div>
-            {index < seq.length - 1 && <ArrowRight size={13} className="text-slate-300" />}
+            {index < seq.length - 1 && (
+              <ArrowRight size={isDenseCompact ? 9 : 13} className="text-slate-300 shrink-0" />
+            )}
           </div>
         ))}
       </div>
