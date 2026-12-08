@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  ArrowRight,
   Check,
-  CheckCircle2,
   Delete,
   Eye,
   Lightbulb,
@@ -15,7 +13,6 @@ import {
   Undo2,
   Volume2,
   X,
-  XCircle,
 } from 'lucide-react';
 import { storageService } from '../services/storageService';
 import { soundService } from '../services/soundService';
@@ -28,6 +25,8 @@ import {
 import { getGradeLabel } from '../config/gradeRules';
 import { FlagQuestionButton } from './FlagQuestionButton';
 import { ShapeSvg } from './ShapeSvg';
+import { StickyFeedbackBar } from './StickyFeedbackBar';
+import { scrollToTopInstant } from '../utils/scrollTop';
 import {
   useHelperAvatar,
   useHelperAvatarSession,
@@ -631,6 +630,7 @@ export function WorkshopGame({
       const nextIndex = roundIndex + 1;
       setRoundIndex(nextIndex);
       setupRound(level, nextIndex);
+      scrollToTopInstant();
       if (profile?.voiceEnabled) soundService.playClick();
     } else {
       roundTokenRef.current += 1;
@@ -970,9 +970,9 @@ export function WorkshopGame({
     (gameId === 'melody_ear' && (!hasListened || rhythmPlaying || selected.length === 0));
 
   return (
-    <div className="min-h-screen bg-slate-50 px-2.5 pt-2 sm:p-5 pb-28 sm:pb-28 flex flex-col items-center">
-      <div className="w-full max-w-2xl space-y-2.5 sm:space-y-4">
-        <div className="bg-white px-4 py-3 rounded-2xl border border-slate-200 flex items-center justify-between gap-2 shadow-xs">
+    <div className="min-h-[100dvh] bg-slate-50 px-2 pt-1.5 sm:p-5 pb-40 sm:pb-28 flex flex-col items-center">
+      <div className="w-full max-w-2xl space-y-1.5 sm:space-y-3.5">
+        <div className="bg-white px-2.5 sm:px-4 py-1.5 sm:py-3 rounded-xl sm:rounded-2xl border border-slate-200 flex items-center justify-between gap-2 shadow-xs">
           <button
             type="button"
             onClick={() => {
@@ -982,9 +982,9 @@ export function WorkshopGame({
               if (adventureMission) onBack();
               else setView('levels');
             }}
-            className="text-slate-600 hover:text-slate-900 font-bold flex items-center gap-1 cursor-pointer"
+            className="text-slate-600 hover:text-slate-900 font-bold text-xs sm:text-sm flex items-center gap-1 cursor-pointer !min-h-[38px] sm:!min-h-0"
           >
-            <ArrowLeft size={18} /> {adventureMission ? 'Harita' : 'Seviye'}
+            <ArrowLeft size={16} className="sm:w-[18px] sm:h-[18px]" /> {adventureMission ? 'Harita' : 'Seviye'}
           </button>
           <div className="text-center min-w-0">
             {adventureMission ? (
@@ -1698,49 +1698,36 @@ export function WorkshopGame({
           )}
         </div>
 
-        {/* Kontrol veya Sonuç Bandı */}
-        {!isChecked ? (
+        {/* Kontrol Düğmesi (kontrol edilmeden önce) */}
+        {!isChecked && (
           <button
             type="button"
             onClick={checkAnswer}
             disabled={isSubmitDisabled}
-            className="w-full py-3.5 rounded-2xl bg-orange-600 hover:bg-orange-700 text-white font-extrabold shadow-xs cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition"
+            className="w-full py-3 sm:py-3.5 rounded-2xl bg-orange-600 hover:bg-orange-700 text-white font-extrabold shadow-xs cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition"
           >
             Cevabı Kontrol Et
           </button>
-        ) : (
-          <div className="space-y-3">
-            {round && (
-              <div
-                className={`rounded-2xl border-2 p-3.5 text-sm font-semibold flex items-start gap-2.5 ${
-                  lastResultCorrect
-                    ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
-                    : 'bg-amber-50 border-amber-300 text-amber-950'
-                }`}
-              >
-                {lastResultCorrect ? (
-                  <CheckCircle2 size={22} className="text-emerald-600 shrink-0 mt-0.5" />
-                ) : (
-                  <XCircle size={22} className="text-amber-600 shrink-0 mt-0.5" />
-                )}
-                <div>
-                  <div className="font-black mb-0.5">
-                    {lastResultCorrect ? 'Harika! Doğru Cevap (+10 ⭐)' : 'Çözüm İpucu:'}
-                  </div>
-                  {round.hint}
-                </div>
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={nextRound}
-              className="w-full py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
-            >
-              {roundIndex + 1 < roundCount ? 'Sonraki Tur' : 'Özeti Gör'} <ArrowRight size={18} />
-            </button>
-          </div>
         )}
       </div>
+
+      {/* Sabit Alt Geri Bildirim ve Sonraki Tur Çubuğu */}
+      {isChecked && (
+        <StickyFeedbackBar
+          isCorrect={lastResultCorrect}
+          title={lastResultCorrect ? 'Harika! Doğru Cevap (+10 ⭐)' : 'Çözüm İpucu:'}
+          explanation={round?.hint || ''}
+          onSpeak={
+            round?.hint
+              ? () => voiceService.speak(round.hint, { dynamic: true, force: true })
+              : null
+          }
+          onNext={nextRound}
+          nextLabel={roundIndex + 1 < roundCount ? 'Sonraki Tur' : 'Özeti Gör'}
+          accent="indigo"
+          questionKey={`workshop:${gameId}:${level}:${roundIndex}`}
+        />
+      )}
     </div>
   );
 }

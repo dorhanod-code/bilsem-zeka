@@ -1,18 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  ArrowRight,
-  CheckCircle2,
   Lock,
   Play,
   Star,
   Volume2,
-  XCircle,
 } from 'lucide-react';
 import { generatePartWholeTour } from '../engines/partWholeEngine';
 import { PartWholeAnswerVisual, PartWholeQuestionVisual } from './PartWholeQuestionVisual';
 import { VisualRuleCue } from './VisualRuleCue';
 import { GameHeader } from './GameHeader';
+import { StickyFeedbackBar } from './StickyFeedbackBar';
+import { scrollToTopInstant } from '../utils/scrollTop';
 import { useGameKeyboard } from '../hooks/useGameKeyboard';
 import { storageService } from '../services/storageService';
 import { soundService } from '../services/soundService';
@@ -44,6 +43,7 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated, onToggleVoice
   const [timeLeft, setTimeLeft] = useState(speedSeconds);
   const startRef = useRef(0);
   const handleAnswerRef = useRef(null);
+  const advancingRef = useRef(false);
   const { celebrateCorrect, encourageWrong, announceSummary } = useHelperAvatar();
 
   useEffect(() => () => voiceService.stop(), []);
@@ -135,13 +135,23 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated, onToggleVoice
     return () => window.clearInterval(interval);
   }, [isSpeedMode, view, current, selectedId, index, level]);
 
+  useEffect(() => {
+    advancingRef.current = false;
+    if (view === 'playing') {
+      scrollToTopInstant();
+    }
+  }, [index, level, view]);
+
   const handleNext = () => {
+    if (selectedId === null || advancingRef.current) return;
+    advancingRef.current = true;
     voiceService.stop();
     if (index + 1 < questions.length) {
       setIndex((value) => value + 1);
       setSelectedId(null);
       setTimeLeft(speedSeconds);
       startRef.current = performance.now();
+      scrollToTopInstant();
       if (profile.voiceEnabled) {
         soundService.playClick();
       }
@@ -373,8 +383,8 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated, onToggleVoice
   const isCorrect = selectedId === current.correctOptionId;
 
   return (
-    <div className="min-h-screen bg-[#f6f8fc] px-2.5 pt-2 sm:p-5 pb-28 sm:pb-28 flex flex-col items-center">
-      <div className="w-full max-w-2xl space-y-2.5 sm:space-y-4">
+    <div className="min-h-[100dvh] bg-[#f6f8fc] px-2 pt-1.5 sm:p-5 pb-40 sm:pb-28 flex flex-col items-center">
+      <div className="w-full max-w-2xl space-y-1.5 sm:space-y-3.5">
         <GameHeader
           backLabel="Seviyeler"
           onBack={() => {
@@ -403,8 +413,8 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated, onToggleVoice
           }
         />
 
-        <div className="bg-white rounded-2xl border border-slate-200 px-3 py-2 sm:px-4 sm:py-3.5 shadow-xs flex items-center justify-between gap-2.5">
-          <p className="font-extrabold text-slate-900 text-sm sm:text-lg leading-snug">
+        <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200 px-2.5 py-1.5 sm:px-4 sm:py-3 shadow-xs flex items-center justify-between gap-2">
+          <p className="font-extrabold text-slate-900 text-xs sm:text-lg leading-snug">
             {current.promptText}
           </p>
           <button
@@ -418,19 +428,19 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated, onToggleVoice
             }
             title="Soruyu sesli dinle"
             aria-label="Soruyu sesli dinle"
-            className="p-2 sm:p-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shrink-0 transition cursor-pointer"
+            className="p-2 sm:p-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shrink-0 transition cursor-pointer !min-h-[38px] sm:!min-h-0"
           >
-            <Volume2 size={17} />
+            <Volume2 size={16} className="sm:w-[17px] sm:h-[17px]" />
           </button>
         </div>
 
-        <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200 p-3 sm:p-5 shadow-xs flex flex-col items-center gap-2 sm:gap-3">
+        <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200 p-2 sm:p-5 shadow-xs flex flex-col items-center gap-1.5 sm:gap-3 [&_svg]:max-h-[185px] sm:[&_svg]:max-h-none">
           <VisualRuleCue question={current} compact />
-          <PartWholeQuestionVisual visualData={current.visualData} size={270} />
+          <PartWholeQuestionVisual visualData={current.visualData} size={250} />
         </div>
 
         <div
-          className={`grid gap-2 sm:gap-3 ${
+          className={`grid gap-1.5 sm:gap-3 ${
             current.options.length === 5
               ? 'grid-cols-2 sm:grid-cols-5'
               : 'grid-cols-2 sm:grid-cols-4'
@@ -459,12 +469,12 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated, onToggleVoice
                 type="button"
                 disabled={isAnswered}
                 onClick={() => handleAnswer(option.id)}
-                className={`relative min-h-20 sm:min-h-24 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl border-2 flex items-center justify-center cursor-pointer disabled:cursor-default transition ${btnStyle} ${spanLastOnMobile}`}
+                className={`relative min-h-[68px] sm:min-h-24 p-2 sm:p-3 rounded-xl sm:rounded-2xl border-2 flex items-center justify-center cursor-pointer disabled:cursor-default transition ${btnStyle} ${spanLastOnMobile}`}
               >
-                <span className="absolute top-1.5 left-2 sm:top-2 sm:left-2.5 text-[11px] sm:text-xs font-extrabold text-slate-400">
+                <span className="absolute top-1 left-2 sm:top-2 sm:left-2.5 text-[11px] sm:text-xs font-extrabold text-slate-400">
                   {option.id}
                 </span>
-                <PartWholeAnswerVisual option={option} size={64} />
+                <PartWholeAnswerVisual option={option} size={58} />
               </button>
             );
           })}
@@ -475,55 +485,30 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated, onToggleVoice
             İpucu: Klavyeden 1–{current.options.length} veya A–{current.options[current.options.length - 1]?.id} tuşlarıyla seçebilirsin.
           </p>
         )}
-
-        {isAnswered && (
-          <div
-            className={`relative z-20 shadow-lg p-3.5 sm:p-4 rounded-2xl border-2 flex flex-col sm:flex-row items-center justify-between gap-3 ${
-              isCorrect ? 'bg-emerald-50 border-emerald-300' : 'bg-amber-50 border-amber-300'
-            }`}
-          >
-            <div className="flex items-start gap-2.5 w-full">
-              {isCorrect ? (
-                <CheckCircle2 size={24} className="text-emerald-600 shrink-0 mt-0.5" />
-              ) : (
-                <XCircle size={24} className="text-amber-600 shrink-0 mt-0.5" />
-              )}
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span
-                    className={`font-extrabold text-sm sm:text-base ${
-                      isCorrect ? 'text-emerald-900' : 'text-amber-950'
-                    }`}
-                  >
-                    {isCorrect
-                      ? 'Harika! Doğru Parça (+10 ⭐)'
-                      : selectedId === '__TIMEOUT__'
-                      ? `Süre doldu — Doğru Cevap: ${current.correctOptionId} şıkkı`
-                      : `Doğru Cevap: ${current.correctOptionId} şıkkı`}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => voiceService.speak(current.explanation, { dynamic: true, force: true })}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/90 border border-slate-200 text-xs font-bold text-slate-700 hover:bg-white cursor-pointer"
-                  >
-                    <Volume2 size={13} /> Çözümü Dinle
-                  </button>
-                </div>
-                <p className="text-xs sm:text-sm text-slate-700 mt-1 leading-relaxed break-words">
-                  {current.explanation}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={handleNext}
-              className="w-full sm:w-auto px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer whitespace-nowrap"
-            >
-              {index + 1 < questions.length ? 'Sonraki Soru' : 'Özeti Gör'} <ArrowRight size={17} />
-            </button>
-          </div>
-        )}
       </div>
+
+      {isAnswered && (
+        <StickyFeedbackBar
+          isCorrect={isCorrect}
+          title={
+            isCorrect
+              ? 'Harika! Doğru Parça (+10 ⭐)'
+              : selectedId === '__TIMEOUT__'
+              ? `Süre doldu — Doğru Cevap: ${current.correctOptionId} şıkkı`
+              : `Doğru Cevap: ${current.correctOptionId} şıkkı`
+          }
+          explanation={current.explanation}
+          onSpeak={
+            current.explanation
+              ? () => voiceService.speak(current.explanation, { dynamic: true, force: true })
+              : null
+          }
+          onNext={handleNext}
+          nextLabel={index + 1 < questions.length ? 'Sonraki Soru' : 'Özeti Gör'}
+          accent="emerald"
+          questionKey={`part_whole:${level}:${index}:${current.id || index}`}
+        />
+      )}
     </div>
   );
 }

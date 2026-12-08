@@ -234,7 +234,9 @@ export function HelperAvatarDock() {
         aria-label="Yardımcı avatar"
         className={`${
           session.isAnswered ? 'hidden ' : ''
-        }fixed right-2.5 bottom-2.5 sm:right-4 sm:bottom-4 z-40 pointer-events-none transition-all duration-200`}
+        }fixed right-2.5 ${
+          session.mode === 'exam' ? 'bottom-20 lg:bottom-4' : 'bottom-2.5 sm:bottom-4'
+        } sm:right-4 z-30 pointer-events-none transition-all duration-200`}
       >
         <div className="pointer-events-auto flex flex-col items-end gap-1.5">
           <HelperAvatar

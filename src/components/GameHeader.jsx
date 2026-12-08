@@ -30,12 +30,12 @@ export function GameHeader({
   const clampedPct = Math.max(0, Math.min(100, progressPct));
 
   return (
-    <div className="space-y-1.5 sm:space-y-2.5">
-      <header className="bg-white rounded-2xl border border-slate-200 px-2.5 sm:px-4 py-1.5 sm:py-2.5 flex items-center justify-between gap-2 shadow-xs">
+    <div className="space-y-1 sm:space-y-2">
+      <header className="bg-white rounded-xl sm:rounded-2xl border border-slate-200 px-2 sm:px-4 py-1 sm:py-2.5 flex items-center justify-between gap-1.5 sm:gap-2 shadow-xs">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1 px-2 py-1.5 sm:px-2.5 sm:py-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold text-xs sm:text-sm transition cursor-pointer whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-bold text-xs sm:text-sm transition cursor-pointer whitespace-nowrap shrink-0 !min-h-[38px] sm:!min-h-0"
         >
           <ArrowLeft size={16} />
           <span className="hidden xs:inline sm:inline">{backLabel}</span>

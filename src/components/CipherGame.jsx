@@ -5,8 +5,6 @@ import {
   Lock,
   Play,
   Volume2,
-  CheckCircle2,
-  XCircle,
   ArrowRight,
   KeyRound,
   Sparkles,
@@ -19,6 +17,8 @@ import { getGradeLabel, GRADE_RULES } from '../config/gradeRules';
 import SpeedModeToggle from './SpeedModeToggle';
 import { FlagQuestionButton } from './FlagQuestionButton';
 import { GameHeader } from './GameHeader';
+import { StickyFeedbackBar } from './StickyFeedbackBar';
+import { scrollToTopInstant } from '../utils/scrollTop';
 import { useGameKeyboard } from '../hooks/useGameKeyboard';
 import {
   CipherSymbol,
@@ -101,6 +101,7 @@ export function CipherGame({
   const [timeLeft, setTimeLeft] = useState(speedSeconds);
   const startRef = useRef(0);
   const handleSelectOptionRef = useRef(null);
+  const advancingRef = useRef(false);
   const { celebrateCorrect, encourageWrong, announceSummary } = useHelperAvatar();
 
   useEffect(() => {
@@ -190,7 +191,16 @@ export function CipherGame({
     return () => window.clearInterval(interval);
   }, [isSpeedMode, view, currentQ, selectedId, idx, level]);
 
+  useEffect(() => {
+    advancingRef.current = false;
+    if (view === 'playing') {
+      scrollToTopInstant();
+    }
+  }, [idx, level, view]);
+
   const handleNext = () => {
+    if (selectedId === null || advancingRef.current) return;
+    advancingRef.current = true;
     voiceService.stop();
     if (idx + 1 < questions.length) {
       const next = idx + 1;
@@ -198,6 +208,7 @@ export function CipherGame({
       setSelectedId(null);
       setTimeLeft(speedSeconds);
       startRef.current = Date.now();
+      scrollToTopInstant();
       if (profile?.voiceEnabled) {
         soundService.playClick();
       }
@@ -351,8 +362,8 @@ export function CipherGame({
     const isCorrect = selectedId === currentQ.correctOptionId;
 
     return (
-      <div className="min-h-screen bg-[#f6f8fc] px-2.5 pt-2 sm:p-5 pb-28 sm:pb-28 flex flex-col items-center">
-        <div className="w-full max-w-4xl space-y-2.5 sm:space-y-3.5">
+      <div className="min-h-[100dvh] bg-[#f6f8fc] px-2 pt-1.5 sm:p-5 pb-40 sm:pb-28 flex flex-col items-center">
+        <div className="w-full max-w-4xl space-y-1.5 sm:space-y-3.5">
           <GameHeader
             backLabel="Seviyeler"
             onBack={() => {
@@ -382,13 +393,13 @@ export function CipherGame({
           />
 
           {/* Yönerge */}
-          <div className="flex items-center justify-between gap-2.5 bg-amber-50 border border-amber-200 px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl">
-            <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center justify-between gap-2 bg-amber-50 border border-amber-200 px-2.5 py-1.5 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               {CIPHER_CUE_META[currentQ.visualCue] && (
                 <span
                   role="img"
                   aria-label={CIPHER_CUE_META[currentQ.visualCue].label}
-                  className={`inline-flex items-center px-2 py-0.5 rounded-xl border text-xs font-black shrink-0 ${CIPHER_CUE_META[currentQ.visualCue].tone}`}
+                  className={`inline-flex items-center px-1.5 py-0.5 sm:px-2 rounded-lg sm:rounded-xl border text-[11px] sm:text-xs font-black shrink-0 ${CIPHER_CUE_META[currentQ.visualCue].tone}`}
                 >
                   {CIPHER_CUE_META[currentQ.visualCue].symbol}
                 </span>
@@ -400,29 +411,29 @@ export function CipherGame({
               onClick={() => voiceService.speak(currentQ.voiceText || currentQ.promptText, { category: 'cipher', force: true })}
               title="Sesli Dinle"
               aria-label="Soruyu sesli dinle"
-              className="p-1.5 sm:p-2 rounded-xl bg-amber-500 text-white hover:bg-amber-600 shrink-0 cursor-pointer"
+              className="p-1.5 sm:p-2 rounded-xl bg-amber-500 text-white hover:bg-amber-600 shrink-0 cursor-pointer !min-h-[36px] sm:!min-h-0"
             >
               <Volume2 size={16} className="sm:w-[18px] sm:h-[18px]" />
             </button>
           </div>
 
           {/* MASAÜSTÜNDE 2 SÜTUN, MOBİLDE TEK SÜTUN */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-3 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 sm:gap-3 items-start">
             {/* SOL PANEL: İPUÇLARI / SÖZLÜK / KARIŞIK TABLO */}
-            <div className="lg:col-span-7 bg-white p-4 rounded-3xl shadow-xs border border-slate-200 space-y-3">
+            <div className="lg:col-span-7 bg-white p-2.5 sm:p-4 rounded-2xl sm:rounded-3xl shadow-xs border border-slate-200 space-y-2 sm:space-y-3">
               {/* 1) Şifre Sözlüğü (Seviye 1 ve Seviye 4 Makine) */}
               {currentQ.legend && (
-                <div className="space-y-2">
-                  <div className="text-xs font-extrabold uppercase tracking-wide text-slate-400">
+                <div className="space-y-1.5 sm:space-y-2">
+                  <div className="text-[11px] sm:text-xs font-extrabold uppercase tracking-wide text-slate-400">
                     Şifre Sözlüğü
                   </div>
-                  <div className="flex flex-wrap justify-center gap-2">
+                  <div className="flex flex-wrap justify-center gap-1.5 sm:gap-2">
                     {currentQ.legend.map((pair, i) => (
                       <div
                         key={i}
-                        className="flex flex-col items-center bg-slate-50 border-2 border-slate-200 rounded-2xl px-3.5 py-2 min-w-[66px]"
+                        className="flex flex-col items-center bg-slate-50 border-2 border-slate-200 rounded-xl sm:rounded-2xl px-2.5 py-1.5 sm:px-3.5 sm:py-2 min-w-[56px] sm:min-w-[66px]"
                       >
-                        <CipherSymbol symbol={pair.symbol} size={32} />
+                        <CipherSymbol symbol={pair.symbol} size={28} />
                         <span className="text-xs text-slate-400 font-bold my-0.5">↓</span>
                         <span className="text-lg font-black text-indigo-700">{pair.digit}</span>
                       </div>
@@ -520,27 +531,27 @@ export function CipherGame({
             </div>
 
             {/* SAĞ PANEL: HEDEF SORU + ŞIKLAR */}
-            <div className="lg:col-span-5 space-y-3">
+            <div className="lg:col-span-5 space-y-2 sm:space-y-3">
               {/* Hedef Soru Kutusu */}
-              <div className="bg-white p-3.5 rounded-3xl shadow-xs border-2 border-amber-300 text-center space-y-2">
-                <div className="text-xs font-extrabold uppercase tracking-wide text-amber-700">
+              <div className="bg-white p-2.5 sm:p-3.5 rounded-2xl sm:rounded-3xl shadow-xs border-2 border-amber-300 text-center space-y-1.5 sm:space-y-2">
+                <div className="text-[11px] sm:text-xs font-extrabold uppercase tracking-wide text-amber-700">
                   Şifresi İstenen Dizi
                 </div>
-                <div className="flex items-center justify-center gap-2.5 flex-wrap">
+                <div className="flex items-center justify-center gap-2 sm:gap-2.5 flex-wrap">
                   {currentQ.target.type === 'symbols' ? (
                     <SymbolStrip items={currentQ.target.values} size="md" />
                   ) : (
                     <DigitStrip items={currentQ.target.values} size="md" highlight />
                   )}
-                  <ArrowRight size={18} className="text-amber-500" />
-                  <span className="w-10 h-10 rounded-xl border-2 border-dashed border-amber-400 bg-amber-50 text-amber-600 font-black text-xl flex items-center justify-center">
+                  <ArrowRight size={17} className="text-amber-500" />
+                  <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl border-2 border-dashed border-amber-400 bg-amber-50 text-amber-600 font-black text-lg sm:text-xl flex items-center justify-center">
                     ?
                   </span>
                 </div>
               </div>
 
               {/* Şıklar */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5 sm:gap-2">
                 {currentQ.options.map((opt) => {
                   let btnStyle =
                     'bg-white border-slate-200 hover:border-amber-400 hover:bg-amber-50/30';
@@ -557,9 +568,10 @@ export function CipherGame({
                   return (
                     <button
                       key={opt.id}
+                      type="button"
                       disabled={isAnswered}
                       onClick={() => handleSelectOption(opt.id)}
-                      className={`min-h-[54px] sm:min-h-[60px] px-3 py-2.5 rounded-2xl border-2 flex items-center gap-2.5 sm:gap-3 transition cursor-pointer disabled:cursor-default ${btnStyle}`}
+                      className={`min-h-[48px] sm:min-h-[58px] px-2.5 py-1.5 sm:px-3 sm:py-2.5 rounded-xl sm:rounded-2xl border-2 flex items-center gap-2 sm:gap-3 transition cursor-pointer disabled:cursor-default ${btnStyle}`}
                     >
                       <span className="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 font-black text-xs flex items-center justify-center shrink-0">
                         {opt.id}
@@ -577,62 +589,33 @@ export function CipherGame({
               </div>
             </div>
           </div>
-
-          {/* SONUÇ VE SONRAKİ SORU KARTI */}
-          {isAnswered && (
-            <div
-              className={`relative z-20 shadow-md p-3.5 sm:p-4 rounded-2xl border-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
-                isCorrect ? 'bg-emerald-50 border-emerald-300' : 'bg-amber-50 border-amber-300'
-              }`}
-            >
-              <div className="flex items-start gap-2.5 min-w-0">
-                {isCorrect ? (
-                  <CheckCircle2 size={24} className="text-emerald-600 shrink-0 mt-0.5" />
-                ) : (
-                  <XCircle size={24} className="text-amber-600 shrink-0 mt-0.5" />
-                )}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div
-                      className={`font-extrabold text-sm sm:text-base ${
-                        isCorrect ? 'text-emerald-900' : 'text-amber-950'
-                      }`}
-                    >
-                      {isCorrect
-                        ? 'Harika! Doğru Şifre (+10 ⭐)'
-                        : selectedId === '__TIMEOUT__'
-                        ? `Süre doldu — Doğru Cevap: ${currentQ.correctOptionId} şıkkı`
-                        : `Doğru Cevap: ${currentQ.correctOptionId} şıkkı`}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        voiceService.speak(cipherTextForSpeech(currentQ.explanation), {
-                          dynamic: true,
-                          force: true,
-                        })
-                      }
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/90 border border-slate-200 text-xs font-bold text-slate-700 hover:bg-white cursor-pointer"
-                    >
-                      <Volume2 size={13} /> Çözümü Dinle
-                    </button>
-                  </div>
-                  <p className="text-xs sm:text-sm text-slate-700 mt-0.5 leading-relaxed break-words">
-                    <CipherText text={currentQ.explanation} />
-                  </p>
-                </div>
-              </div>
-
-              <button
-                onClick={handleNext}
-                className="w-full sm:w-auto px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-sm flex items-center justify-center gap-2 shrink-0 cursor-pointer"
-              >
-                {idx + 1 < questions.length ? 'Sonraki Soru' : 'Turu Bitir'}{' '}
-                <ArrowRight size={17} />
-              </button>
-            </div>
-          )}
         </div>
+
+        {/* Sabit Alt Geri Bildirim ve Sonraki Soru Çubuğu */}
+        {isAnswered && (
+          <StickyFeedbackBar
+            isCorrect={isCorrect}
+            title={
+              isCorrect
+                ? 'Harika! Doğru Şifre (+10 ⭐)'
+                : selectedId === '__TIMEOUT__'
+                ? `Süre doldu — Doğru Cevap: ${currentQ.correctOptionId} şıkkı`
+                : `Doğru Cevap: ${currentQ.correctOptionId} şıkkı`
+            }
+            explanation={<CipherText text={currentQ.explanation} />}
+            onSpeak={() =>
+              voiceService.speak(cipherTextForSpeech(currentQ.explanation), {
+                dynamic: true,
+                force: true,
+              })
+            }
+            onNext={handleNext}
+            nextLabel={idx + 1 < questions.length ? 'Sonraki Soru' : 'Turu Bitir'}
+            accent="amber"
+            maxWidthClass="max-w-4xl"
+            questionKey={`cipher:${level}:${idx}:${currentQ.id || idx}`}
+          />
+        )}
       </div>
     );
   }

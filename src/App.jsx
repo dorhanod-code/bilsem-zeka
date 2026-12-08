@@ -3,8 +3,6 @@ import {
   Volume2,
   Star,
   ArrowLeft,
-  CheckCircle2,
-  XCircle,
   ArrowRight,
   Lock,
   Award,
@@ -62,6 +60,8 @@ import { useEscapeKey } from './hooks/useEscapeKey';
 import { useDialogFocus } from './hooks/useDialogFocus';
 import { useGameKeyboard } from './hooks/useGameKeyboard';
 import { GameHeader } from './components/GameHeader';
+import { StickyFeedbackBar } from './components/StickyFeedbackBar';
+import { scrollToTopInstant } from './utils/scrollTop';
 import SpeedModeToggle from './components/SpeedModeToggle';
 import { MemoryCountdownBar } from './components/MemoryCountdownBar';
 import { StudentOnboarding, StudentProfileModal } from './components/StudentProfileSetup';
@@ -250,10 +250,10 @@ function QuestionBoard({ visualData, accent = 'indigo', compact = false, blankMa
       ? 'border-dashed border-rose-400 bg-rose-50/70'
       : 'border-dashed border-indigo-400 bg-indigo-50/70';
   const blankText = accent === 'rose' ? 'text-rose-500' : 'text-indigo-500';
-  const boardPadding = compact ? 'p-1 rounded-xl' : 'p-3 sm:p-6 rounded-2xl sm:rounded-3xl';
+  const boardPadding = compact ? 'p-1 rounded-xl' : 'p-2 sm:p-5 rounded-2xl sm:rounded-3xl';
   const cellSize = compact
     ? 'w-9 h-9 rounded-lg'
-    : 'w-16 h-16 sm:w-24 sm:h-24 rounded-xl sm:rounded-2xl [&>svg]:w-12 [&>svg]:h-12 sm:[&>svg]:w-16 sm:[&>svg]:h-16';
+    : 'w-[58px] h-[58px] sm:w-24 sm:h-24 rounded-xl sm:rounded-2xl [&>svg]:w-11 [&>svg]:h-11 sm:[&>svg]:w-16 sm:[&>svg]:h-16';
 
   if (
     visualData?.relationStyle === 'analogy' ||
@@ -468,6 +468,8 @@ function AppContent({
   const [matrixSpeedMode, setMatrixSpeedMode] = useState(false);
   const [matrixTimeLeft, setMatrixTimeLeft] = useState(45);
   const questionStartRef = useRef(0);
+  const tourAdvancingRef = useRef(false);
+  const mistakeAdvancingRef = useRef(false);
   const handleTourAnswerRef = useRef(null);
   const comboTimerRef = useRef(null);
 
@@ -1042,7 +1044,23 @@ function AppContent({
     return () => window.clearInterval(interval);
   }, [matrixSpeedMode, activeAdventureNode, screen, tourSelectedId, tourIndex, tourLevel, tourQuestions]);
 
+  useEffect(() => {
+    tourAdvancingRef.current = false;
+    if (screen === 'practice_matrix') {
+      scrollToTopInstant();
+    }
+  }, [screen, tourIndex, tourLevel]);
+
+  useEffect(() => {
+    mistakeAdvancingRef.current = false;
+    if (screen === 'review_mistakes') {
+      scrollToTopInstant();
+    }
+  }, [screen, mistakeIdx]);
+
   const handleNextTourQuestion = () => {
+    if (tourSelectedId === null || tourAdvancingRef.current) return;
+    tourAdvancingRef.current = true;
     voiceService.stop();
     if (tourIndex + 1 < tourQuestions.length) {
       const nextIdx = tourIndex + 1;
@@ -1064,6 +1082,7 @@ function AppContent({
       setTourSelectedId(null);
       setMatrixTimeLeft(GRADE_RULES[activeProfile?.grade || 1]?.timePerQuestionSec || 45);
       questionStartRef.current = Date.now();
+      scrollToTopInstant();
 
       if (activeProfile?.voiceEnabled) {
         soundService.playClick();
@@ -1162,11 +1181,14 @@ function AppContent({
   };
 
   const handleNextMistake = () => {
+    if (mistakeSelectedId === null || mistakeAdvancingRef.current) return;
+    mistakeAdvancingRef.current = true;
     voiceService.stop();
     if (mistakeIdx + 1 < mistakeQueue.length) {
       const nextIdx = mistakeIdx + 1;
       setMistakeIdx(nextIdx);
       setMistakeSelectedId(null);
+      scrollToTopInstant();
       if (activeProfile?.voiceEnabled) {
         soundService.playClick();
       }
@@ -1837,7 +1859,7 @@ if (screen === 'game_symmetry') {
       (memoryPreview.key === currentMemoryKey && memoryPreview.hidden);
 
     return (
-      <div className="min-h-screen bg-[#f6f8fc] px-2.5 pt-2 sm:p-5 pb-28 sm:pb-28 flex flex-col items-center">
+      <div className="min-h-[100dvh] bg-[#f6f8fc] px-2 pt-1.5 sm:p-5 pb-40 sm:pb-28 flex flex-col items-center">
         <AppScreenHelperBridge
           config={{
             visible: true,
@@ -1852,7 +1874,7 @@ if (screen === 'game_symmetry') {
             autoSpeak: true,
           }}
         />
-        <div className="w-full max-w-2xl space-y-2.5 sm:space-y-4">
+        <div className="w-full max-w-2xl space-y-1.5 sm:space-y-3.5">
           <GameHeader
             backLabel={activeAdventureNode ? 'Harita' : 'Seviyeler'}
             onBack={() => {
@@ -1912,7 +1934,7 @@ if (screen === 'game_symmetry') {
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-2.5 bg-white border border-slate-200 px-3 py-2 sm:px-4 sm:py-3.5 rounded-2xl shadow-xs">
+          <div className="flex items-center justify-between gap-2 bg-white border border-slate-200 px-2.5 py-1.5 sm:px-4 sm:py-3 rounded-xl sm:rounded-2xl shadow-xs">
             <div className="space-y-0.5 sm:space-y-1 min-w-0">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 {activeAdventureNode && (
@@ -1925,7 +1947,7 @@ if (screen === 'game_symmetry') {
                 )}
                 <VisualRuleCue question={question} compact />
               </div>
-              <p className="font-extrabold text-slate-900 text-sm sm:text-lg leading-snug">
+              <p className="font-extrabold text-slate-900 text-xs sm:text-lg leading-snug">
                 {question.promptText}
               </p>
             </div>
@@ -1941,14 +1963,14 @@ if (screen === 'game_symmetry') {
               }
               title="Soruyu Sesli Oku"
               aria-label="Soruyu sesli oku"
-              className="p-2 sm:p-2.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 shrink-0 transition cursor-pointer"
+              className="p-2 sm:p-2.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 shrink-0 transition cursor-pointer !min-h-[38px] sm:!min-h-0"
             >
-              <Volume2 size={17} />
+              <Volume2 size={16} className="sm:w-[17px] sm:h-[17px]" />
             </button>
           </div>
 
           {question.category === 'memory' && question.questionData?.mode === 'changed_frame' ? (
-            <div className="bg-white p-3 sm:p-6 rounded-2xl sm:rounded-3xl shadow-xs border border-rose-200 text-center space-y-2.5 sm:space-y-4">
+            <div className="bg-white p-2 sm:p-5 rounded-2xl sm:rounded-3xl shadow-xs border border-rose-200 text-center space-y-2 sm:space-y-3 [&_svg]:max-h-[180px] sm:[&_svg]:max-h-none">
               {!memoryHidden ? (
                 <MemoryCountdownBar
                   durationMs={memoryPreviewDurationMs}
@@ -1962,42 +1984,42 @@ if (screen === 'game_symmetry') {
               )}
               <VisualQuestionBoard
                 visualData={question.visualData}
-                size={220}
+                size={200}
                 memoryPhase={memoryHidden ? 'after' : 'before'}
               />
             </div>
           ) : question.category === 'memory' && !memoryHidden ? (
-            <div className="bg-white p-3 sm:p-6 rounded-2xl sm:rounded-3xl shadow-xs border border-rose-200 text-center space-y-2.5 sm:space-y-4">
+            <div className="bg-white p-2 sm:p-5 rounded-2xl sm:rounded-3xl shadow-xs border border-rose-200 text-center space-y-2 sm:space-y-3 [&_svg]:max-h-[180px] sm:[&_svg]:max-h-none">
               <MemoryCountdownBar
                 durationMs={memoryPreviewDurationMs}
                 resetKey={currentMemoryKey}
                 label="Görseli dikkatle incele ve aklında tut"
               />
-              <VisualQuestionBoard visualData={question.visualData} size={220} />
+              <VisualQuestionBoard visualData={question.visualData} size={200} />
             </div>
           ) : question.category === 'memory' ? (
-            <div className="bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl shadow-xs border border-rose-200 min-h-24 flex flex-col items-center justify-center gap-2">
-              <EyeOff size={28} className="text-rose-400" />
+            <div className="bg-white p-3 sm:p-5 rounded-2xl sm:rounded-3xl shadow-xs border border-rose-200 min-h-20 sm:min-h-24 flex flex-col items-center justify-center gap-1.5">
+              <EyeOff size={26} className="text-rose-400" />
               <p className="font-bold text-slate-700 text-xs sm:text-sm">Görsel gizlendi. Hatırladığın doğru seçeneği bul.</p>
             </div>
           ) : question.category === 'cipher' ? (
-            <div className="bg-white p-3 sm:p-6 rounded-2xl sm:rounded-3xl shadow-xs border border-slate-200">
+            <div className="bg-white p-2 sm:p-5 rounded-2xl sm:rounded-3xl shadow-xs border border-slate-200">
               <CipherQuestionBoard question={question} showPrompt={false} />
             </div>
           ) : question.category === 'part_whole' ? (
-            <div className="bg-white p-3 sm:p-6 rounded-2xl sm:rounded-3xl shadow-xs border border-slate-200">
-              <PartWholeQuestionVisual visualData={question.visualData} size={280} />
+            <div className="bg-white p-2 sm:p-5 rounded-2xl sm:rounded-3xl shadow-xs border border-slate-200 [&_svg]:max-h-[185px] sm:[&_svg]:max-h-none">
+              <PartWholeQuestionVisual visualData={question.visualData} size={250} />
             </div>
           ) : question.visualData?.kind ? (
-            <div className="bg-white p-3 sm:p-6 rounded-2xl sm:rounded-3xl shadow-xs border border-slate-200 flex justify-center">
-              <VisualQuestionBoard visualData={question.visualData} size={200} />
+            <div className="bg-white p-2 sm:p-5 rounded-2xl sm:rounded-3xl shadow-xs border border-slate-200 flex justify-center [&_svg]:max-h-[180px] sm:[&_svg]:max-h-none">
+              <VisualQuestionBoard visualData={question.visualData} size={190} />
             </div>
           ) : question.visualData ? (
             <QuestionBoard visualData={question.visualData} accent="indigo" />
           ) : null}
 
           <div
-            className={`grid gap-2 sm:gap-3 ${
+            className={`grid gap-1.5 sm:gap-3 ${
               question.options.length === 5 ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-4'
             }`}
           >
@@ -2020,17 +2042,17 @@ if (screen === 'game_symmetry') {
                   type="button"
                   disabled={isAnswered}
                   onClick={() => handleTourAnswer(opt.id)}
-                  className={`relative min-h-20 sm:min-h-24 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border-2 flex flex-col items-center justify-center gap-1.5 sm:gap-2 transition cursor-pointer ${btnStyle} ${spanLast}`}
+                  className={`relative min-h-[68px] sm:min-h-24 p-2 sm:p-4 rounded-xl sm:rounded-2xl border-2 flex flex-col items-center justify-center gap-1 sm:gap-2 transition cursor-pointer ${btnStyle} ${spanLast}`}
                 >
-                  <span className="absolute top-1.5 left-2 sm:top-2 sm:left-2.5 text-[11px] sm:text-xs font-extrabold text-slate-400">
+                  <span className="absolute top-1 left-2 sm:top-2 sm:left-2.5 text-[11px] sm:text-xs font-extrabold text-slate-400">
                     {opt.id}
                   </span>
                   {opt.visualData ? (
-                    <VisualAnswer option={opt} size={64} />
+                    <VisualAnswer option={opt} size={60} />
                   ) : opt.type === 'symbols' ? (
                     <CipherSymbolStrip symbols={opt.values || []} size="sm" />
                   ) : opt.kind === 'quad' ? (
-                    <ShapeSvg kind="quad" slices={opt.slices} color={opt.color} size={62} />
+                    <ShapeSvg kind="quad" slices={opt.slices} color={opt.color} size={58} />
                   ) : (
                     <div className="flex gap-1.5 pt-2 sm:pt-3 flex-wrap justify-center">
                       {(opt.values || (opt.value !== undefined ? [opt.value] : [])).map((value, index) => (
@@ -2050,62 +2072,42 @@ if (screen === 'game_symmetry') {
               İpucu: Klavyeden 1–{question.options.length} veya A–{question.options[question.options.length - 1]?.id} tuşlarıyla seçebilirsin.
             </p>
           )}
-
-          {isAnswered && (
-            <div
-              className={`relative z-20 shadow-lg p-3.5 sm:p-4 rounded-2xl border-2 flex flex-col sm:flex-row items-center justify-between gap-3 ${
-                isCorrect ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'
-              }`}
-            >
-              <div className="flex items-start gap-2.5 sm:gap-3 w-full">
-                {isCorrect ? (
-                  <CheckCircle2 size={24} className="text-emerald-600 shrink-0 mt-0.5" />
-                ) : (
-                  <XCircle size={24} className="text-amber-600 shrink-0 mt-0.5" />
-                )}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className={`font-extrabold text-sm sm:text-base ${isCorrect ? 'text-emerald-900' : 'text-amber-950'}`}>
-                      {isCorrect
-                        ? 'Harika! Doğru Cevap (+10 ⭐)'
-                        : tourSelectedId === '__TIMEOUT__'
-                        ? `Süre doldu — Doğru Cevap: ${question.correctOptionId} şıkkı`
-                        : `Doğru Cevap: ${question.correctOptionId} şıkkı`}
-                    </div>
-                    {question.explanation && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          voiceService.speak(
-                            question.category === 'cipher'
-                              ? cipherTextForSpeech(question.explanation)
-                              : question.explanation,
-                            { dynamic: true, force: true }
-                          )
-                        }
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/90 border border-slate-200 text-xs font-bold text-slate-700 hover:bg-white cursor-pointer"
-                      >
-                        <Volume2 size={13} /> Çözümü Dinle
-                      </button>
-                    )}
-                  </div>
-                  <p className="text-xs sm:text-sm text-slate-700 mt-1 leading-relaxed break-words">
-                    {question.category === 'cipher'
-                      ? <CipherText text={question.explanation} />
-                      : question.explanation}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                onClick={handleNextTourQuestion}
-                className="w-full sm:w-auto px-5 py-3 rounded-xl sm:rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm flex items-center justify-center gap-2 shrink-0 cursor-pointer"
-              >
-                {tourIndex + 1 < tourQuestions.length ? 'Sonraki Soru' : 'Turu Bitir'} <ArrowRight size={18} />
-              </button>
-            </div>
-          )}
         </div>
+
+        {isAnswered && (
+          <StickyFeedbackBar
+            isCorrect={isCorrect}
+            title={
+              isCorrect
+                ? 'Harika! Doğru Cevap (+10 ⭐)'
+                : tourSelectedId === '__TIMEOUT__'
+                ? `Süre doldu — Doğru Cevap: ${question.correctOptionId} şıkkı`
+                : `Doğru Cevap: ${question.correctOptionId} şıkkı`
+            }
+            explanation={
+              question.explanation
+                ? question.category === 'cipher'
+                  ? <CipherText text={question.explanation} />
+                  : question.explanation
+                : null
+            }
+            onSpeak={
+              question.explanation
+                ? () =>
+                    voiceService.speak(
+                      question.category === 'cipher'
+                        ? cipherTextForSpeech(question.explanation)
+                        : question.explanation,
+                      { dynamic: true, force: true }
+                    )
+                : null
+            }
+            onNext={handleNextTourQuestion}
+            nextLabel={tourIndex + 1 < tourQuestions.length ? 'Sonraki Soru' : 'Turu Bitir'}
+            accent="indigo"
+            questionKey={`practice:${tourLevel}:${tourIndex}:${question.id || tourIndex}`}
+          />
+        )}
       </div>
     );
   }
@@ -2371,7 +2373,7 @@ if (screen === 'game_symmetry') {
       : mistakeSelectedId === q.correctOptionId;
 
     return (
-      <div className="min-h-screen bg-rose-50/40 px-2.5 pt-2 sm:p-4 pb-28 sm:pb-28 flex flex-col items-center">
+      <div className="min-h-[100dvh] bg-rose-50/40 px-2 pt-1.5 sm:p-4 pb-40 sm:pb-28 flex flex-col items-center">
         <AppScreenHelperBridge
           config={{
             visible: true,
@@ -2384,30 +2386,31 @@ if (screen === 'game_symmetry') {
             autoSpeak: true,
           }}
         />
-        <div className="w-full max-w-2xl space-y-2.5 sm:space-y-4">
-          <div className="flex items-center justify-between bg-white px-4 py-3 rounded-2xl shadow-sm border border-rose-200">
+        <div className="w-full max-w-2xl space-y-1.5 sm:space-y-3.5">
+          <div className="flex items-center justify-between bg-white px-2.5 sm:px-4 py-1.5 sm:py-3 rounded-xl sm:rounded-2xl shadow-sm border border-rose-200">
             <button
+              type="button"
               onClick={() => {
                 voiceService.stop();
                 setScreen('home');
               }}
-              className="flex items-center gap-1.5 text-slate-600 hover:text-slate-900 font-bold cursor-pointer"
+              className="flex items-center gap-1 text-slate-600 hover:text-slate-900 font-bold text-xs sm:text-sm cursor-pointer !min-h-[38px] sm:!min-h-0"
             >
-              <ArrowLeft size={20} /> Menü
+              <ArrowLeft size={18} /> Menü
             </button>
 
-            <div className="font-extrabold text-rose-700 text-sm sm:text-base flex items-center gap-1.5">
-              <RotateCcw size={16} /> Hata Tekrarı: {mistakeIdx + 1} / {mistakeQueue.length}
+            <div className="font-extrabold text-rose-700 text-xs sm:text-base flex items-center gap-1.5">
+              <RotateCcw size={15} /> Hata Tekrarı: {mistakeIdx + 1} / {mistakeQueue.length}
             </div>
 
-            <div className="flex items-center gap-1 font-bold text-amber-600 bg-amber-50 px-3 py-1 rounded-xl">
-              <Star size={16} className="fill-amber-400 text-amber-500" />
+            <div className="flex items-center gap-1 font-bold text-amber-600 bg-amber-50 px-2.5 py-1 rounded-xl text-xs sm:text-sm">
+              <Star size={14} className="fill-amber-400 text-amber-500" />
               {activeProfile.stars}
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-3 bg-rose-50 border border-rose-200 px-5 py-3.5 rounded-2xl">
-            <p className="font-bold text-rose-950 text-base sm:text-lg">{q.promptText}</p>
+          <div className="flex items-center justify-between gap-2 bg-rose-50 border border-rose-200 px-3 py-2 sm:px-5 sm:py-3 rounded-xl sm:rounded-2xl">
+            <p className="font-bold text-rose-950 text-xs sm:text-lg leading-snug">{q.promptText}</p>
             <button
               type="button"
               onClick={() =>
@@ -2419,9 +2422,9 @@ if (screen === 'game_symmetry') {
               }
               title="Soruyu Sesli Oku"
               aria-label="Soruyu sesli oku"
-              className="p-3 rounded-xl bg-rose-600 text-white hover:bg-rose-700 shrink-0 cursor-pointer"
+              className="p-2 sm:p-2.5 rounded-xl bg-rose-600 text-white hover:bg-rose-700 shrink-0 cursor-pointer !min-h-[38px] sm:!min-h-0"
             >
-              <Volume2 size={22} />
+              <Volume2 size={17} className="sm:w-5 sm:h-5" />
             </button>
           </div>
 
@@ -2522,11 +2525,11 @@ if (screen === 'game_symmetry') {
 
           {memoryHidden && q.options?.length > 0 && (
             <div
-              className={`grid gap-3 ${
+              className={`grid gap-1.5 sm:gap-3 ${
                 q.options.length === 5 ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-4'
               }`}
             >
-              {q.options.map((opt) => {
+              {q.options.map((opt, optIdx) => {
                 let btnStyle = 'bg-white border-slate-200 hover:border-rose-400 hover:bg-rose-50/30';
                 if (isAnswered) {
                   if (opt.id === q.correctOptionId) {
@@ -2537,29 +2540,31 @@ if (screen === 'game_symmetry') {
                     btnStyle = 'bg-white border-slate-200 opacity-50';
                   }
                 }
+                const spanLast = q.options.length === 5 && optIdx === 4 ? 'col-span-2 sm:col-span-1' : '';
 
                 return (
                   <button
                     key={opt.id}
+                    type="button"
                     disabled={isAnswered}
                     onClick={() => handleMistakeAnswer(opt.id)}
-                    className={`relative p-4 rounded-2xl border-2 flex flex-col items-center justify-center gap-2 transition cursor-pointer ${btnStyle}`}
+                    className={`relative min-h-[68px] sm:min-h-24 p-2 sm:p-4 rounded-xl sm:rounded-2xl border-2 flex flex-col items-center justify-center gap-1.5 sm:gap-2 transition cursor-pointer ${btnStyle} ${spanLast}`}
                   >
-                    <span className="absolute top-2 left-2.5 text-xs font-extrabold text-slate-400">
+                    <span className="absolute top-1 left-2 sm:top-2 sm:left-2.5 text-[11px] sm:text-xs font-extrabold text-slate-400">
                       {opt.id}
                     </span>
                     {opt.visualData ? (
-                      <VisualAnswer option={opt} size={100} compact />
+                      <VisualAnswer option={opt} size={84} compact />
                     ) : opt.type === 'symbols' ? (
                       <CipherSymbolStrip symbols={opt.values || []} size="sm" />
                     ) : opt.kind === 'quad' ? (
-                      <ShapeSvg kind="quad" slices={opt.slices} color={opt.color} size={72} />
+                      <ShapeSvg kind="quad" slices={opt.slices} color={opt.color} size={62} />
                     ) : (
-                      <div className="flex items-center justify-center gap-1.5 pt-3 flex-wrap">
+                      <div className="flex items-center justify-center gap-1.5 pt-2 sm:pt-3 flex-wrap">
                         {(opt.values || (opt.value !== undefined ? [opt.value] : [])).map((value, index) => (
                           <span
                             key={`${value}-${index}`}
-                            className="min-w-9 h-9 px-2 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center font-black text-slate-800"
+                            className="min-w-8 h-8 sm:min-w-9 sm:h-9 px-2 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center font-black text-slate-800 text-sm sm:text-base"
                           >
                             {value}
                           </span>
@@ -2571,58 +2576,40 @@ if (screen === 'game_symmetry') {
               })}
             </div>
           )}
-
-          {isAnswered && (
-            <div
-              className={`relative z-20 shadow-lg p-3.5 sm:p-4 rounded-2xl border-2 flex flex-col sm:flex-row items-center justify-between gap-3 ${
-                isCorrect ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'
-              }`}
-            >
-              <div className="flex items-start gap-2.5 sm:gap-3 w-full">
-                {isCorrect ? (
-                  <CheckCircle2 size={24} className="text-emerald-600 shrink-0 mt-0.5" />
-                ) : (
-                  <XCircle size={24} className="text-amber-600 shrink-0 mt-0.5" />
-                )}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className={`font-extrabold text-sm sm:text-base ${isCorrect ? 'text-emerald-900' : 'text-amber-950'}`}>
-                      {isCorrect
-                        ? 'Süper! Hata Kutusundan Temizlendi (+10 ⭐)'
-                        : `Doğru Cevap: ${q.correctOptionId} şıkkı`}
-                    </div>
-                    {q.explanation && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          voiceService.speak(
-                            q.category === 'cipher'
-                              ? cipherTextForSpeech(q.explanation)
-                              : q.explanation,
-                            { dynamic: true, force: true }
-                          )
-                        }
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/90 border border-slate-200 text-xs font-bold text-slate-700 hover:bg-white cursor-pointer"
-                      >
-                        <Volume2 size={13} /> Çözümü Dinle
-                      </button>
-                    )}
-                  </div>
-                  <p className="text-xs sm:text-sm text-slate-700 mt-1 leading-relaxed break-words">
-                    {q.category === 'cipher' ? <CipherText text={q.explanation} /> : q.explanation}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                onClick={handleNextMistake}
-                className="w-full sm:w-auto px-5 py-3 rounded-xl sm:rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm flex items-center justify-center gap-2 shrink-0 cursor-pointer"
-              >
-                {mistakeIdx + 1 < mistakeQueue.length ? 'Sonraki Hata' : 'Özeti Gör'} <ArrowRight size={18} />
-              </button>
-            </div>
-          )}
         </div>
+
+        {isAnswered && (
+          <StickyFeedbackBar
+            isCorrect={isCorrect}
+            title={
+              isCorrect
+                ? 'Süper! Hata Kutusundan Temizlendi (+10 ⭐)'
+                : `Doğru Cevap: ${q.correctOptionId} şıkkı`
+            }
+            explanation={
+              q.explanation
+                ? q.category === 'cipher'
+                  ? <CipherText text={q.explanation} />
+                  : q.explanation
+                : null
+            }
+            onSpeak={
+              q.explanation
+                ? () =>
+                    voiceService.speak(
+                      q.category === 'cipher'
+                        ? cipherTextForSpeech(q.explanation)
+                        : q.explanation,
+                      { dynamic: true, force: true }
+                    )
+                : null
+            }
+            onNext={handleNextMistake}
+            nextLabel={mistakeIdx + 1 < mistakeQueue.length ? 'Sonraki Hata' : 'Özeti Gör'}
+            accent="rose"
+            questionKey={`mistake:${mistakeIdx}:${q.id || mistakeIdx}`}
+          />
+        )}
       </div>
     );
   }

@@ -17,6 +17,8 @@ import { CipherQuestionBoard } from './CipherQuestionBoard';
 import { cipherTextForSpeech } from './CipherSymbol';
 import { VisualRuleCue } from './VisualRuleCue';
 import { MemoryCountdownBar } from './MemoryCountdownBar';
+import { StickyExamActionBar } from './StickyFeedbackBar';
+import { scrollToTopInstant } from '../utils/scrollTop';
 import {
   ExamCategoryReport,
   ExamExitConfirmModal,
@@ -277,6 +279,7 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
       setResults(nextResults);
       setIndex((previous) => previous + 1);
       advancingRef.current = false;
+      scrollToTopInstant();
     },
     [
       announceSummary,
@@ -331,6 +334,13 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
     }, 120);
     return () => window.clearInterval(timer);
   }, [phase, index, showExitConfirm, submitAnswer, voiceEnabled]);
+
+  // Her yeni soruda sayfayı anında en üste sıfırla
+  useEffect(() => {
+    if (phase === 'running' || phase === 'warmup') {
+      scrollToTopInstant();
+    }
+  }, [phase, index, warmupStep]);
 
   // Görsel bellek önizleme zamanlayıcısı
   useEffect(() => {
@@ -950,7 +960,7 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
   const categoryLabel = EXAM_CATEGORY_LABELS[currentQuestion.category] || '';
 
   return (
-    <main className="min-h-screen bg-slate-50 px-2.5 pt-2 sm:p-4 pb-28 sm:pb-28 flex flex-col items-center">
+    <main className="min-h-[100dvh] bg-slate-50 px-2 pt-1.5 sm:p-4 pb-28 lg:pb-12 flex flex-col items-center">
       <ExamExitConfirmModal
         open={showExitConfirm}
         answeredCount={index}
@@ -963,13 +973,13 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
         }}
       />
 
-      <div className="w-full max-w-3xl space-y-2.5 sm:space-y-4">
-        <header className="flex items-center justify-between gap-2 bg-white px-3 py-2 sm:px-4 sm:py-3 rounded-2xl border border-slate-200 shadow-xs">
-          <div className="flex items-center gap-2.5 min-w-0">
+      <div className="w-full max-w-3xl space-y-1.5 sm:space-y-3.5">
+        <header className="flex items-center justify-between gap-1.5 sm:gap-2 bg-white px-2.5 py-1.5 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl border border-slate-200 shadow-xs">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <button
               type="button"
               onClick={openExitConfirm}
-              className="inline-flex items-center gap-1 text-xs sm:text-sm font-bold text-slate-500 hover:text-rose-600 cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1 text-xs sm:text-sm font-bold text-slate-500 hover:text-rose-600 cursor-pointer shrink-0 !min-h-[36px] sm:!min-h-0"
             >
               <LogOut size={15} /> Çıkış
             </button>
@@ -985,13 +995,13 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {voiceEnabled && (
               <button
                 type="button"
                 onClick={speakCurrentInstruction}
                 aria-label="Sesli yönergeyi dinle"
-                className="p-1.5 sm:p-2 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+                className="p-1.5 sm:p-2 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 cursor-pointer !min-h-[36px] sm:!min-h-0"
               >
                 <Volume2 size={16} className="sm:w-[17px] sm:h-[17px]" />
               </button>
@@ -999,11 +1009,11 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
             <div
               role="timer"
               aria-label={`Soru süresi ${timeLeft} saniye`}
-              className={`flex items-center gap-1 sm:gap-1.5 px-2.5 py-1 sm:px-3 rounded-xl font-extrabold text-xs sm:text-sm tabular-nums ${
+              className={`flex items-center gap-1 sm:gap-1.5 px-2 py-1 sm:px-3 rounded-xl font-extrabold text-xs sm:text-sm tabular-nums ${
                 isLowTime ? 'bg-red-100 text-red-700 animate-pulse' : 'bg-indigo-50 text-indigo-700'
               }`}
             >
-              <Timer size={15} className="sm:w-4 sm:h-4" /> {timeLeft} sn
+              <Timer size={14} className="sm:w-4 sm:h-4" /> {timeLeft} sn
             </div>
           </div>
         </header>
@@ -1015,13 +1025,13 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
           />
         </div>
 
-        <section className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200 p-3 sm:p-6 min-h-36 sm:min-h-48 flex flex-col items-center justify-center gap-2.5 sm:gap-4 shadow-xs">
+        <section className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200 p-2.5 sm:p-5 min-h-32 sm:min-h-48 flex flex-col items-center justify-center gap-2 sm:gap-3.5 shadow-xs [&_svg]:max-h-[175px] sm:[&_svg]:max-h-none">
           <VisualRuleCue question={currentQuestion} compact={!pureVisualMode} />
 
           {isMemory ? (
             <div
               aria-label="Görsel bellek deseni"
-              className="w-full max-w-md min-h-32 sm:min-h-40 flex flex-col items-center justify-center gap-2.5 sm:gap-3"
+              className="w-full max-w-md min-h-28 sm:min-h-36 flex flex-col items-center justify-center gap-2 sm:gap-3"
             >
               {isShowingMemory ? (
                 <>
@@ -1045,7 +1055,7 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
                   memoryPhase="after"
                 />
               ) : (
-                <EyeOff size={48} className="text-slate-300" aria-label="Desen gizlendi" />
+                <EyeOff size={42} className="text-slate-300" aria-label="Desen gizlendi" />
               )}
             </div>
           ) : currentQuestion.category === 'cipher' ? (
@@ -1063,7 +1073,7 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
         </section>
 
         {(!isMemory || !isShowingMemory) && (
-          <div className="space-y-2.5 sm:space-y-3">
+          <div className="space-y-2 sm:space-y-3">
             {isMemory && !pureVisualMode && (
               <p className="text-center text-xs sm:text-sm font-bold text-slate-600">
                 {isChangedFrameMemory
@@ -1072,7 +1082,7 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
               </p>
             )}
             <div
-              className={`grid gap-2 sm:gap-3 ${
+              className={`grid gap-1.5 sm:gap-3 ${
                 currentQuestion.options.length === 5
                   ? 'grid-cols-2 sm:grid-cols-5'
                   : 'grid-cols-2 sm:grid-cols-4'
@@ -1094,14 +1104,14 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
                     }}
                     aria-label={`Seçenek ${option.id}`}
                     aria-pressed={isSelected}
-                    className={`relative min-h-20 sm:min-h-24 p-2.5 sm:p-3 rounded-2xl border-2 flex items-center justify-center transition cursor-pointer touch-manipulation ${spanLast} ${
+                    className={`relative min-h-[68px] sm:min-h-24 p-2 sm:p-3 rounded-xl sm:rounded-2xl border-2 flex items-center justify-center transition cursor-pointer touch-manipulation ${spanLast} ${
                       isSelected
-                        ? 'bg-indigo-50 border-indigo-600 ring-2 ring-indigo-200'
+                        ? 'bg-indigo-50 border-indigo-600 ring-2 ring-indigo-200 scale-[1.01]'
                         : 'bg-white border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/30'
                     }`}
                   >
                     <span
-                      className={`absolute top-1.5 left-2 sm:top-2 sm:left-2.5 text-[11px] sm:text-xs font-extrabold ${
+                      className={`absolute top-1 left-2 sm:top-2 sm:left-2.5 text-[11px] sm:text-xs font-extrabold ${
                         isSelected ? 'text-indigo-700' : 'text-slate-400'
                       }`}
                     >
@@ -1113,17 +1123,17 @@ export function TabletSimulation({ profile, onBack, onComplete, onStartMistakeRe
               })}
             </div>
 
-            <button
-              type="button"
+            <StickyExamActionBar
               disabled={!selectedOptionId}
-              onClick={() => submitAnswer(selectedOptionId)}
-              className="w-full py-3 sm:py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white font-black text-sm sm:text-base flex items-center justify-center gap-2 transition cursor-pointer disabled:cursor-not-allowed"
-            >
-              {index + 1 < questions.length
-                ? 'Cevabı Onayla ve Geç'
-                : 'Sınavı Bitir ve Karneyi Gör'}{' '}
-              <ArrowRight size={18} />
-            </button>
+              label={
+                index + 1 < questions.length
+                  ? 'Sonraki Soru'
+                  : 'Sınavı Bitir ve Karneyi Gör'
+              }
+              hintText="Bir seçenek işaretle"
+              onConfirm={() => submitAnswer(selectedOptionId)}
+              questionKey={`tablet:${phase}:${index}:${currentQuestion.id || index}`}
+            />
           </div>
         )}
       </div>

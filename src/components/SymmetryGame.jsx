@@ -5,9 +5,6 @@ import {
   Lock,
   Play,
   Volume2,
-  CheckCircle2,
-  XCircle,
-  ArrowRight,
   Eraser,
   RotateCcw,
   Undo2,
@@ -26,6 +23,8 @@ import { voiceService } from '../services/voiceService';
 import { getGradeLabel } from '../config/gradeRules';
 import { FlagQuestionButton } from './FlagQuestionButton';
 import { GameHeader } from './GameHeader';
+import { StickyFeedbackBar } from './StickyFeedbackBar';
+import { scrollToTopInstant } from '../utils/scrollTop';
 import {
   useHelperAvatar,
   useHelperAvatarSession,
@@ -279,6 +278,7 @@ export function SymmetryGame({
       const next = idx + 1;
       setIdx(next);
       setupRound(puzzles[next]);
+      scrollToTopInstant();
       if (profile?.voiceEnabled) soundService.playClick();
     } else {
       const avgTimeSec = Number((totalTimeMs / Math.max(1, puzzles.length) / 1000).toFixed(1));
@@ -479,8 +479,8 @@ export function SymmetryGame({
     const isDenseVertical = currentPuzzle.axis === 'vertical' && currentPuzzle.cols >= 5;
 
     return (
-      <div className="min-h-screen bg-[#f6f8fc] px-2 pt-2 sm:p-5 pb-28 sm:pb-28 flex flex-col items-center">
-        <div className="w-full max-w-2xl space-y-2.5 sm:space-y-4">
+      <div className="min-h-[100dvh] bg-[#f6f8fc] px-2 pt-1.5 sm:p-5 pb-40 sm:pb-28 flex flex-col items-center">
+        <div className="w-full max-w-2xl space-y-1.5 sm:space-y-3.5">
           <GameHeader
             backLabel={adventureMission ? 'Harita' : 'Seviyeler'}
             onBack={() => {
@@ -517,7 +517,7 @@ export function SymmetryGame({
           />
 
           {/* Yönerge */}
-          <div className="flex items-center justify-between gap-2.5 bg-amber-50 border border-amber-200 px-3 py-2 sm:px-4 sm:py-3 rounded-2xl">
+          <div className="flex items-center justify-between gap-2 bg-amber-50 border border-amber-200 px-2.5 py-1.5 sm:px-4 sm:py-3 rounded-xl sm:rounded-2xl">
             <p className="font-bold text-amber-950 text-xs sm:text-base leading-snug">
               {currentPuzzle.promptText}
             </p>
@@ -527,9 +527,9 @@ export function SymmetryGame({
                 voiceService.speak(currentPuzzle.promptText, { audioKey: 'prompt_symmetry' })
               }
               title="Sesli Dinle"
-              className="p-2 sm:p-2.5 rounded-xl bg-amber-500 text-white hover:bg-amber-600 shrink-0 cursor-pointer"
+              className="p-1.5 sm:p-2.5 rounded-xl bg-amber-500 text-white hover:bg-amber-600 shrink-0 cursor-pointer !min-h-[36px] sm:!min-h-0"
             >
-              <Volume2 size={18} className="sm:w-5 sm:h-5" />
+              <Volume2 size={16} className="sm:w-5 sm:h-5" />
             </button>
           </div>
 
@@ -750,75 +750,60 @@ export function SymmetryGame({
             )}
           </div>
 
-          {/* Kontrol / Geri Al / Temizle Düğmeleri veya Sonuç Bandı */}
-          {!isChecked ? (
-            <div className="relative z-20 bg-white p-2.5 rounded-2xl border border-slate-200 shadow-sm flex gap-2">
+          {/* Kontrol / Geri Al / Temizle Düğmeleri */}
+          {!isChecked && (
+            <div className="relative z-20 bg-white p-2 sm:p-2.5 rounded-2xl border border-slate-200 shadow-sm flex gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={handleUndo}
                 disabled={gridHistory.length === 0}
-                className="px-3 sm:px-4 py-2.5 sm:py-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed text-xs sm:text-sm"
+                className="px-2.5 sm:px-4 py-2 sm:py-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed text-xs sm:text-sm"
               >
-                <Undo2 size={16} /> Geri Al
+                <Undo2 size={15} /> Geri Al
               </button>
 
               <button
                 type="button"
                 onClick={handleClearBoard}
                 disabled={paintedCount === 0}
-                className="px-3 sm:px-4 py-2.5 sm:py-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed text-xs sm:text-sm"
+                className="px-2.5 sm:px-4 py-2 sm:py-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 font-bold flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed text-xs sm:text-sm"
               >
-                <RotateCcw size={16} /> Temizle
+                <RotateCcw size={15} /> Temizle
               </button>
 
               <button
                 type="button"
                 onClick={handleCheckAnswer}
                 disabled={paintedCount === 0}
-                className="flex-1 py-2.5 sm:py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-sm sm:text-base shadow-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                className="flex-1 py-2.5 sm:py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-sm sm:text-base shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
               >
-                <Sparkles size={17} /> Kontrol Et
-              </button>
-            </div>
-          ) : (
-            <div
-              className={`relative z-20 shadow-md p-3.5 sm:p-4 rounded-2xl border-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
-                isCorrect ? 'bg-emerald-50 border-emerald-300' : 'bg-amber-50 border-amber-300'
-              }`}
-            >
-              <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
-                {isCorrect ? (
-                  <CheckCircle2 size={24} className="text-emerald-600 shrink-0 mt-0.5 sm:w-7 sm:h-7" />
-                ) : (
-                  <XCircle size={24} className="text-amber-600 shrink-0 mt-0.5 sm:w-7 sm:h-7" />
-                )}
-                <div className="min-w-0">
-                  <div
-                    className={`font-extrabold text-base sm:text-lg ${
-                      isCorrect ? 'text-emerald-900' : 'text-amber-950'
-                    }`}
-                  >
-                    {isCorrect
-                      ? 'Harika! Kusursuz Simetri (+10 ⭐)'
-                      : 'Kesikli çerçeveli kareler eksik kalan doğru yerleri gösteriyor'}
-                  </div>
-                  <p className="text-xs sm:text-sm text-slate-700 mt-0.5 leading-relaxed break-words">
-                    {currentPuzzle.explanation}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleNextRound}
-                className="w-full sm:w-auto px-6 py-3 sm:py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-bold flex items-center justify-center gap-2 shrink-0 cursor-pointer"
-              >
-                {idx + 1 < puzzles.length ? 'Sonraki Bulmaca' : 'Turu Bitir'}{' '}
-                <ArrowRight size={18} />
+                <Sparkles size={16} /> Kontrol Et
               </button>
             </div>
           )}
         </div>
+
+        {/* Sabit Alt Geri Bildirim ve Sonraki Bulmaca Çubuğu */}
+        {isChecked && (
+          <StickyFeedbackBar
+            isCorrect={isCorrect}
+            title={
+              isCorrect
+                ? 'Harika! Kusursuz Simetri (+10 ⭐)'
+                : 'Kesikli çerçeveli kareler eksik yerleri gösteriyor'
+            }
+            explanation={currentPuzzle.explanation}
+            onSpeak={
+              currentPuzzle.explanation
+                ? () => voiceService.speak(currentPuzzle.explanation, { dynamic: true, force: true })
+                : null
+            }
+            onNext={handleNextRound}
+            nextLabel={idx + 1 < puzzles.length ? 'Sonraki Bulmaca' : 'Turu Bitir'}
+            accent="amber"
+            questionKey={`symmetry:${level}:${idx}:${currentPuzzle.id || idx}`}
+          />
+        )}
       </div>
     );
   }

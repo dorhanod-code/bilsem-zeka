@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight,
   CheckCircle2,
   Eye,
   EyeOff,
@@ -14,6 +13,8 @@ import { CipherQuestionBoard } from './CipherQuestionBoard';
 import { CipherText, cipherTextForSpeech } from './CipherSymbol';
 import { MemoryCountdownBar } from './MemoryCountdownBar';
 import { VisualRuleCue } from './VisualRuleCue';
+import { StickyExamActionBar } from './StickyFeedbackBar';
+import { scrollToTopInstant } from '../utils/scrollTop';
 import {
   ExamCategoryReport,
   ExamExitConfirmModal,
@@ -302,6 +303,13 @@ export function MiniExamRunner({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [phase, showExitConfirm, currentQuestion, isShowingMemory, submitAnswer]);
 
+  // Her yeni soruda sayfayı anında en üste sıfırla
+  useEffect(() => {
+    if (phase === 'running') {
+      scrollToTopInstant();
+    }
+  }, [phase, index, examSeed]);
+
   const handleRestartExam = () => {
     clearTimeouts();
     voiceService.stop();
@@ -420,7 +428,7 @@ export function MiniExamRunner({
   const categoryLabel = EXAM_CATEGORY_LABELS[currentQuestion.category] || '';
 
   return (
-    <main className="min-h-screen bg-slate-50 px-2.5 pt-2.5 sm:p-5 pb-28 flex flex-col items-center">
+    <main className="min-h-[100dvh] bg-slate-50 px-2 pt-1.5 sm:p-5 pb-28 lg:pb-12 flex flex-col items-center">
       <ExamExitConfirmModal
         open={showExitConfirm}
         answeredCount={index}
@@ -433,14 +441,14 @@ export function MiniExamRunner({
         }}
       />
 
-      <div className="w-full max-w-3xl space-y-2.5 sm:space-y-4">
-        <header className="flex items-center justify-between gap-2 bg-white px-3 py-2.5 sm:px-4 sm:py-3 rounded-2xl shadow-xs border border-slate-200">
+      <div className="w-full max-w-3xl space-y-1.5 sm:space-y-3.5">
+        <header className="flex items-center justify-between gap-1.5 sm:gap-2 bg-white px-2.5 py-1.5 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl shadow-xs border border-slate-200">
           <button
             type="button"
             onClick={openExitConfirm}
-            className="inline-flex items-center gap-1 text-xs sm:text-sm font-bold text-slate-500 hover:text-rose-600 cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1 text-xs sm:text-sm font-bold text-slate-500 hover:text-rose-600 cursor-pointer shrink-0 !min-h-[36px] sm:!min-h-0"
           >
-            <LogOut size={16} /> Çıkış
+            <LogOut size={15} /> Çıkış
           </button>
 
           <div className="text-center min-w-0">
@@ -454,31 +462,31 @@ export function MiniExamRunner({
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {voiceEnabled && (
               <button
                 type="button"
                 onClick={speakCurrentQuestion}
                 aria-label="Soruyu sesli dinle"
-                className="p-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 cursor-pointer"
+                className="p-1.5 sm:p-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 cursor-pointer !min-h-[36px] sm:!min-h-0"
               >
-                <Volume2 size={17} />
+                <Volume2 size={16} className="sm:w-[17px] sm:h-[17px]" />
               </button>
             )}
             <div
               role="timer"
               aria-label={`Kalan süre ${timeLeft} saniye`}
-              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl font-extrabold text-xs sm:text-sm tabular-nums ${
+              className={`flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl font-extrabold text-xs sm:text-sm tabular-nums ${
                 isLowTime ? 'bg-rose-100 text-rose-700 animate-pulse' : 'bg-indigo-50 text-indigo-700'
               }`}
             >
-              <Timer size={15} /> {timeLeft} sn
+              <Timer size={14} /> {timeLeft} sn
             </div>
           </div>
         </header>
 
         {/* İlerleme Çubuğu */}
-        <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+        <div className="w-full h-1.5 sm:h-2 bg-slate-200 rounded-full overflow-hidden">
           <div
             className="h-full bg-indigo-600 transition-all duration-300"
             style={{ width: `${((index + 1) / questions.length) * 100}%` }}
@@ -486,11 +494,11 @@ export function MiniExamRunner({
         </div>
 
         {/* Soru Kartı */}
-        <section className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200 p-3.5 sm:p-6 min-h-40 sm:min-h-52 flex flex-col items-center justify-center gap-3 shadow-xs">
+        <section className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200 p-2.5 sm:p-5 min-h-32 sm:min-h-48 flex flex-col items-center justify-center gap-2 sm:gap-3 shadow-xs [&_svg]:max-h-[175px] sm:[&_svg]:max-h-none">
           <VisualRuleCue question={currentQuestion} compact={!isFirstGrade} />
 
           {isMemory ? (
-            <div className="w-full max-w-md min-h-36 flex flex-col items-center justify-center gap-3">
+            <div className="w-full max-w-md min-h-28 sm:min-h-36 flex flex-col items-center justify-center gap-2 sm:gap-3">
               {isShowingMemory ? (
                 <>
                   <div className="w-full">
@@ -513,9 +521,9 @@ export function MiniExamRunner({
                   memoryPhase="after"
                 />
               ) : (
-                <div className="py-3 flex flex-col items-center gap-2 text-slate-400">
-                  <EyeOff size={44} aria-label="Desen gizlendi" />
-                  <span className="text-xs font-extrabold text-slate-600">
+                <div className="py-2 sm:py-3 flex flex-col items-center gap-1.5 text-slate-400">
+                  <EyeOff size={38} aria-label="Desen gizlendi" />
+                  <span className="text-xs font-extrabold text-slate-600 text-center">
                     Desen gizlendi — aklında kalan seçeneği işaretle
                   </span>
                 </div>
@@ -539,11 +547,11 @@ export function MiniExamRunner({
           )}
         </section>
 
-        {/* Şıklar & Onayla Düğmesi */}
+        {/* Şıklar & Sabit Alt Onay Çubuğu */}
         {(!isMemory || !isShowingMemory) && (
-          <div className="space-y-3">
+          <div className="space-y-2 sm:space-y-3">
             <div
-              className={`grid gap-2.5 sm:gap-3 ${
+              className={`grid gap-1.5 sm:gap-3 ${
                 currentQuestion.options.length === 5
                   ? 'grid-cols-2 sm:grid-cols-5'
                   : 'grid-cols-2 sm:grid-cols-4'
@@ -565,14 +573,14 @@ export function MiniExamRunner({
                       if (voiceEnabled) soundService.playClick();
                       setSelectedOptionId(opt.id);
                     }}
-                    className={`relative min-h-22 sm:min-h-26 p-3 rounded-2xl border-2 flex items-center justify-center transition cursor-pointer touch-manipulation ${spanLast} ${
+                    className={`relative min-h-[68px] sm:min-h-24 p-2 sm:p-3 rounded-xl sm:rounded-2xl border-2 flex items-center justify-center transition cursor-pointer touch-manipulation ${spanLast} ${
                       isSelected
                         ? 'bg-indigo-50 border-indigo-600 ring-2 ring-indigo-200 scale-[1.01]'
                         : 'bg-white border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/30'
                     }`}
                   >
                     <span
-                      className={`absolute top-1.5 left-2 sm:top-2 sm:left-2.5 text-xs font-black ${
+                      className={`absolute top-1 left-2 sm:top-2 sm:left-2.5 text-[11px] sm:text-xs font-black ${
                         isSelected ? 'text-indigo-700' : 'text-slate-400'
                       }`}
                     >
@@ -584,15 +592,17 @@ export function MiniExamRunner({
               })}
             </div>
 
-            <button
-              type="button"
+            <StickyExamActionBar
               disabled={!selectedOptionId}
-              onClick={() => submitAnswer(selectedOptionId)}
-              className="w-full py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white font-black text-sm sm:text-base flex items-center justify-center gap-2 transition cursor-pointer disabled:cursor-not-allowed shadow-xs"
-            >
-              {index + 1 < questions.length ? 'Cevabı Onayla ve Geç' : 'Sınavı Bitir ve Karneyi Gör'}{' '}
-              <ArrowRight size={18} />
-            </button>
+              label={
+                index + 1 < questions.length
+                  ? 'Sonraki Soru'
+                  : 'Sınavı Bitir ve Karneyi Gör'
+              }
+              hintText="Bir seçenek işaretle"
+              onConfirm={() => submitAnswer(selectedOptionId)}
+              questionKey={`mini:${examSeed}:${index}:${currentQuestion.id}`}
+            />
           </div>
         )}
       </div>
