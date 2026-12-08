@@ -142,13 +142,20 @@ export function HomeHub({
 
   const recommended = useMemo(() => getRecommendedModule(activeProfile), [activeProfile]);
 
-  const filteredTests = useMemo(
-    () =>
+  const isGrade1 = Number(activeProfile.grade) === 1;
+  const filteredTests = useMemo(() => {
+    const readingDependent = new Set(['verbal_antonym', 'number_sequence']);
+    const base =
       testGroup === 'all'
         ? TEST_MODULES
-        : TEST_MODULES.filter((mod) => mod.group === testGroup),
-    [testGroup]
-  );
+        : TEST_MODULES.filter((mod) => mod.group === testGroup);
+    if (!isGrade1) return base;
+    return [...base].sort((a, b) => {
+      const aReading = readingDependent.has(a.id) ? 1 : 0;
+      const bReading = readingDependent.has(b.id) ? 1 : 0;
+      return aReading - bReading;
+    });
+  }, [testGroup, isGrade1]);
 
   const filteredWorkshops = useMemo(
     () =>
@@ -787,6 +794,7 @@ export function HomeHub({
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {TEST_MODULES.length} bilişsel alan · {GRADE_RULES[activeProfile.grade].optionsCount} seçenekli düzen
+                  {isGrade1 ? ' · Okumasız MEB görsel testleri öncelikli' : ''}
                 </p>
               </div>
 
@@ -853,6 +861,11 @@ export function HomeHub({
                         {mod.title}
                       </h3>
                       <p className="text-xs text-slate-600 mt-1 leading-relaxed">{mod.desc}</p>
+                      {isGrade1 && (mod.id === 'verbal_antonym' || mod.id === 'number_sequence') && (
+                        <span className="mt-2 inline-flex items-center px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200/80 text-[11px] font-bold text-amber-800">
+                          Sesli okuma destekli · 2–3. sınıf ağırlıklı
+                        </span>
+                      )}
                     </div>
 
                     <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-slate-500 tabular-nums">

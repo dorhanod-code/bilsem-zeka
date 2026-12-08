@@ -70,6 +70,27 @@ function makeGridOptions(answerGrid, optionCount, random) {
     }
     if (wrong.length === optionCount - 1) break;
   }
+  // Simetrik desenlerde eksik şık kalmaması için deterministik yedek mutasyonlar
+  let fallbackAttempt = 0;
+  while (wrong.length < optionCount - 1 && fallbackAttempt < 30) {
+    fallbackAttempt += 1;
+    const alt = mutate((grid) => {
+      const flat = grid.flat();
+      const occupiedIdx = flat.map((c, idx) => (c ? idx : -1)).filter((idx) => idx >= 0);
+      const pickCellIdx = occupiedIdx[fallbackAttempt % occupiedIdx.length];
+      const cell = flat[pickCellIdx];
+      if (fallbackAttempt % 2 === 0) {
+        cell.color = COLORS[(COLORS.indexOf(cell.color) + 1 + Math.floor(fallbackAttempt / 2)) % COLORS.length];
+      } else {
+        cell.shape = SHAPES[(SHAPES.indexOf(cell.shape) + 1 + Math.floor(fallbackAttempt / 2)) % SHAPES.length];
+      }
+    });
+    const key = gridKey(alt);
+    if (!used.has(key)) {
+      used.add(key);
+      wrong.push(alt);
+    }
+  }
   const choices = shuffle([
     { grid: answerGrid, correct: true },
     ...wrong.map((grid) => ({ grid, correct: false })),
@@ -104,6 +125,24 @@ function makeSequenceOptions(sequence, optionCount, random) {
       wrong.push(candidate);
     }
     if (wrong.length === optionCount - 1) break;
+  }
+  let seqFallback = 0;
+  while (wrong.length < optionCount - 1 && seqFallback < 25) {
+    seqFallback += 1;
+    const pos = seqFallback % sequence.length;
+    const alt = sequence.map((item, idx) =>
+      idx === pos
+        ? {
+            ...item,
+            color: COLORS[(COLORS.indexOf(item.color) + 1 + Math.floor(seqFallback / sequence.length)) % COLORS.length],
+          }
+        : item
+    );
+    const key = keyOf(alt);
+    if (!used.has(key)) {
+      used.add(key);
+      wrong.push(alt);
+    }
   }
   const choices = shuffle([
     { sequence, correct: true },
@@ -301,7 +340,8 @@ function makeStarPositionQuestion(grade, level, index, optionCount, previewDurat
 export function generateVisualMemoryQuestion(grade = 1, level = 1, index = 0, random = Math.random) {
   const normalizedGrade = Math.min(4, Math.max(1, Number(grade) || 1));
   const normalizedLevel = Math.min(5, Math.max(1, Number(level) || 1));
-  const previewDurationSec = VISUAL_MEMORY_SECONDS_BY_GRADE[normalizedGrade];
+  const baseSec = VISUAL_MEMORY_SECONDS_BY_GRADE[normalizedGrade] || 5;
+  const previewDurationSec = Math.max(3, baseSec - (normalizedLevel >= 4 ? 1 : 0));
   const optionCount = GRADE_RULES[normalizedGrade].optionsCount;
   const mode = index < 3 ? (index + normalizedLevel - 1) % 3 : index % 5;
   const parts = mode === 0

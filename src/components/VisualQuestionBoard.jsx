@@ -199,6 +199,16 @@ export function VisualQuestionBoard({ visualData, size = 220, compact = false, b
     );
   }
 
+  if (visualData.layout === 'single' && visualData.item) {
+    return (
+      <div className="flex items-center justify-center">
+        <div className="p-2.5 sm:p-3.5 rounded-2xl bg-slate-50 border-2 border-slate-200 shadow-xs flex items-center justify-center">
+          <ShapeSvg {...visualData.item} size={compact ? 68 : Math.min(visualSize, 168)} />
+        </div>
+      </div>
+    );
+  }
+
   if (visualData.layout === 'grid') {
     return (
       <GridView

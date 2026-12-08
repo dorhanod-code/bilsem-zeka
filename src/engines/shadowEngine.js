@@ -163,9 +163,20 @@ export function generateShadowReflectionQuestion(grade = 1, level = 1, index = 0
   const rotatedBase = transform(raw, baseRotation);
   const sourceCells = colorCells(rotatedBase, false, colorOffset);
 
-  const mode = index % 2 === 0 ? 'shadow' : 'reflection';
-  const useDouble = mode === 'reflection' && normalizedGrade >= 2 && normalizedLevel >= 3 && index % 4 === 3;
-  const axis = useDouble ? 'double' : index % 4 < 2 ? 'vertical' : 'horizontal';
+  // Seviye 1: saf gölge eşleştirme; Seviye 2: gölge + dikey ayna (sağ-sol); Seviye 3+: dikey, yatay ve çift yansıma
+  const mode = normalizedLevel === 1
+    ? 'shadow'
+    : index % 2 === 0
+      ? 'shadow'
+      : 'reflection';
+  const useDouble = mode === 'reflection' && normalizedLevel >= 3 && (normalizedGrade >= 2 || normalizedLevel >= 4) && index % 4 === 3;
+  const axis = normalizedLevel <= 2
+    ? 'vertical'
+    : useDouble
+      ? 'double'
+      : index % 4 < 2
+        ? 'vertical'
+        : 'horizontal';
   const targetCells = mode === 'shadow'
     ? sourceCells.map(({ row, column }) => ({ row, column }))
     : transform(

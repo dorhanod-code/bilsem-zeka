@@ -30,6 +30,16 @@ export function PartWholeQuestionVisual({ visualData, size = 300 }) {
     );
   }
 
+  if (visualData?.layout === 'mosaic' && visualData.board) {
+    return (
+      <div className="flex flex-col items-center justify-center">
+        <div className="p-2.5 sm:p-3.5 rounded-2xl bg-slate-50 border-2 border-slate-200 shadow-xs">
+          <ShapeSvg {...visualData.board} size={Math.min(size, 232)} />
+        </div>
+      </div>
+    );
+  }
+
   if (visualData?.layout !== 'part_whole') return null;
   const { gridSize = 2, grid = [], ruleExample } = visualData;
   const cellSize = Math.floor(Math.min(size, 300) / gridSize);

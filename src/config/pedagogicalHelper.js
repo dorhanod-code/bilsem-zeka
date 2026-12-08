@@ -32,15 +32,15 @@ export const ENCOURAGING_WRONG_LINES = [
 
 const CATEGORY_WRONG_CUES = {
   matrix: 'Harika bir denemeydi, satır ve sütundaki şekillerin değişimine birlikte bakalım!',
-  cipher: 'Çok yaklaştın, aynı harflerin hangi sembolle eşleştiğine dikkat edelim mi?',
-  part_whole: 'Harika bir denemeydi, parçaların köşe ve kenar kıvrımlarına bakalım!',
+  cipher: 'Çok yaklaştın, aynı konumda tekrar eden sembollerin hangi sayı veya sembolle eşleştiğine bakalım!',
+  part_whole: 'Harika bir denemeydi, eksik karenin kenarından gelen çizgi ve renk geçişlerine bakalım!',
   analogy: 'Çok yaklaştın, ilk iki şekil arasındaki değişimi ikinci çifte uygulayalım!',
   visual_classification: 'İyi düşündün, şekillerin ortak özelliğini ve tek farklı olanı tekrar inceleyelim!',
-  visual_attention: 'Çok yaklaştın, küçük yön ve renk detaylarına biraz daha yakından bakalım!',
-  number_sequence: 'Harika bir denemeydi, sayıların kaçar kaçar artıp azaldığına bakalım!',
+  visual_attention: 'Çok yaklaştın, küçük yön, iç şekil ve köşe noktası detaylarına yakından bakalım!',
+  number_sequence: 'Harika bir denemeydi, sayıların kaçar kaçar artıp azaldığına ya da tablodaki toplam ilişkisine bakalım!',
   verbal_antonym: 'Çok yaklaştın, kelimenin anlamını günlük hayattan bir örnekle düşünelim!',
   memory: 'Çok güzel çabaladın, şekillerin renk ve yer sırasını zihninde canlandırmak çok yardımcı olur!',
-  spatial: 'Harika bir denemeydi, küpleri kat kat ya da üstten bakarak saymayı deneyelim!',
+  spatial: 'Harika bir denemeydi, kat çizgisinin karşısına yansımayı veya küpleri kat kat saymayı deneyelim!',
   shadow_reflection: 'Çok yaklaştın, şekillerin yönüne ve gölgenin duruşuna dikkat edelim mi?',
   symmetry: 'Harika bir denemeydi, ayna çizgisine en yakın karelerden başlayarak karşılaştıralım!',
   story_order: 'Çok yaklaştın, olayın önce, sonra ve en son hangi sırayla olduğunu düşünelim!',
@@ -55,15 +55,15 @@ const CATEGORY_WRONG_CUES = {
 
 const CATEGORY_GUIDING_HINTS = {
   matrix: 'Önce en üst sıradaki şekillerin soldan sağa nasıl değiştiğine bak, sonra aynı kuralı alt sırada dene.',
-  cipher: 'Aynı yerde duran veya tekrar eden harflere bak; aynı harf her zaman aynı sembolle eşleşir.',
-  part_whole: 'Eksik bölgenin kenar çizgilerine ve renk geçişine dikkat ederek uyumlu parçayı seçebilirsin.',
-  analogy: 'İlk iki resim arasında ne değişmiş? Renk, sayı veya yön değişimini ikinci çifte uygula.',
-  visual_classification: 'Dört şekilden üçü aynı kurala uyuyor; kenar sayısı, yön veya renkten farklı olanı bul.',
-  visual_attention: 'Acele etmeden önce şeklin yönüne, sonra küçük ayrıntılarına tek tek bak.',
-  number_sequence: 'Yan yana duran iki sayı arasındaki farkı bul; aynı adım sonraki sayıda da devam eder.',
-  verbal_antonym: 'Kelimenin ne anlama geldiğini düşün, sonra bunun tam tersi ya da eşini şıklarda ara.',
+  cipher: 'Aynı sırada duran veya tekrar eden sembollere bak; aynı sembol her zaman aynı karşılıkla eşleşir.',
+  part_whole: 'Eksik bölgenin kenar çizgilerine ve renk geçişine dikkat ederek döndürülmemiş uyumlu parçayı seç.',
+  analogy: 'İlk iki görsel arasında ne değişmiş? Renk, sayı, yön veya anlam ilişkisini ikinci çifte uygula.',
+  visual_classification: 'Seçeneklerin neredeyse hepsi ortak bir kurala uyuyor; şekil, yön, dolgu, adet veya iç desenden ayrılan tek kartı bul.',
+  visual_attention: 'Acele etmeden önce dış şekle, sonra iç şekil, yön ve köşe detaylarına sırayla bak.',
+  number_sequence: 'Yan yana duran iki sayı arasındaki farkı veya satırdaki sayıların birbiriyle ilişkisini kontrol et.',
+  verbal_antonym: 'Kelimenin anlamını veya verilen ipuçlarındaki sıralamayı zihninde canlandırıp en uygun seçeneği bul.',
   memory: 'Şekilleri tek tek değil, bir hikâye ya da renk grubu gibi aklında tutmak çok kolaylaştırır.',
-  spatial: 'Üstteki küplerin altında gizli destek küpleri olabilir; kat kat saymayı dene.',
+  spatial: 'Küp yığınında gizli alt küpleri unutma; kâğıt katlamada ise her deliği kat çizgisinin karşısına yansıt.',
   shadow_reflection: 'Gölge sadece dış çizgiyi gösterir; kolların, kulakların veya uçların hangi yöne baktığına bak.',
   symmetry: 'Ayna çizgisine en yakın kareden başla; sol tarafta ne varsa sağda tam karşısında olmalı.',
   story_order: 'İlk önce ne başlamış olabilir? Başlangıç ve bitiş kartını bulunca ortadaki hemen ortaya çıkar.',
@@ -133,13 +133,49 @@ export function buildGuidingHint({ question = null, category = '', customHint = 
   if (customHint && String(customHint).trim()) {
     return String(customHint).trim();
   }
-  // Atölye sorularındaki spoiler vermeyen yönlendirici ipucu varsa onu kullan
   if (question?.hint && String(question.hint).trim()) {
     return String(question.hint).trim();
   }
-  // Matris sorularında kural tipine göre cevabı söylemeden yönlendir
-  if (category === 'matrix' && question?.ruleType) {
-    const rt = String(question.ruleType).toLowerCase();
+
+  const rt = String(question?.ruleType || question?.questionData?.mode || '').toLowerCase();
+  if (rt === 'mosaic_completion') {
+    return 'Boş karenin üst, alt ve yan kenarlarındaki çizgilerin kesintisiz devam etmesi gerekir; parçayı döndürmeden eşleştir!';
+  }
+  if (rt === 'exact_match') {
+    return 'Önce dış şekil ve rengine, sonra ortadaki küçük şekle ve köşedeki noktaya tek tek bak!';
+  }
+  if (rt === 'paper_folding') {
+    return 'Deliğin kat çizgisine ne kadar yakın olduğuna bak; açıldığında kat çizgisinin diğer tarafında da aynı uzaklıkta görünür!';
+  }
+  if (rt === 'number_matrix') {
+    return 'Önce satırları soldan sağa, sonra sütunları yukarıdan aşağı incele; toplama ya da sabit artış kuralını yakala!';
+  }
+  if (rt === 'symbol_equation') {
+    return 'İki aynı şeklin toplamını veren ilk satırdan başla; bir şeklin değerini bulunca diğerleri çorap söküğü gibi gelir!';
+  }
+  if (rt === 'verbal_deduction') {
+    return 'İpuçlarını sırayla zihninde ya da parmaklarınla diz; kesin bildiğin yerden başlayınca cevap hemen çıkar!';
+  }
+  if (rt === 'segment_xor') {
+    return 'İlk iki kutudaki çizgileri üst üste koy; aynı yerde çakışan çizgiler silinir, sadece farklı olanlar kalır!';
+  }
+  if (rt === 'segment_intersection') {
+    return 'İlk iki kutudaki şekilleri üst üste düşün; yalnızca her iki kutuda da ortak bulunan çizgiler üçüncü kutuda kalır!';
+  }
+  if (rt === 'segment_union') {
+    return 'İlk iki kutudaki bütün çizgileri birleştirince üçüncü kutudaki şekil oluşur!';
+  }
+  if (rt === 'dots_move' || rt === 'dots_dual_move') {
+    return 'Kutunun içindeki renkli noktanın bir sonraki kutuda hangi yöne ve kaç adım kaydığını takip et!';
+  }
+  if (rt === 'quad_pattern' || rt === 'quad_union') {
+    return 'Dairenin boyalı çeyrek dilimlerinin nasıl döndüğüne veya iki kutuda nasıl birleştiğine bak!';
+  }
+  if (rt === 'dual_period') {
+    return 'Şekil sırasıyla renk-dolgu sırasını ayrı ayrı takip et; biri 3’lü, diğeri 2’li döngüyle ilerliyor!';
+  }
+
+  if (category === 'matrix' && rt) {
     if (rt.includes('rot') || rt.includes('dön')) {
       return 'Şekillerin her adımda hangi yöne döndüğüne dikkat et!';
     }
@@ -154,6 +190,9 @@ export function buildGuidingHint({ question = null, category = '', customHint = 
     }
     if (rt.includes('latin') || rt.includes('sudoku')) {
       return 'Her satır ve sütunda hangi şeklin eksik kaldığını bulabilirsin!';
+    }
+    if (rt.includes('nested')) {
+      return 'Dışarıdaki büyük şekille ortadaki küçük şeklin kuralını ayrı ayrı incele!';
     }
   }
   if (category && CATEGORY_GUIDING_HINTS[category]) {

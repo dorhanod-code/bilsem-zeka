@@ -15,7 +15,8 @@ import { CIPHER_LEVEL_INFO, generateCipherTour } from '../engines/cipherEngine';
 import { storageService } from '../services/storageService';
 import { soundService } from '../services/soundService';
 import { voiceService } from '../services/voiceService';
-import { getGradeLabel } from '../config/gradeRules';
+import { getGradeLabel, GRADE_RULES } from '../config/gradeRules';
+import SpeedModeToggle from './SpeedModeToggle';
 import { FlagQuestionButton } from './FlagQuestionButton';
 import { GameHeader } from './GameHeader';
 import { useGameKeyboard } from '../hooks/useGameKeyboard';
@@ -37,20 +38,37 @@ function SymbolStrip({ items, size = 'md' }) {
   return <CipherSymbolStrip symbols={items} size={size} />;
 }
 
+const CIPHER_CUE_META = {
+  reverse: { symbol: '⇄', tone: 'bg-rose-50 border-rose-200 text-rose-700', label: 'Ters yön' },
+  swap_ends: { symbol: '↔', tone: 'bg-violet-50 border-violet-200 text-violet-700', label: 'Uç değişimi' },
+  machine: { symbol: '⚙', tone: 'bg-indigo-50 border-indigo-200 text-indigo-700', label: 'Makine kuralı' },
+  double_machine: { symbol: '⚙ + ⇄', tone: 'bg-fuchsia-50 border-fuchsia-200 text-fuchsia-700', label: 'Çift kural' },
+  shuffled: { symbol: '🔀', tone: 'bg-amber-100 border-amber-300 text-amber-800', label: 'Karışık tablo' },
+};
+
 function DigitStrip({ items, size = 'md', highlight = false }) {
+  const list = Array.isArray(items) ? items : [];
+  const isDense = list.length >= 5;
+  const isFour = list.length === 4;
   const boxCls =
     size === 'sm'
-      ? 'w-8 h-9 text-base rounded-lg'
+      ? isDense
+        ? 'w-6 h-7 sm:w-8 sm:h-9 text-xs sm:text-base rounded-lg'
+        : isFour
+          ? 'w-7 h-8 sm:w-8 sm:h-9 text-sm sm:text-base rounded-lg'
+          : 'w-8 h-9 text-base rounded-lg'
       : size === 'lg'
-      ? 'w-11 h-12 sm:w-12 sm:h-14 text-xl sm:text-2xl rounded-2xl'
-      : 'w-9 h-10 text-lg rounded-xl';
+        ? 'w-11 h-12 sm:w-12 sm:h-14 text-xl sm:text-2xl rounded-2xl'
+        : isDense
+          ? 'w-8 h-9 sm:w-9 sm:h-10 text-base sm:text-lg rounded-xl'
+          : 'w-9 h-10 text-lg rounded-xl';
 
   return (
-    <div className="flex items-center justify-center gap-1.5 flex-wrap">
-      {items.map((d, i) => (
+    <div className={`flex items-center justify-center ${isDense ? 'gap-1' : 'gap-1 sm:gap-1.5'} flex-nowrap`}>
+      {list.map((d, i) => (
         <span
           key={i}
-          className={`${boxCls} font-black flex items-center justify-center border ${
+          className={`${boxCls} shrink-0 font-black flex items-center justify-center border ${
             highlight
               ? 'bg-amber-50 border-amber-300 text-amber-800'
               : 'bg-indigo-50/70 border-indigo-200 text-indigo-800'
@@ -69,6 +87,7 @@ export function CipherGame({
   onProfileUpdated,
   onToggleVoice,
 }) {
+  const speedSeconds = GRADE_RULES[profile?.grade || 1]?.timePerQuestionSec || 45;
   const [view, setView] = useState('levels'); // 'levels' | 'playing' | 'summary'
   const [level, setLevel] = useState(1);
   const [questions, setQuestions] = useState([]);
@@ -78,7 +97,10 @@ export function CipherGame({
   const [streak, setStreak] = useState(0);
   const [totalTimeMs, setTotalTimeMs] = useState(0);
   const [summary, setSummary] = useState(null);
+  const [isSpeedMode, setIsSpeedMode] = useState(false);
+  const [timeLeft, setTimeLeft] = useState(speedSeconds);
   const startRef = useRef(0);
+  const handleSelectOptionRef = useRef(null);
   const { celebrateCorrect, encourageWrong, announceSummary } = useHelperAvatar();
 
   useEffect(() => {
@@ -110,6 +132,7 @@ export function CipherGame({
     setCorrectCount(0);
     setStreak(0);
     setTotalTimeMs(0);
+    setTimeLeft(speedSeconds);
     setSummary(null);
     startRef.current = Date.now();
     setView('playing');
@@ -148,12 +171,32 @@ export function CipherGame({
     }, 220);
   };
 
+  useEffect(() => {
+    handleSelectOptionRef.current = handleSelectOption;
+  });
+
+  useEffect(() => {
+    if (!isSpeedMode || view !== 'playing' || !currentQ || selectedId !== null) return undefined;
+    const interval = window.setInterval(() => {
+      setTimeLeft((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(interval);
+          window.setTimeout(() => handleSelectOptionRef.current?.('__TIMEOUT__'), 0);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [isSpeedMode, view, currentQ, selectedId, idx, level]);
+
   const handleNext = () => {
     voiceService.stop();
     if (idx + 1 < questions.length) {
       const next = idx + 1;
       setIdx(next);
       setSelectedId(null);
+      setTimeLeft(speedSeconds);
       startRef.current = Date.now();
       if (profile?.voiceEnabled) {
         soundService.playClick();
@@ -221,6 +264,15 @@ export function CipherGame({
             Her seviyede <strong>{TOUR_COUNT} benzersiz şifreleme sorusu</strong> çözülür. Sonraki seviyenin kilidini açmak için en az{' '}
             <strong>8 doğru (%80)</strong> yapmalısın.
           </div>
+
+          <SpeedModeToggle
+            isSpeedMode={isSpeedMode}
+            onChange={(nextSpeed) => {
+              setIsSpeedMode(nextSpeed);
+              setTimeLeft(speedSeconds);
+            }}
+            secondsPerQuestion={speedSeconds}
+          />
 
           <div className="space-y-3">
             {CIPHER_LEVEL_INFO.map((lvl) => {
@@ -315,6 +367,8 @@ export function CipherGame({
             stars={profile.stars}
             voiceEnabled={profile.voiceEnabled}
             onToggleVoice={onToggleVoice}
+            isSpeedMode={isSpeedMode}
+            timeLeft={timeLeft}
             flagNode={
               <FlagQuestionButton
                 profile={profile}
@@ -329,10 +383,23 @@ export function CipherGame({
 
           {/* Yönerge */}
           <div className="flex items-center justify-between gap-2.5 bg-amber-50 border border-amber-200 px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl">
-            <p className="font-bold text-amber-950 text-xs sm:text-base leading-snug">{currentQ.promptText}</p>
+            <div className="flex items-center gap-2 min-w-0">
+              {CIPHER_CUE_META[currentQ.visualCue] && (
+                <span
+                  role="img"
+                  aria-label={CIPHER_CUE_META[currentQ.visualCue].label}
+                  className={`inline-flex items-center px-2 py-0.5 rounded-xl border text-xs font-black shrink-0 ${CIPHER_CUE_META[currentQ.visualCue].tone}`}
+                >
+                  {CIPHER_CUE_META[currentQ.visualCue].symbol}
+                </span>
+              )}
+              <p className="font-bold text-amber-950 text-xs sm:text-base leading-snug">{currentQ.promptText}</p>
+            </div>
             <button
-              onClick={() => voiceService.speak(currentQ.voiceText)}
+              type="button"
+              onClick={() => voiceService.speak(currentQ.voiceText || currentQ.promptText, { category: 'cipher', force: true })}
               title="Sesli Dinle"
+              aria-label="Soruyu sesli dinle"
               className="p-1.5 sm:p-2 rounded-xl bg-amber-500 text-white hover:bg-amber-600 shrink-0 cursor-pointer"
             >
               <Volume2 size={16} className="sm:w-[18px] sm:h-[18px]" />
@@ -364,15 +431,15 @@ export function CipherGame({
                 </div>
               )}
 
-              {/* Şifre Makinesi Örneği (Seviye 4) */}
+              {/* Şifre Makinesi / Dönüşüm Örneği */}
               {currentQ.machineExample && (
-                <div className="bg-indigo-50/70 border-2 border-indigo-200 rounded-2xl p-3 space-y-2">
+                <div className="bg-indigo-50/70 border-2 border-indigo-200 rounded-2xl p-2.5 sm:p-3 space-y-2">
                   <div className="flex items-center gap-1.5 text-xs font-extrabold text-indigo-700">
-                    <Sparkles size={14} /> Şifre Makinesi Örneği (Kuralı Keşfet!)
+                    <Sparkles size={14} /> Örnek Dönüşüm (Kuralı Keşfet!)
                   </div>
-                  <div className="flex items-center justify-center gap-3 flex-wrap">
+                  <div className="flex items-center justify-center gap-2 sm:gap-3 flex-nowrap">
                     <SymbolStrip items={currentQ.machineExample.symbols} size="sm" />
-                    <ArrowRight size={18} className="text-indigo-500" />
+                    <ArrowRight size={16} className="text-indigo-500 shrink-0" />
                     <DigitStrip items={currentQ.machineExample.digits} size="sm" highlight />
                   </div>
                 </div>
@@ -385,9 +452,9 @@ export function CipherGame({
                     <span className="text-xs font-extrabold uppercase tracking-wide text-slate-400">
                       Örnek Şifreler
                     </span>
-                    {currentQ.ruleHint && (
-                      <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 text-[11px] font-extrabold">
-                        {currentQ.ruleHint}
+                    {CIPHER_CUE_META[currentQ.visualCue] && (
+                      <span className={`px-2 py-0.5 rounded-xl border text-[11px] font-black ${CIPHER_CUE_META[currentQ.visualCue].tone}`}>
+                        {CIPHER_CUE_META[currentQ.visualCue].symbol}
                       </span>
                     )}
                   </div>
@@ -395,10 +462,10 @@ export function CipherGame({
                     {currentQ.clueRows.map((row, rIdx) => (
                       <div
                         key={rIdx}
-                        className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-2xl px-3 py-2"
+                        className="flex items-center justify-between gap-1.5 sm:gap-2 bg-slate-50 border border-slate-200 rounded-2xl px-2.5 py-2 sm:px-3"
                       >
                         <SymbolStrip items={row.symbols} size="sm" />
-                        <ArrowRight size={16} className="text-slate-400 shrink-0" />
+                        <ArrowRight size={15} className="text-slate-400 shrink-0" />
                         <DigitStrip items={row.digits} size="sm" />
                       </div>
                     ))}
@@ -413,21 +480,21 @@ export function CipherGame({
                     <span>Sembol Satırları</span>
                     <span>Karışık Kodlar 🔀</span>
                   </div>
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-2 gap-1.5 sm:gap-2.5">
                     <div className="space-y-2">
                       {currentQ.symbolRows.map((row, rIdx) => {
                         const isTarget = rIdx === currentQ.highlightRowIndex;
                         return (
                           <div
                             key={rIdx}
-                            className={`p-2 rounded-2xl border-2 flex items-center justify-center relative ${
+                            className={`px-1.5 py-2 sm:p-2 rounded-2xl border-2 flex items-center justify-center relative min-h-[48px] sm:min-h-[54px] ${
                               isTarget
                                 ? 'bg-amber-50 border-amber-400 ring-2 ring-amber-200'
                                 : 'bg-slate-50 border-slate-200'
                             }`}
                           >
                             {isTarget && (
-                              <span className="absolute -top-2.5 left-2 px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[10px] font-black">
+                              <span className="absolute -top-2.5 left-2 px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-black leading-none">
                                 Hedef
                               </span>
                             )}
@@ -441,7 +508,7 @@ export function CipherGame({
                       {currentQ.shuffledCodes.map((code, cIdx) => (
                         <div
                           key={cIdx}
-                          className="p-2 rounded-2xl border-2 border-dashed border-indigo-200 bg-indigo-50/35 flex items-center justify-center"
+                          className="px-1.5 py-2 sm:p-2 rounded-2xl border-2 border-dashed border-indigo-200 bg-indigo-50/35 flex items-center justify-center min-h-[48px] sm:min-h-[54px]"
                         >
                           <DigitStrip items={code} size="sm" />
                         </div>
@@ -492,12 +559,12 @@ export function CipherGame({
                       key={opt.id}
                       disabled={isAnswered}
                       onClick={() => handleSelectOption(opt.id)}
-                      className={`px-3.5 py-2.5 rounded-2xl border-2 flex items-center gap-3 transition cursor-pointer disabled:cursor-default ${btnStyle}`}
+                      className={`min-h-[54px] sm:min-h-[60px] px-3 py-2.5 rounded-2xl border-2 flex items-center gap-2.5 sm:gap-3 transition cursor-pointer disabled:cursor-default ${btnStyle}`}
                     >
                       <span className="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 font-black text-xs flex items-center justify-center shrink-0">
                         {opt.id}
                       </span>
-                      <div className="flex-1 flex justify-center">
+                      <div className="flex-1 flex justify-center overflow-hidden">
                         {opt.type === 'digits' ? (
                           <DigitStrip items={opt.values} size="sm" />
                         ) : (
@@ -524,15 +591,31 @@ export function CipherGame({
                 ) : (
                   <XCircle size={24} className="text-amber-600 shrink-0 mt-0.5" />
                 )}
-                <div className="min-w-0">
-                  <div
-                    className={`font-extrabold text-sm sm:text-base ${
-                      isCorrect ? 'text-emerald-900' : 'text-amber-950'
-                    }`}
-                  >
-                    {isCorrect
-                      ? 'Harika! Doğru Şifre (+10 ⭐)'
-                      : `Doğru Cevap: ${currentQ.correctOptionId} şıkkı`}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div
+                      className={`font-extrabold text-sm sm:text-base ${
+                        isCorrect ? 'text-emerald-900' : 'text-amber-950'
+                      }`}
+                    >
+                      {isCorrect
+                        ? 'Harika! Doğru Şifre (+10 ⭐)'
+                        : selectedId === '__TIMEOUT__'
+                        ? `Süre doldu — Doğru Cevap: ${currentQ.correctOptionId} şıkkı`
+                        : `Doğru Cevap: ${currentQ.correctOptionId} şıkkı`}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        voiceService.speak(cipherTextForSpeech(currentQ.explanation), {
+                          dynamic: true,
+                          force: true,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/90 border border-slate-200 text-xs font-bold text-slate-700 hover:bg-white cursor-pointer"
+                    >
+                      <Volume2 size={13} /> Çözümü Dinle
+                    </button>
                   </div>
                   <p className="text-xs sm:text-sm text-slate-700 mt-0.5 leading-relaxed break-words">
                     <CipherText text={currentQ.explanation} />
@@ -628,6 +711,16 @@ export function CipherGame({
                 Seviyeler
               </button>
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                voiceService.stop();
+                onBack();
+              }}
+              className="w-full py-2.5 rounded-xl text-slate-500 hover:text-slate-800 font-bold text-sm cursor-pointer"
+            >
+              Testlere Dön
+            </button>
           </div>
         </div>
       </div>

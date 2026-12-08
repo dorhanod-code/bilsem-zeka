@@ -17,7 +17,9 @@ import { useGameKeyboard } from '../hooks/useGameKeyboard';
 import { storageService } from '../services/storageService';
 import { soundService } from '../services/soundService';
 import { voiceService } from '../services/voiceService';
-import { getGradeLabel } from '../config/gradeRules';
+import { getGradeLabel, GRADE_RULES } from '../config/gradeRules';
+import { getTestLevelInfo } from '../config/testLevelInfo';
+import SpeedModeToggle from './SpeedModeToggle';
 import { FlagQuestionButton } from './FlagQuestionButton';
 import {
   useHelperAvatar,
@@ -25,15 +27,10 @@ import {
 } from '../context/HelperAvatarContext';
 import { buildGuidingHint } from '../config/pedagogicalHelper';
 
-const LEVEL_INFO = [
-  { level: 1, title: 'Temel Parça Birleşimi', desc: 'Dilimleri birleştir ve eksik taşı bul.' },
-  { level: 2, title: 'Desen ve Parça Tamamlama', desc: 'Eksik deseni ve birleştirilen bütünü incele.' },
-  { level: 3, title: 'Satır Kuralları', desc: 'Satırlardaki şekil ve renk ilişkilerini tamamla.' },
-  { level: 4, title: 'Çoklu Birleşim', desc: 'Dilim, desen ve polimino parçalarını çöz.' },
-  { level: 5, title: 'Parça-Bütün Ustalığı', desc: 'Farklı parça-bütün kurallarını uygula.' },
-];
+const LEVEL_INFO = getTestLevelInfo('part_whole');
 
 export function PartWholeGame({ profile, onBack, onProfileUpdated, onToggleVoice }) {
+  const speedSeconds = GRADE_RULES[profile.grade]?.timePerQuestionSec || 45;
   const [view, setView] = useState('levels');
   const [level, setLevel] = useState(1);
   const [questions, setQuestions] = useState([]);
@@ -43,7 +40,10 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated, onToggleVoice
   const [streak, setStreak] = useState(0);
   const [totalTimeMs, setTotalTimeMs] = useState(0);
   const [summary, setSummary] = useState(null);
+  const [isSpeedMode, setIsSpeedMode] = useState(false);
+  const [timeLeft, setTimeLeft] = useState(speedSeconds);
   const startRef = useRef(0);
+  const handleAnswerRef = useRef(null);
   const { celebrateCorrect, encourageWrong, announceSummary } = useHelperAvatar();
 
   useEffect(() => () => voiceService.stop(), []);
@@ -74,6 +74,7 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated, onToggleVoice
     setCorrectCount(0);
     setStreak(0);
     setTotalTimeMs(0);
+    setTimeLeft(speedSeconds);
     setSummary(null);
     startRef.current = performance.now();
     setView('playing');
@@ -115,11 +116,31 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated, onToggleVoice
     }, 220);
   };
 
+  useEffect(() => {
+    handleAnswerRef.current = handleAnswer;
+  });
+
+  useEffect(() => {
+    if (!isSpeedMode || view !== 'playing' || !current || selectedId !== null) return undefined;
+    const interval = window.setInterval(() => {
+      setTimeLeft((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(interval);
+          window.setTimeout(() => handleAnswerRef.current?.('__TIMEOUT__'), 0);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [isSpeedMode, view, current, selectedId, index, level]);
+
   const handleNext = () => {
     voiceService.stop();
     if (index + 1 < questions.length) {
       setIndex((value) => value + 1);
       setSelectedId(null);
+      setTimeLeft(speedSeconds);
       startRef.current = performance.now();
       if (profile.voiceEnabled) {
         soundService.playClick();
@@ -183,9 +204,18 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated, onToggleVoice
           </div>
 
           <div className="bg-emerald-50 border border-emerald-200/80 rounded-2xl p-4 text-sm text-emerald-950 font-medium">
-            Parçaların dilimlerini birleştirip eksik bütünü bul. Sonraki seviye için en az{' '}
+            Görsel mozaik desenleri, yapboz parçaları ve dilimleri birleştirerek eksik bütünü bul. Sonraki seviye için en az{' '}
             <strong>8 doğru (%80)</strong> gerekir.
           </div>
+
+          <SpeedModeToggle
+            isSpeedMode={isSpeedMode}
+            onChange={(nextSpeed) => {
+              setIsSpeedMode(nextSpeed);
+              setTimeLeft(speedSeconds);
+            }}
+            secondsPerQuestion={speedSeconds}
+          />
 
           <div className="space-y-3">
             {LEVEL_INFO.map((item) => {
@@ -322,6 +352,16 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated, onToggleVoice
                 Seviyeler
               </button>
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                voiceService.stop();
+                onBack();
+              }}
+              className="w-full py-2.5 rounded-xl text-slate-500 hover:text-slate-800 font-bold text-sm cursor-pointer"
+            >
+              Testlere Dön
+            </button>
           </div>
         </div>
       </div>
@@ -349,6 +389,8 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated, onToggleVoice
           stars={profile.stars}
           voiceEnabled={profile.voiceEnabled}
           onToggleVoice={onToggleVoice}
+          isSpeedMode={isSpeedMode}
+          timeLeft={timeLeft}
           flagNode={
             <FlagQuestionButton
               profile={profile}
@@ -371,6 +413,7 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated, onToggleVoice
               voiceService.speak(current.voiceText || current.promptText, {
                 category: 'part_whole',
                 audioKey: current.audioKey || '',
+                force: true,
               })
             }
             title="Soruyu sesli dinle"
@@ -454,11 +497,13 @@ export function PartWholeGame({ profile, onBack, onProfileUpdated, onToggleVoice
                   >
                     {isCorrect
                       ? 'Harika! Doğru Parça (+10 ⭐)'
+                      : selectedId === '__TIMEOUT__'
+                      ? `Süre doldu — Doğru Cevap: ${current.correctOptionId} şıkkı`
                       : `Doğru Cevap: ${current.correctOptionId} şıkkı`}
                   </span>
                   <button
                     type="button"
-                    onClick={() => voiceService.speak(current.explanation, { dynamic: true })}
+                    onClick={() => voiceService.speak(current.explanation, { dynamic: true, force: true })}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/90 border border-slate-200 text-xs font-bold text-slate-700 hover:bg-white cursor-pointer"
                   >
                     <Volume2 size={13} /> Çözümü Dinle

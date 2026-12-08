@@ -19,7 +19,10 @@ import { generateAnalogyQuestion } from './analogyEngine.js';
 import { generateVisualClassificationQuestion } from './visualClassificationEngine.js';
 import { generateShadowReflectionQuestion } from './shadowEngine.js';
 import { generateVisualMemoryQuestion } from './memoryEngine.js';
-import { makeLogicQuestion } from './logicEngine.js';
+import { generatePartWholeTour } from './partWholeEngine.js';
+import { generateVisualAttentionQuestion } from './visualAttentionEngine.js';
+import { generateLogicTour, makeLogicQuestion } from './logicEngine.js';
+import { getTestLevelInfo, TEST_LEVEL_INFO } from '../config/testLevelInfo.js';
 import {
   getLocalAudioCandidates,
   resolveAuditoryTokenAudioKey,
@@ -190,3 +193,152 @@ describe('5 Scientific BİLSEM Cognitive Dimensions', () => {
     assert.equal(report.domainScores.length, 5);
   });
 });
+
+describe('4-Step MEB Testler Upgrades', () => {
+  it('keeps visual classification prompts neutral without leaking the hidden rule', () => {
+    const leakedPhrases = [
+      'Yön bakımından',
+      'Adet kuralını',
+      'İç dolgu kuralına',
+      'Çizgi sayısı kuralına',
+    ];
+    for (let level = 1; level <= 5; level += 1) {
+      for (let i = 0; i < 6; i += 1) {
+        const q = generateVisualClassificationQuestion(2, level, i);
+        for (const phrase of leakedPhrases) {
+          assert.ok(
+            !q.promptText.includes(phrase),
+            `Rule leaked in visual classification prompt: ${q.promptText}`
+          );
+        }
+      }
+    }
+  });
+
+  it('generates true MEB mosaic pattern completion questions in partWholeEngine', () => {
+    const tour = generatePartWholeTour(2, 3, 10);
+    assert.equal(tour.length, 10);
+    const mosaicQ = tour.find((q) => q.visualData?.layout === 'mosaic');
+    assert.ok(mosaicQ, 'Expected at least one mosaic_completion question in PartWhole tour');
+    assert.equal(mosaicQ.visualData.board.kind, 'mosaic_pattern');
+    assert.ok(mosaicQ.options.every((o) => o.visualData?.kind === 'mosaic_piece'));
+    assert.ok(mosaicQ.options.every((o) => !o.visualData?.tileFlipX), 'Mosaic options must not use ambiguous tileFlipX');
+    const maxIdx = mosaicQ.visualData.board.gridSize - 1;
+    assert.ok(
+      (mosaicQ.visualData.board.missingRow === 0 || mosaicQ.visualData.board.missingRow === maxIdx) &&
+        (mosaicQ.visualData.board.missingCol === 0 || mosaicQ.visualData.board.missingCol === maxIdx),
+      'Mosaic missing tile must be a corner tile for strict rotational asymmetry'
+    );
+    assert.ok(mosaicQ.options.some((o) => o.id === mosaicQ.correctOptionId));
+  });
+
+  it('generates true Exact-Match visual attention cards (exact_match_card)', () => {
+    const samples = Array.from({ length: 12 }, (_, i) => generateVisualAttentionQuestion(2, 3, i));
+    const exactQ = samples.find((q) => q.questionData?.mode === 'exact_match');
+    assert.ok(exactQ, 'Expected exact_match mode in visualAttentionEngine');
+    assert.equal(exactQ.visualData.layout, 'single');
+    assert.equal(exactQ.visualData.item.kind, 'exact_match_card');
+    assert.ok(exactQ.options.every((o) => o.visualData?.kind === 'exact_match_card'));
+  });
+
+  it('supports multi-fold paper folding, number matrices, symbol equations, and verbal deduction', () => {
+    const spatialL5 = Array.from({ length: 30 }, (_, i) => makeLogicQuestion('spatial', 3, i, 5));
+    const foldKinds = new Set(
+      spatialL5
+        .filter((q) => q.visualData?.kind === 'paper_fold')
+        .map((q) => q.visualData.fold)
+    );
+    assert.ok(foldKinds.size >= 1, 'Expected paper_fold questions in spatial L5');
+
+    const numSamples = Array.from({ length: 24 }, (_, i) =>
+      makeLogicQuestion('number_sequence', 3, i, 4)
+    );
+    assert.ok(
+      numSamples.some((q) => q.visualData?.kind === 'number_matrix'),
+      'Expected number_matrix question in number_sequence'
+    );
+    assert.ok(
+      numSamples.some((q) => q.visualData?.kind === 'symbol_equation'),
+      'Expected symbol_equation question in number_sequence'
+    );
+
+    const verbalSamples = Array.from({ length: 25 }, (_, i) =>
+      makeLogicQuestion('verbal_antonym', 3, i, 4)
+    );
+    assert.ok(
+      verbalSamples.some((q) => q.questionData?.mode === 'verbal_deduction'),
+      'Expected verbal_deduction sub-mode in verbal_antonym'
+    );
+  });
+
+  it('deduplicates questions across generateLogicTour and defines 5 levels for all 13 tests', () => {
+    const tour = generateLogicTour('verbal_antonym', 2, 10, 3);
+    assert.equal(tour.length, 10);
+    const uniquePrompts = new Set(tour.map((q) => q.promptText));
+    assert.ok(uniquePrompts.size >= 8, `Expected high uniqueness, got ${uniquePrompts.size}`);
+
+    const categories = Object.keys(TEST_LEVEL_INFO);
+    assert.equal(categories.length, 13);
+    for (const cat of categories) {
+      const levels = getTestLevelInfo(cat);
+      assert.equal(levels.length, 5, `Expected 5 levels for ${cat}`);
+    }
+  });
+
+  it('preserves geometric/pictorial balance in visual_classification tours and routes dynamic audio safely', () => {
+    const vcTour = generateLogicTour('visual_classification', 2, 10, 3);
+    const geometricCount = vcTour.filter((q) => q.questionData?.mode === 'odd_one_out').length;
+    const pictorialCount = vcTour.filter((q) => q.questionData?.mode === 'pictorial_odd_one_out').length;
+    assert.ok(geometricCount >= 3, `Expected >= 3 geometric questions, got ${geometricCount}`);
+    assert.ok(pictorialCount >= 3, `Expected >= 3 pictorial questions, got ${pictorialCount}`);
+
+    assert.equal(
+      resolveLocalAudioKey({
+        text: 'Hangisi farklı olan küp şeklidir?',
+        category: 'verbal_antonym',
+        subMode: 'classification',
+      }).key,
+      null
+    );
+    assert.equal(
+      resolveLocalAudioKey({
+        text: '2, 4, 6, ? sıradaki sayı kaçtır?',
+        category: 'number_sequence',
+        subMode: 'increasing',
+      }).key,
+      null
+    );
+    assert.equal(
+      resolveLocalAudioKey({
+        text: 'Birebir aynı kartı bul.',
+        category: 'visual_attention',
+        subMode: 'exact_match',
+      }).key,
+      null
+    );
+    assert.equal(
+      resolveLocalAudioKey({
+        category: 'visual_attention',
+        subMode: 'count_target',
+      }).key,
+      'prompt_count'
+    );
+    assert.equal(
+      resolveLocalAudioKey({
+        category: 'part_whole',
+        subMode: 'mosaic_completion',
+      }).key,
+      'prompt_part_missing'
+    );
+
+    const countL1Samples = Array.from({ length: 12 }, (_, i) =>
+      generateVisualAttentionQuestion(1, 1, i)
+    ).filter((q) => q.questionData?.mode === 'count_target');
+    for (const q of countL1Samples) {
+      for (const cell of q.visualData.grid.flat()) {
+        assert.equal(cell.rotation || 0, 0, 'L1 count_target must not include rotated distractors');
+      }
+    }
+  });
+});
+

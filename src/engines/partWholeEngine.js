@@ -1,7 +1,23 @@
-const COLORS = ['#2563eb', '#dc2626', '#16a34a', '#ea580c', '#9333ea'];
-const SHAPES = ['circle', 'square', 'triangle', 'diamond', 'star', 'arrow'];
-const FILLS = ['solid', 'outline', 'dotted'];
+const COLORS = ['#2563eb', '#dc2626', '#16a34a', '#ea580c', '#9333ea', '#0891b2'];
 const OPTION_IDS = ['A', 'B', 'C', 'D', 'E'];
+
+const MOSAIC_FAMILIES = [
+  'concentric',
+  'diagonal_weave',
+  'diamond_lattice',
+  'corner_petals',
+  'crossing_bands',
+  'quadrant_arcs',
+];
+
+const MOSAIC_PALETTES = [
+  ['#2563eb', '#f59e0b', '#10b981'],
+  ['#dc2626', '#2563eb', '#f59e0b'],
+  ['#9333ea', '#16a34a', '#ea580c'],
+  ['#0891b2', '#e11d48', '#f59e0b'],
+  ['#16a34a', '#9333ea', '#2563eb'],
+  ['#ea580c', '#0891b2', '#7c3aed'],
+];
 
 // Her biri 3x3 ızgara içinde asimetrik bir bütün oluşturan 2 ve 3 parçalı yapboz şablonları
 const POLYOMINO_TEMPLATES = [
@@ -57,6 +73,16 @@ const POLYOMINO_TEMPLATES = [
   },
   {
     pieces: [
+      [[0, 0], [1, 0], [2, 0], [2, 1]],
+      [[0, 0], [1, 0]],
+    ],
+    positioned: [
+      [[0, 0], [1, 0], [2, 0], [2, 1]],
+      [[0, 1], [1, 1]],
+    ],
+  },
+  {
+    pieces: [
       [[0, 0], [1, 0], [2, 0]],
       [[0, 0], [0, 1]],
       [[0, 0]],
@@ -103,16 +129,6 @@ const POLYOMINO_TEMPLATES = [
       [[2, 2]],
     ],
   },
-  {
-    pieces: [
-      [[0, 0], [1, 0], [2, 0], [2, 1]],
-      [[0, 0], [1, 0]],
-    ],
-    positioned: [
-      [[0, 0], [1, 0], [2, 0], [2, 1]],
-      [[0, 1], [1, 1]],
-    ],
-  },
 ];
 
 function shuffle(items) {
@@ -155,7 +171,7 @@ function makePartPair(firstCount, secondCount, operation) {
   return { first, second, result: combineSlices(first, second, operation) };
 }
 
-function makeDistinctDistractors(answerSlices, row, col, size, optionCount) {
+function makeDistinctDistractors(answerSlices, row, col, optionCount) {
   const candidates = [
     [...answerSlices].reverse(),
     [row],
@@ -198,67 +214,103 @@ function makeDistinctDistractors(answerSlices, row, col, size, optionCount) {
   return result;
 }
 
-function makeMissingPieceQuestion(grade, level, index, optionCount) {
-  const gridSize = grade <= 2 ? 2 : 3;
-  const colorOffset = (Math.floor(Math.random() * COLORS.length) + Math.floor(index / 3) + level) % COLORS.length;
-  const shapeOffset = (Math.floor(Math.random() * SHAPES.length) + Math.floor(index / 3) + grade) % SHAPES.length;
-  const useFillRule = level >= 3 && index % 2 === 1;
+/**
+ * GERÇEK MEB BİLSEM GÖRSEL DESEN / MOZAİK BÜTÜNLEME
+ * Sürekli bir Raven geometrik halısından tek bir kare kesilir; çocuk kesilen
+ * parçayı döndürmeden/aynalama yapmadan kenar devamlılığına bakarak seçer.
+ */
+function makeMosaicCompletionQuestion(grade, level, index, optionCount) {
+  const gridSize = level >= 3 ? 3 : 2;
+  const family = MOSAIC_FAMILIES[(index + level * 2 + Math.floor(Math.random() * MOSAIC_FAMILIES.length)) % MOSAIC_FAMILIES.length];
+  const palette = MOSAIC_PALETTES[(index + grade + level + Math.floor(Math.random() * MOSAIC_PALETTES.length)) % MOSAIC_PALETTES.length];
+  const [primary, secondary, accent] = palette;
+  const variant = (index + level) % 2;
 
-  const cellAt = (row, column) => ({
-    shape: SHAPES[(column + shapeOffset) % SHAPES.length],
-    color: COLORS[(row + colorOffset) % COLORS.length],
-    fill: useFillRule ? FILLS[row % FILLS.length] : 'solid',
-  });
+  // Yalnızca köşe kareleri seçilir: merkez yönü tek olduğu için 0°/90°/180°/270° döndürmeler %100 görsel olarak farklıdır
+  const missingSpots = gridSize === 2
+    ? (level === 1 ? [[1, 1]] : [[1, 1], [0, 1], [1, 0], [0, 0]])
+    : [[2, 2], [0, 2], [2, 0], [0, 0]];
+  const [missingRow, missingCol] = missingSpots[(index + Math.floor(Math.random() * missingSpots.length)) % missingSpots.length];
 
-  const grid = Array.from({ length: gridSize }, (_, row) =>
-    Array.from({ length: gridSize }, (_, column) =>
-      row === gridSize - 1 && column === gridSize - 1 ? null : cellAt(row, column)
-    )
-  );
-  const answer = cellAt(gridSize - 1, gridSize - 1);
-  const candidates = [
-    answer,
-    { ...answer, color: COLORS[(COLORS.indexOf(answer.color) + 1) % COLORS.length] },
-    { ...answer, shape: SHAPES[(SHAPES.indexOf(answer.shape) + 1) % SHAPES.length] },
-    useFillRule
-      ? { ...answer, fill: FILLS[(FILLS.indexOf(answer.fill) + 1) % FILLS.length] }
-      : { ...answer, color: COLORS[(COLORS.indexOf(answer.color) + 2) % COLORS.length] },
-    { ...answer, shape: SHAPES[(SHAPES.indexOf(answer.shape) + 2) % SHAPES.length] },
-    { ...answer, color: COLORS[(COLORS.indexOf(answer.color) + 3) % COLORS.length] },
-  ];
-  const unique = [...new Map(candidates.map((item) => [JSON.stringify(item), item])).values()];
+  const correctTile = {
+    kind: 'mosaic_piece',
+    family,
+    primary,
+    secondary,
+    accent,
+    variant,
+    gridSize,
+    tileRow: missingRow,
+    tileCol: missingCol,
+    tileRotation: 0,
+    tileFlipX: false,
+  };
+
+  // Görsel çakışmasız çeldiriciler: yalnızca 90°/180°/270° döndürme ve renk takası (ayna/komşu köşe ikizliği engellenir)
+  const rot90 = { ...correctTile, tileRotation: 90 };
+  const rot180 = { ...correctTile, tileRotation: 180 };
+  const rot270 = { ...correctTile, tileRotation: 270 };
+  const swapPS = { ...correctTile, primary: secondary, secondary: primary };
+  const swapPA = { ...correctTile, primary: accent, accent: primary };
+  const swapSA = { ...correctTile, secondary: accent, accent: secondary };
+
+  // L1-2: renk takası + belirgin 180°/90° dönüş; L3-5: tüm 90°/180°/270° dönüşler + ince renk takası
+  const prioritized = level <= 2
+    ? [swapPS, rot180, rot90, swapPA, rot270, swapSA]
+    : [rot90, rot180, rot270, swapPS, swapPA, swapSA];
+
+  const seen = new Set([JSON.stringify(correctTile)]);
+  const uniqueDistractors = [];
+  for (const cand of prioritized) {
+    const key = JSON.stringify(cand);
+    if (!seen.has(key)) {
+      seen.add(key);
+      uniqueDistractors.push(cand);
+    }
+    if (uniqueDistractors.length >= optionCount - 1) break;
+  }
+
   const choices = shuffle([
-    { visualData: answer, correct: true },
-    ...unique.filter((item) => JSON.stringify(item) !== JSON.stringify(answer))
-      .slice(0, optionCount - 1)
-      .map((visualData) => ({ visualData, correct: false })),
+    { visualData: correctTile, correct: true },
+    ...uniqueDistractors.slice(0, optionCount - 1).map((visualData) => ({ visualData, correct: false })),
   ]);
+
   let correctOptionId = 'A';
   const options = choices.map((choice, choiceIndex) => {
     const id = OPTION_IDS[choiceIndex];
     if (choice.correct) correctOptionId = id;
     return { id, visualData: choice.visualData };
   });
+
   return {
-    id: `pw_missing_${grade}_${level}_${index}_${Date.now()}`,
+    id: `pw_mosaic_${grade}_${level}_${index}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
     category: 'part_whole',
     grade,
     difficulty: level,
     level,
+    ruleType: 'mosaic_completion',
     audioKey: 'prompt_part_missing',
-    promptText: useFillRule
-      ? 'Her satırda renk ve dolgu, her sütunda şekil aynı kalıyor. Eksik taşı bul.'
-      : 'Her satırda renk, her sütunda şekil aynı kalıyor. Eksik taşı bul.',
-    voiceText: useFillRule
-      ? 'Satırların rengine ve dolgusuna, sütunların şekline bak. Eksik taşı seç.'
-      : 'Satırların renklerine ve sütunların şekillerine bak. Eksik taşı seç.',
-    visualData: { layout: 'part_whole', mode: 'missing_piece', gridSize, grid },
+    promptText: 'Desendeki boş kareyi (?), çizgileri ve renkleri kesintisiz tamamlayan parça hangisidir?',
+    voiceText: 'Desendeki eksik kareye hangi parça gelirse çizgiler ve renkler kesintisiz tamamlanır? Seç.',
+    visualData: {
+      layout: 'mosaic',
+      mode: 'mosaic_completion',
+      board: {
+        kind: 'mosaic_pattern',
+        family,
+        primary,
+        secondary,
+        accent,
+        variant,
+        gridSize,
+        missingRow,
+        missingCol,
+      },
+    },
     options,
     correctOptionId,
-    questionData: { mode: 'missing_piece', answer },
-    explanation: useFillRule
-      ? 'Eksik taşın rengi ve dolgu türü satırdaki, şekli ise sütundaki diğer taşlarla aynı olmalıdır.'
-      : 'Eksik taşın rengi satırdaki, şekli ise sütundaki diğer taşlarla aynı olmalıdır.',
+    questionData: { mode: 'mosaic_completion', family, gridSize, missingRow, missingCol },
+    explanation: 'Boş karenin üst, alt ve yan kenarlarından gelen çizgi ve renklerin döndürülmeden kesintisiz devam ettiği parça doğrudur.',
   };
 }
 
@@ -293,9 +345,12 @@ function shapeKey(cells) {
 
 function makePolyominoQuestion(grade, level, index, optionCount) {
   const pieceColorOffset = Math.floor(Math.random() * COLORS.length);
+  // Seviye 1-2: 2 parçalı sade yapboz; Seviye 3: karışık; Seviye 4-5: 3 parçalı ileri yapboz ağırlıklı
   const eligible = level <= 2
     ? POLYOMINO_TEMPLATES.filter((t) => t.pieces.length === 2)
-    : POLYOMINO_TEMPLATES;
+    : level >= 4
+      ? POLYOMINO_TEMPLATES.filter((t) => t.pieces.length === 3)
+      : POLYOMINO_TEMPLATES;
   const template = eligible[(Math.floor(Math.random() * eligible.length) + index + level) % eligible.length];
 
   const baseCells = normalizeCells(template.positioned.flat());
@@ -321,7 +376,6 @@ function makePolyominoQuestion(grade, level, index, optionCount) {
     }
   });
 
-  // Eksik çeldirici kalırsa 3x3 ızgaraya tek kare ekleyerek benzersiz çeldirici tamamla
   for (let row = 0; row < 3 && wrong.length < optionCount - 1; row += 1) {
     for (let column = 0; column < 3 && wrong.length < optionCount - 1; column += 1) {
       if (answerCells.some(([r, c]) => r === row && c === column)) continue;
@@ -353,11 +407,12 @@ function makePolyominoQuestion(grade, level, index, optionCount) {
     };
   });
   return {
-    id: `pw_polyomino_${grade}_${level}_${index}_${Date.now()}`,
+    id: `pw_polyomino_${grade}_${level}_${index}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
     category: 'part_whole',
     grade,
     difficulty: level,
     level,
+    ruleType: 'polyomino',
     audioKey: 'prompt_part_puzzle',
     promptText: 'Verilen parçaları döndürmeden birleştir. Oluşan bütünü seç.',
     voiceText: 'Parçaları döndürmeden bir araya getirince oluşan şekli bul.',
@@ -378,29 +433,59 @@ function makePolyominoQuestion(grade, level, index, optionCount) {
 }
 
 export function generatePartWholeTour(grade = 1, level = 1, count = 10) {
-  const size = grade <= 2 ? 2 : 3;
-  const optionCount = grade <= 2 ? 4 : 5;
+  const normalizedGrade = Math.min(4, Math.max(1, Number(grade) || 1));
+  const normalizedLevel = Math.min(5, Math.max(1, Number(level) || 1));
+  const size = normalizedGrade <= 2 && normalizedLevel <= 3 ? 2 : normalizedGrade === 1 ? 2 : 3;
+  const optionCount = normalizedGrade <= 2 ? 4 : 5;
   const questions = [];
   const signatures = new Set();
   let duplicateAttempts = 0;
 
   for (let i = 0; i < count; i += 1) {
-    const mode = (i + level - 1) % 3;
-    if (mode === 1) {
-      questions.push(makeMissingPieceQuestion(grade, level, i, optionCount));
+    // 5 seviyeli kademeli dağılım:
+    // L1: Mozaik + Birleştirme dilimleri + 2'li Yapboz (XOR yok)
+    // L2+: Mozaik (en güçlü MEB becerisi %40) + Dilimler + Yapboz
+    const modeCycle = normalizedLevel === 1
+      ? ['mosaic', 'slices', 'polyomino', 'mosaic', 'slices']
+      : ['mosaic', 'polyomino', 'slices', 'mosaic', 'slices'];
+    const mode = modeCycle[(i + normalizedLevel - 1) % modeCycle.length];
+
+    if (mode === 'mosaic') {
+      const candidate = makeMosaicCompletionQuestion(normalizedGrade, normalizedLevel, i, optionCount);
+      const sig = `mosaic|${candidate.questionData.family}|${candidate.questionData.gridSize}|${candidate.questionData.missingRow}|${candidate.questionData.missingCol}|${candidate.visualData.board.primary}`;
+      if (signatures.has(sig) && duplicateAttempts < 40) {
+        duplicateAttempts += 1;
+        i -= 1;
+        continue;
+      }
+      duplicateAttempts = 0;
+      signatures.add(sig);
+      questions.push(candidate);
       continue;
     }
-    if (mode === 2) {
-      questions.push(makePolyominoQuestion(grade, level, i, optionCount));
+
+    if (mode === 'polyomino') {
+      const candidate = makePolyominoQuestion(normalizedGrade, normalizedLevel, i, optionCount);
+      const sig = `poly|${shapeKey(candidate.questionData.answerCells)}`;
+      if (signatures.has(sig) && duplicateAttempts < 25) {
+        duplicateAttempts += 1;
+        i -= 1;
+        continue;
+      }
+      duplicateAttempts = 0;
+      signatures.add(sig);
+      questions.push(candidate);
       continue;
     }
+
     let grid;
     let answerSlices;
-    let sourceColor = COLORS[(i + level) % COLORS.length];
-    const operation = grade > 1 && (i + level) % 2 === 0 ? 'xor' : 'union';
+    const sourceColor = COLORS[(i + normalizedLevel) % COLORS.length];
+    // Seviye 1-2 veya 1. sınıfta sadece birleştirme; Seviye 3+ (2-4. sınıf) XOR açılır
+    const operation = normalizedGrade > 1 && normalizedLevel >= 3 && (i + normalizedLevel) % 2 === 0 ? 'xor' : 'union';
 
     if (size === 2) {
-      const pieceCount = grade === 1 ? 1 : 2;
+      const pieceCount = normalizedGrade === 1 && normalizedLevel <= 2 ? 1 : 2;
       const pair = makePartPair(pieceCount, pieceCount, operation);
       answerSlices = pair.result;
       grid = [
@@ -414,7 +499,7 @@ export function generatePartWholeTour(grade = 1, level = 1, count = 10) {
         ],
       ];
     } else {
-      const firstCount = grade === 4 ? 2 : 1;
+      const firstCount = normalizedLevel >= 4 || normalizedGrade === 4 ? 2 : 1;
       const topPair = makePartPair(firstCount, 2, operation);
       const middlePair = makePartPair(firstCount, 2, operation);
       const bottomPair = makePartPair(firstCount, 2, operation);
@@ -438,7 +523,7 @@ export function generatePartWholeTour(grade = 1, level = 1, count = 10) {
       ];
     }
 
-    const ruleExample = grade === 2 && operation === 'xor'
+    const ruleExample = normalizedGrade === 2 && operation === 'xor'
       ? { first: [0, 1], second: [1, 2], result: [0, 2], color: sourceColor }
       : null;
     const signature = `${size}|${operation}|${JSON.stringify(grid)}|${answerSlices.join('-')}`;
@@ -456,8 +541,7 @@ export function generatePartWholeTour(grade = 1, level = 1, count = 10) {
     const wrongSlices = makeDistinctDistractors(
       answerSlices,
       i % 4,
-      (i + level) % 4,
-      size,
+      (i + normalizedLevel) % 4,
       optionCount
     );
     const allOptions = shuffle([
@@ -466,8 +550,8 @@ export function generatePartWholeTour(grade = 1, level = 1, count = 10) {
     ]);
     const letters = ['A', 'B', 'C', 'D', 'E'];
     let correctOptionId = 'A';
-    const options = allOptions.map((option, index) => {
-      const id = letters[index];
+    const options = allOptions.map((option, optionIdx) => {
+      const id = letters[optionIdx];
       if (option.isCorrect) correctOptionId = id;
       return {
         id,
@@ -478,15 +562,16 @@ export function generatePartWholeTour(grade = 1, level = 1, count = 10) {
     });
 
     questions.push({
-      id: `pw_${grade}_${level}_${i}_${Date.now()}`,
+      id: `pw_${normalizedGrade}_${normalizedLevel}_${i}_${Date.now()}`,
       category: 'part_whole',
-      grade,
-      difficulty: level,
-      level,
+      grade: normalizedGrade,
+      difficulty: normalizedLevel,
+      level: normalizedLevel,
+      ruleType: operation === 'xor' ? 'part_xor' : 'part_union',
       audioKey: operation === 'xor' ? 'prompt_part_xor' : 'prompt_part_union',
       promptText: operation === 'xor'
         ? 'Ortak dilimleri sil. Farklı kalan parçalar hangi seçenekte?'
-        : 'Parçaları birleştirerek eksik sağ alt yapboz parçasını bul.',
+        : 'Parçaları birleştirerek eksik sağ alt parçayı bul.',
       voiceText: operation === 'xor'
         ? 'Ortak dilimleri yok say. Farklı kalan parçaları bul.'
         : 'Birleşen parçaların dilimlerini inceleyip eksik parçayı seç.',

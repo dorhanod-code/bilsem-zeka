@@ -58,6 +58,7 @@ const CATEGORY_LABELS = {
 
 function VisualBoard({ visualData, compact = false, blankMark = true, memoryPhase = 'both' }) {
   if (
+    visualData?.layout === 'single' ||
     visualData?.layout === 'memory_change' ||
     visualData?.layout === 'attention_search' ||
     visualData?.relationStyle === 'analogy' ||
@@ -89,7 +90,11 @@ function VisualBoard({ visualData, compact = false, blankMark = true, memoryPhas
     );
   }
 
-  if (visualData?.layout === 'part_whole' || visualData?.layout === 'polyomino') {
+  if (
+    visualData?.layout === 'part_whole' ||
+    visualData?.layout === 'polyomino' ||
+    visualData?.layout === 'mosaic'
+  ) {
     return <PartWholeQuestionVisual visualData={visualData} size={220} />;
   }
 

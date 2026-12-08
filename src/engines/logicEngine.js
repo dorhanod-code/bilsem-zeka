@@ -26,6 +26,14 @@ const FOUNDATION_ANTONYM_PAIRS = [
   ['sert', 'yumuşak'],
   ['kalın', 'ince'],
   ['doğru', 'yanlış'],
+  ['ön', 'arka'],
+  ['sağ', 'sol'],
+  ['genç', 'yaşlı'],
+  ['mutlu', 'üzgün'],
+  ['güzel', 'çirkin'],
+  ['iyi', 'kötü'],
+  ['yaz', 'kış'],
+  ['bay', 'bayan'],
 ];
 
 const STANDARD_ANTONYM_PAIRS = [
@@ -43,6 +51,16 @@ const STANDARD_ANTONYM_PAIRS = [
   ['ucuz', 'pahalı'],
   ['zengin', 'fakir'],
   ['canlı', 'cansız'],
+  ['tok', 'aç'],
+  ['korkak', 'cesur'],
+  ['dar', 'geniş'],
+  ['yavaş', 'çabuk'],
+  ['ince', 'kalın'],
+  ['tek', 'çift'],
+  ['ilk', 'son'],
+  ['ileri', 'geri'],
+  ['artı', 'eksi'],
+  ['yatay', 'dikey'],
 ];
 
 const ADVANCED_ANTONYM_PAIRS = [
@@ -62,6 +80,14 @@ const ADVANCED_ANTONYM_PAIRS = [
   ['somut', 'soyut'],
   ['aktif', 'pasif'],
   ['yapay', 'doğal'],
+  ['özgür', 'tutsak'],
+  ['çalışkan', 'tembel'],
+  ['dikkatli', 'dalgın'],
+  ['gerçek', 'hayal'],
+  ['yerli', 'yabancı'],
+  ['üretici', 'tüketici'],
+  ['kâr', 'zarar'],
+  ['galip', 'mağlup'],
 ];
 
 const FOUNDATION_SYNONYM_PAIRS = [
@@ -75,6 +101,12 @@ const FOUNDATION_SYNONYM_PAIRS = [
   ['armağan', 'hediye'],
   ['doktor', 'hekim'],
   ['ev', 'konut'],
+  ['anne', 'valide'],
+  ['baba', 'peder'],
+  ['yüz', 'surat'],
+  ['baş', 'kafa'],
+  ['kalp', 'yürek'],
+  ['güz', 'sonbahar'],
 ];
 
 const STANDARD_SYNONYM_PAIRS = [
@@ -90,6 +122,12 @@ const STANDARD_SYNONYM_PAIRS = [
   ['soru', 'sual'],
   ['fayda', 'yarar'],
   ['doğa', 'tabiat'],
+  ['rüzgâr', 'yel'],
+  ['ırmak', 'nehir'],
+  ['ada', 'kara parçası'],
+  ['önder', 'lider'],
+  ['barış', 'sulh'],
+  ['düşünce', 'fikir'],
 ];
 
 const ADVANCED_SYNONYM_PAIRS = [
@@ -105,9 +143,15 @@ const ADVANCED_SYNONYM_PAIRS = [
   ['özgün', 'orijinal'],
   ['evren', 'kâinat'],
   ['bilgin', 'âlim'],
+  ['deneyim', 'tecrübe'],
+  ['çaba', 'gayret'],
+  ['uygarlık', 'medeniyet'],
+  ['bellek', 'hafıza'],
+  ['kaygı', 'endişe'],
+  ['kuram', 'teori'],
 ];
 
-// BİLSEM kavramsal sınıflandırma (farklı olanı bul) havuzu
+// BİLSEM kavramsal sınıflandırma (farklı olanı bul) — 15'er grup
 const CLASSIFICATION_GROUPS = {
   foundation: [
     { items: ['elma', 'armut', 'muz', 'çilek'], odd: 'havuç', reason: 'Diğerleri meyve, havuç ise sebzedir.' },
@@ -116,14 +160,30 @@ const CLASSIFICATION_GROUPS = {
     { items: ['araba', 'otobüs', 'kamyon', 'bisiklet'], odd: 'gemi', reason: 'Diğerleri kara taşıtı, gemi ise deniz taşıtıdır.' },
     { items: ['kırmızı', 'mavi', 'sarı', 'yeşil'], odd: 'üçgen', reason: 'Diğerleri renk, üçgen ise geometrik şekildir.' },
     { items: ['yaz', 'kış', 'ilkbahar', 'sonbahar'], odd: 'pazartesi', reason: 'Diğerleri mevsim, pazartesi ise gündür.' },
+    { items: ['gömlek', 'pantolon', 'kazak', 'etek'], odd: 'çatal', reason: 'Diğerleri giysidir, çatal mutfak eşyasıdır.' },
+    { items: ['masa', 'sandalye', 'koltuk', 'dolap'], odd: 'portakal', reason: 'Diğerleri mobilyadır, portakal meyvedir.' },
+    { items: ['kaşık', 'çatal', 'bıçak', 'tabak'], odd: 'defter', reason: 'Diğerleri mutfak/yemek gerecidir, defter okul gerecidir.' },
+    { items: ['ocak', 'şubat', 'mart', 'nisan'], odd: 'salı', reason: 'Diğerleri ay adı, salı ise gün adıdır.' },
+    { items: ['domates', 'salatalık', 'biber', 'ıspanak'], odd: 'ayakkabı', reason: 'Diğerleri sebzedir, ayakkabı giysidir.' },
+    { items: ['inek', 'koyun', 'keçi', 'tavuk'], odd: 'aslan', reason: 'Diğerleri çiftlik hayvanıdır, aslan vahşi doğa hayvanıdır.' },
+    { items: ['futbol', 'basketbol', 'voleybol', 'tenis'], odd: 'piyano', reason: 'Diğerleri spor dalıdır, piyano müzik aletidir.' },
+    { items: ['güneş', 'ay', 'yıldız', 'bulut'], odd: 'televizyon', reason: 'Diğerleri gökyüzünde görülür, televizyon ev eşyasıdır.' },
   ],
   standard: [
     { items: ['üçgen', 'kare', 'dikdörtgen', 'beşgen'], odd: 'daire', reason: 'Diğerlerinin köşeleri vardır, dairenin köşesi yoktur.' },
     { items: ['keman', 'gitar', 'piyano', 'flüt'], odd: 'fırça', reason: 'Diğerleri müzik aleti, fırça ise resim aracıdır.' },
-    { items: ['mars', 'venüs', 'jüpiter', 'satürn'], odd: 'güneş', reason: 'Diğerleri gezegen, Güneş ise yıldızdır.' },
+    { items: ['Mars', 'Venüs', 'Jüpiter', 'Satürn'], odd: 'Güneş', reason: 'Diğerleri gezegen, Güneş ise yıldızdır.' },
     { items: ['göz', 'kulak', 'burun', 'dil'], odd: 'dirsek', reason: 'Diğerleri duyu organıdır, dirsek değildir.' },
     { items: ['balina', 'yunus', 'köpekbalığı', 'ahtapot'], odd: 'penguen', reason: 'Diğerleri sadece suda yaşar, penguen karada da yürüyen bir kuştur.' },
     { items: ['doktor', 'hemşire', 'eczacı', 'diş hekimi'], odd: 'mimar', reason: 'Diğerleri sağlık alanı meslekleridir, mimar değildir.' },
+    { items: ['metre', 'santimetre', 'kilometre', 'milimetre'], odd: 'kilogram', reason: 'Diğerleri uzunluk ölçüsü, kilogram kütle ölçüsüdür.' },
+    { items: ['karınca', 'arı', 'kelebek', 'uğur böceği'], odd: 'kurbağa', reason: 'Diğerleri böcektir, kurbağa amfibidir.' },
+    { items: ['kuzey', 'güney', 'doğu', 'batı'], odd: 'yukarı', reason: 'Diğerleri ana coğrafi yönlerdir, yukarı değildir.' },
+    { items: ['süt', 'yoğurt', 'peynir', 'ayran'], odd: 'ekmek', reason: 'Diğerleri süt ürünüdür, ekmek tahıl ürünüdür.' },
+    { items: ['çınar', 'meşe', 'çam', 'kavak'], odd: 'papatya', reason: 'Diğerleri ağaçtır, papatya çiçektir.' },
+    { items: ['tren', 'tramvay', 'metro', 'hızlı tren'], odd: 'helikopter', reason: 'Diğerleri raylı ulaşım aracıdır, helikopter hava aracıdır.' },
+    { items: ['saniye', 'dakika', 'saat', 'hafta'], odd: 'litre', reason: 'Diğerleri zaman birimidir, litre sıvı ölçüsüdür.' },
+    { items: ['resim', 'müzik', 'heykel', 'tiyatro'], odd: 'matematik', reason: 'Diğerleri sanat dalıdır, matematik bilim dalıdır.' },
   ],
   advanced: [
     { items: ['demir', 'bakır', 'altın', 'gümüş'], odd: 'plastik', reason: 'Diğerleri doğal metaldir, plastik yapay bir maddedir.' },
@@ -132,10 +192,18 @@ const CLASSIFICATION_GROUPS = {
     { items: ['buz', 'kar', 'dolu', 'kırağı'], odd: 'buhar', reason: 'Diğerleri suyun katı hâlidir, buhar gaz hâlidir.' },
     { items: ['kare', 'küp', 'prizma', 'silindir'], odd: 'çizgi', reason: 'Diğerleri kapalı geometrik yapılardır, çizgi tek boyutludur.' },
     { items: ['pusula', 'harita', 'kutup yıldızı', 'GPS'], odd: 'termometre', reason: 'Diğerleri yön bulmaya yarar, termometre sıcaklık ölçer.' },
+    { items: ['oksijen', 'azot', 'helyum', 'hidrojen'], odd: 'cıva', reason: 'Diğerleri oda sıcaklığında gazdır, cıva sıvı metaldir.' },
+    { items: ['Asya', 'Avrupa', 'Afrika', 'Avustralya'], odd: 'Atlas Okyanusu', reason: 'Diğerleri kıtadır, Atlas Okyanusu okyanustur.' },
+    { items: ['kalp', 'akciğer', 'mide', 'karaciğer'], odd: 'iskelet', reason: 'Diğerleri tekil iç organlardır, iskelet kemik sistemidir.' },
+    { items: ['güneş enerjisi', 'rüzgâr enerjisi', 'dalga enerjisi', 'jeotermal'], odd: 'kömür', reason: 'Diğerleri yenilenebilir enerjidir, kömür fosil yakıttır.' },
+    { items: ['nokta', 'virgül', 'ünlem', 'soru işareti'], odd: 'hece', reason: 'Diğerleri noktalama işaretidir, hece ses birimidir.' },
+    { items: ['keman', 'viyola', 'çello', 'kontrbas'], odd: 'trampet', reason: 'Diğerleri yaylı çalgıdır, trampet vurmalı çalgıdır.' },
+    { items: ['toplama', 'çıkarma', 'çarpma', 'bölme'], odd: 'üçgen', reason: 'Diğerleri dört matematik işlemidir, üçgen geometrik şekildir.' },
+    { items: ['hipotez', 'deney', 'gözlem', 'sonuç'], odd: 'masal', reason: 'Diğerleri bilimsel araştırma basamaklarıdır, masal kurgusal anlatıdır.' },
   ],
 };
 
-// BİLSEM sözel analoji (kavram ilişkisi) havuzu
+// BİLSEM sözel analoji (kavram ilişkisi) — 14'er örnek
 const VERBAL_ANALOGIES = {
   foundation: [
     { a: 'Kuş', b: 'Yuva', c: 'Arı', answer: 'Kovan', pool: ['Kovan', 'Ağaç', 'Deniz', 'Mağara', 'Tarla'], reason: 'Kuş yuvada, arı kovanda yaşar.' },
@@ -143,6 +211,15 @@ const VERBAL_ANALOGIES = {
     { a: 'Gece', b: 'Ay', c: 'Gündüz', answer: 'Güneş', pool: ['Güneş', 'Bulut', 'Yağmur', 'Kar', 'Rüzgâr'], reason: 'Gece Ay, gündüz Güneş görünür.' },
     { a: 'Balık', b: 'Yüzmek', c: 'Kuş', answer: 'Uçmak', pool: ['Uçmak', 'Kazmak', 'Sürünmek', 'Atlamak', 'Uyumak'], reason: 'Balık yüzerek, kuş uçarak hareket eder.' },
     { a: 'Ekmek', b: 'Fırın', c: 'İlaç', answer: 'Eczane', pool: ['Eczane', 'Manav', 'Okul', 'Park', 'Liman'], reason: 'Ekmek fırından, ilaç eczaneden alınır.' },
+    { a: 'El', b: 'Eldiven', c: 'Ayak', answer: 'Çorap', pool: ['Çorap', 'Şapka', 'Gözlük', 'Atkı', 'Kemer'], reason: 'Ele eldiven, ayağa çorap giyilir.' },
+    { a: 'İnek', b: 'Süt', c: 'Tavuk', answer: 'Yumurta', pool: ['Yumurta', 'Bal', 'Yün', 'Ekmek', 'Elma'], reason: 'İnekten süt, tavuktan yumurta elde edilir.' },
+    { a: 'Kalem', b: 'Yazmak', c: 'Makas', answer: 'Kesmek', pool: ['Kesmek', 'Çizmek', 'Boyamak', 'Silmek', 'Okumak'], reason: 'Kalemle yazılır, makasla kesilir.' },
+    { a: 'Kış', b: 'Kar', c: 'Yaz', answer: 'Güneş', pool: ['Güneş', 'Buz', 'Dolu', 'Kırağı', 'Çığ'], reason: 'Kışın kar, yazın sıcak güneş öne çıkar.' },
+    { a: 'Doktor', b: 'Hastane', c: 'Öğretmen', answer: 'Okul', pool: ['Okul', 'Market', 'Fırın', 'Garaj', 'Plaj'], reason: 'Doktor hastanede, öğretmen okulda çalışır.' },
+    { a: 'Kedi', b: 'Miyav', c: 'Köpek', answer: 'Hav', pool: ['Hav', 'Cik', 'Möö', 'Vak', 'Mee'], reason: 'Kedi miyavlar, köpek havlar.' },
+    { a: 'Araba', b: 'Tekerlek', c: 'Kuş', answer: 'Kanat', pool: ['Kanat', 'Yüzgeç', 'Pati', 'Tırnak', 'Boynuz'], reason: 'Araba tekerlekle, kuş kanatla ilerler.' },
+    { a: 'Sıcak', b: 'Ateş', c: 'Soğuk', answer: 'Buz', pool: ['Buz', 'Güneş', 'Soba', 'Fırın', 'Çay'], reason: 'Ateş sıcak, buz soğuktur.' },
+    { a: 'Yağmur', b: 'Şemsiye', c: 'Soğuk', answer: 'Mont', pool: ['Mont', 'Tişört', 'Şort', 'Sandalet', 'Gözlük'], reason: 'Yağmurda şemsiye, soğukta mont kullanırız.' },
   ],
   standard: [
     { a: 'Ressam', b: 'Fırça', c: 'Yazar', answer: 'Kalem', pool: ['Kalem', 'Çekiç', 'Makas', 'Keman', 'Düdük'], reason: 'Ressam fırça ile, yazar kalem ile eser üretir.' },
@@ -150,6 +227,15 @@ const VERBAL_ANALOGIES = {
     { a: 'Ağaç', b: 'Orman', c: 'Yıldız', answer: 'Galaksi', pool: ['Galaksi', 'Bulut', 'Okyanus', 'Kıta', 'Dağ'], reason: 'Çok sayıda ağaç ormanı, çok sayıda yıldız galaksiyi oluşturur.' },
     { a: 'Termometre', b: 'Sıcaklık', c: 'Saat', answer: 'Zaman', pool: ['Zaman', 'Ağırlık', 'Uzunluk', 'Renk', 'Ses'], reason: 'Termometre sıcaklığı, saat zamanı ölçer.' },
     { a: 'Kaptan', b: 'Gemi', c: 'Pilot', answer: 'Uçak', pool: ['Uçak', 'Tren', 'Otobüs', 'Bisiklet', 'Taksi'], reason: 'Kaptan gemiyi, pilot uçağı yönetir.' },
+    { a: 'Buğday', b: 'Ekmek', c: 'Süt', answer: 'Peynir', pool: ['Peynir', 'Şeker', 'Tuz', 'Zeytin', 'Çay'], reason: 'Buğdaydan ekmek, sütten peynir yapılır.' },
+    { a: 'Koyun', b: 'Yün', c: 'Arı', answer: 'Bal', pool: ['Bal', 'Süt', 'Yumurta', 'İpek', 'Pamuk'], reason: 'Koyundan yün, arıdan bal elde edilir.' },
+    { a: 'Cetvel', b: 'Uzunluk', c: 'Terazi', answer: 'Kütle', pool: ['Kütle', 'Zaman', 'Sıcaklık', 'Yön', 'Hız'], reason: 'Cetvel uzunluğu, terazi kütleyi ölçer.' },
+    { a: 'Sayfa', b: 'Kitap', c: 'Tuğla', answer: 'Duvar', pool: ['Duvar', 'Orman', 'Deniz', 'Bulut', 'Güneş'], reason: 'Sayfalar birleşip kitabı, tuğlalar birleşip duvarı oluşturur.' },
+    { a: 'İlkbahar', b: 'Yaz', c: 'Sonbahar', answer: 'Kış', pool: ['Kış', 'Nisan', 'Gündüz', 'Pazar', 'Hafta'], reason: 'İlkbahardan sonra yaz, sonbahardan sonra kış gelir.' },
+    { a: 'Makinist', b: 'Tren', c: 'Şoför', answer: 'Otobüs', pool: ['Otobüs', 'Uçak', 'Vapur', 'Roket', 'Balon'], reason: 'Makinist treni, şoför otobüsü kullanır.' },
+    { a: 'Üçgen', b: 'Üç', c: 'Beşgen', answer: 'Beş', pool: ['Beş', 'Dört', 'Altı', 'İki', 'Sekiz'], reason: 'Üçgenin 3, beşgenin 5 kenarı vardır.' },
+    { a: 'Anahtar', b: 'Kilit', c: 'Düğme', answer: 'İlik', pool: ['İlik', 'Çekiç', 'Tarak', 'Silgi', 'Kapak'], reason: 'Anahtar kilide, düğme iliğe geçer.' },
+    { a: 'Aşçı', b: 'Mutfak', c: 'Bilim İnsanı', answer: 'Laboratuvar', pool: ['Laboratuvar', 'Bahçe', 'Durak', 'Sinema', 'Kantin'], reason: 'Aşçı mutfakta, bilim insanı laboratuvarda çalışır.' },
   ],
   advanced: [
     { a: 'Tohum', b: 'Ağaç', c: 'Tırtıl', answer: 'Kelebek', pool: ['Kelebek', 'Karınca', 'Arı', 'Örümcek', 'Yılan'], reason: 'Tohum büyüyüp ağaca, tırtıl başkalaşım geçirip kelebeğe dönüşür.' },
@@ -157,27 +243,372 @@ const VERBAL_ANALOGIES = {
     { a: 'Mimar', b: 'Plan', c: 'Yönetmen', answer: 'Senaryo', pool: ['Senaryo', 'Tuğla', 'Boya', 'Sahne', 'Bilet'], reason: 'Mimar plana göre, yönetmen senaryoya göre eserini kurar.' },
     { a: 'Pusula', b: 'Yön', c: 'Takvim', answer: 'Tarih', pool: ['Tarih', 'Hız', 'Kütle', 'Hacim', 'Sıcaklık'], reason: 'Pusula yönü, takvim tarihi gösterir.' },
     { a: 'Kök', b: 'Bitki', c: 'Temel', answer: 'Bina', pool: ['Bina', 'Çatı', 'Pencere', 'Bahçe', 'Yol'], reason: 'Kök bitkiyi, temel binayı ayakta tutar.' },
+    { a: 'Mikroskop', b: 'Hücre', c: 'Teleskop', answer: 'Gezegen', pool: ['Gezegen', 'Atom', 'Bakteri', 'Kum', 'Yaprak'], reason: 'Mikroskopla çok küçük hücreler, teleskopla çok uzak gezegenler incelenir.' },
+    { a: 'Soru', b: 'Yanıt', c: 'Sorun', answer: 'Çözüm', pool: ['Çözüm', 'Hata', 'Başlangıç', 'Kural', 'Deney'], reason: 'Soruya yanıt, soruna çözüm bulunur.' },
+    { a: 'Yazar', b: 'Roman', c: 'Besteci', answer: 'Senfoni', pool: ['Senfoni', 'Heykel', 'Fotoğraf', 'Harita', 'Bina'], reason: 'Yazar roman yazar, besteci senfoni besteler.' },
+    { a: 'Kare', b: 'Küp', c: 'Daire', answer: 'Küre', pool: ['Küre', 'Üçgen', 'Prizma', 'Çizgi', 'Beşgen'], reason: 'Karenin üç boyutlusu küp, dairenin üç boyutlusu küredir.' },
+    { a: 'Oksijen', b: 'Akciğer', c: 'Kan', answer: 'Kalp', pool: ['Kalp', 'Mide', 'Kulak', 'Deri', 'Diş'], reason: 'Akciğer oksijen alışverişini, kalp kan dolaşımını sağlar.' },
+    { a: 'Önsöz', b: 'Kitap', c: 'Uvertür', answer: 'Opera', pool: ['Opera', 'Resim', 'Heykel', 'Harita', 'Deney'], reason: 'Önsöz kitabın, uvertür operanın açılış bölümüdür.' },
+    { a: 'Harita', b: 'Coğrafya', c: 'Kronoloji', answer: 'Tarih', pool: ['Tarih', 'Müzik', 'Kimya', 'Resim', 'Spor'], reason: 'Harita coğrafyanın, kronoloji tarihin temel aracıdır.' },
+    { a: 'Buz', b: 'Katı', c: 'Buhar', answer: 'Gaz', pool: ['Gaz', 'Sıvı', 'Metal', 'Taş', 'Toz'], reason: 'Buz maddenin katı, buhar gaz hâlidir.' },
+    { a: 'Üretici', b: 'Tüketici', c: 'Satıcı', answer: 'Alıcı', pool: ['Alıcı', 'Taşıyıcı', 'Yönetici', 'İzleyici', 'Öğrenci'], reason: 'Üretici-tüketici gibi satıcı-alıcı da karşılıklı rollerdir.' },
   ],
 };
 
-// 10 farklı asimetrik 3x3 küp üstten görünüş şablonu
-const TOP_VIEW_FOOTPRINTS = [
-  [[0, 0], [0, 1], [1, 1], [2, 1], [2, 2]],
-  [[0, 0], [0, 1], [0, 2], [1, 0], [2, 1]],
-  [[0, 1], [0, 2], [1, 0], [1, 1], [2, 0]],
-  [[0, 0], [1, 0], [1, 1], [1, 2], [2, 2]],
-  [[0, 2], [1, 0], [1, 1], [1, 2], [2, 0]],
-  [[0, 0], [0, 1], [1, 1], [1, 2], [2, 0]],
-  [[0, 0], [1, 0], [2, 0], [2, 1], [1, 2]],
-  [[0, 1], [1, 1], [1, 2], [2, 0], [2, 1]],
-  [[0, 0], [0, 2], [1, 0], [1, 1], [2, 1]],
-  [[0, 1], [0, 2], [1, 2], [2, 0], [2, 1]],
+// YENİ: MEB SÖZEL MANTIK / TÜMDENGELİM (2-4. SINIF)
+const VERBAL_DEDUCTIONS = [
+  {
+    tier: 'standard',
+    prompt: 'Ali, Burak’tan uzun; Can ise Ali’den uzundur. Üçü arasında en uzun kimdir?',
+    answer: 'Can',
+    pool: ['Can', 'Ali', 'Burak', 'Eşit boydalar', 'Bilinmez'],
+    explanation: 'Boy sırası kısa → uzun şeklinde Burak < Ali < Can olur. En uzun Can’dır.',
+  },
+  {
+    tier: 'standard',
+    prompt: 'Kırmızı kutu mavinin solunda, yeşil kutu ise mavinin sağındadır. Ortadaki kutu hangisidir?',
+    answer: 'Mavi',
+    pool: ['Mavi', 'Kırmızı', 'Yeşil', 'Sarı', 'Hiçbiri'],
+    explanation: 'Soldan sağa dizilim Kırmızı – Mavi – Yeşil olur; ortadaki kutu mavidir.',
+  },
+  {
+    tier: 'standard',
+    prompt: 'Elif yarışta Zeynep’ten önce, Deniz ise Elif’ten önce bitirdi. Yarışı kim birinci bitirdi?',
+    answer: 'Deniz',
+    pool: ['Deniz', 'Elif', 'Zeynep', 'Berabere', 'Bilinmez'],
+    explanation: 'Sıralama 1. Deniz, 2. Elif, 3. Zeynep şeklindedir. Birinci Deniz’dir.',
+  },
+  {
+    tier: 'standard',
+    prompt: 'Sepetteki tüm elmalar kırmızıdır. Kerem’in elindeki meyve bu sepetten seçilmiş bir elmadır. Hangisi kesin doğrudur?',
+    answer: 'Kerem’in elması kırmızıdır',
+    pool: ['Kerem’in elması kırmızıdır', 'Kerem’in elması yeşildir', 'Kerem armut seçmiştir', 'Sepet boş kalmıştır', 'Elma ekşidir'],
+    explanation: 'Sepetteki bütün elmalar kırmızı olduğu için seçilen elma kesinlikle kırmızıdır.',
+  },
+  {
+    tier: 'standard',
+    prompt: 'Ayşe’nin kalemi Berk’inkinden kısa, Ceren’in kalemi Berk’inkinden uzundur. En kısa kalem kimindir?',
+    answer: 'Ayşe',
+    pool: ['Ayşe', 'Berk', 'Ceren', 'Üçü de eşit', 'Bilinmez'],
+    explanation: 'Uzunluk sırası Ayşe < Berk < Ceren olduğundan en kısa kalem Ayşe’nindir.',
+  },
+  {
+    tier: 'standard',
+    prompt: 'Pazartesi gününden 2 gün sonra hangi gündür?',
+    answer: 'Çarşamba',
+    pool: ['Çarşamba', 'Salı', 'Perşembe', 'Cuma', 'Pazar'],
+    explanation: 'Pazartesi + 1 gün = Salı, + 2 gün = Çarşamba olur.',
+  },
+  {
+    tier: 'standard',
+    prompt: 'Bir rafta kitap defterin üstünde, kalemlik ise defterin altındadır. En altta ne vardır?',
+    answer: 'Kalemlik',
+    pool: ['Kalemlik', 'Defter', 'Kitap', 'Silgi', 'Cetvel'],
+    explanation: 'Yukarıdan aşağıya sıralama: Kitap → Defter → Kalemlik. En altta kalemlik vardır.',
+  },
+  {
+    tier: 'advanced',
+    prompt: 'Dört arkadaş sıraya girdi: Mert en önde, Sude en arkada. Ece, Kaan’ın hemen önündedir. Baştan 2. sırada kim vardır?',
+    answer: 'Ece',
+    pool: ['Ece', 'Kaan', 'Mert', 'Sude', 'Bilinmez'],
+    explanation: 'Sıra: 1. Mert, 2. Ece, 3. Kaan, 4. Sude olur. Baştan ikinci Ece’dir.',
+  },
+  {
+    tier: 'advanced',
+    prompt: 'Tüm kuşların kanadı vardır. Penguen bir kuştur. Bu iki bilgiden hangisi kesin olarak çıkarılır?',
+    answer: 'Penguenin kanadı vardır',
+    pool: ['Penguenin kanadı vardır', 'Penguen yüksekten uçar', 'Kanadı olan her canlı kuştur', 'Penguen ormanda yaşar', 'Hiçbiri'],
+    explanation: 'Tüm kuşlar kanatlı olduğuna ve penguen bir kuş olduğuna göre penguenin kanadı vardır.',
+  },
+  {
+    tier: 'advanced',
+    prompt: 'Bir apartmanda 3 kat var: Aslı en üst katta oturmuyor. Batu 1. katta oturuyor. Duru ise 2. katta oturmuyor. Aslı kaçıncı kattadır?',
+    answer: '2. kat',
+    pool: ['2. kat', '1. kat', '3. kat', 'Zemin kat', 'Bilinmez'],
+    explanation: 'Batu 1. kattadır. Aslı 3. katta oturmadığına göre 2. kattadır; Duru da 3. kattadır.',
+  },
+  {
+    tier: 'advanced',
+    prompt: 'Salı, Çarşamba ve Perşembe günlerinde müzik, resim ve spor dersleri var. Spor Perşembe değil; müzik Salı günüdür. Spor hangi gündür?',
+    answer: 'Çarşamba',
+    pool: ['Çarşamba', 'Salı', 'Perşembe', 'Cuma', 'Pazartesi'],
+    explanation: 'Müzik Salı günüdür. Spor Perşembe olamadığına göre Çarşamba günüdür.',
+  },
+  {
+    tier: 'advanced',
+    prompt: 'Elma, muz ve armut kırmızı, sarı ve mavi kutularda: Kırmızı kutuda elma yok; sarı kutuda muz var. Elma hangi kutudadır?',
+    answer: 'Mavi kutuda',
+    pool: ['Mavi kutuda', 'Sarı kutuda', 'Kırmızı kutuda', 'Hepsinde', 'Hiçbirinde'],
+    explanation: 'Sarıda muz var, kırmızıda elma olamadığına göre elma üçüncü olan mavi kutudadır.',
+  },
 ];
 
-// Matematiksel olarak doğrulanmış 6 farklı gerçek küp açınımı:
-// Hepsi katlandığında A=Üst, C=Ön, D=Sağ, B=Sol, E=Alt, F=Arka olacak şekilde haritalanır.
+const DEDUCTION_NAMES = [
+  { name: 'Ece', abl: 'Ece’den', gen: 'Ece’nin' },
+  { name: 'Kerem', abl: 'Kerem’den', gen: 'Kerem’in' },
+  { name: 'Ada', abl: 'Ada’dan', gen: 'Ada’nın' },
+  { name: 'Mert', abl: 'Mert’ten', gen: 'Mert’in' },
+  { name: 'Defne', abl: 'Defne’den', gen: 'Defne’nin' },
+  { name: 'Emir', abl: 'Emir’den', gen: 'Emir’in' },
+  { name: 'Zeynep', abl: 'Zeynep’ten', gen: 'Zeynep’in' },
+  { name: 'Arda', abl: 'Arda’dan', gen: 'Arda’nın' },
+  { name: 'Deniz', abl: 'Deniz’den', gen: 'Deniz’in' },
+  { name: 'Can', abl: 'Can’dan', gen: 'Can’ın' },
+  { name: 'Elif', abl: 'Elif’ten', gen: 'Elif’in' },
+  { name: 'Tuna', abl: 'Tuna’dan', gen: 'Tuna’nın' },
+  { name: 'Selin', abl: 'Selin’den', gen: 'Selin’in' },
+  { name: 'Bora', abl: 'Bora’dan', gen: 'Bora’nın' },
+  { name: 'Mila', abl: 'Mila’dan', gen: 'Mila’nın' },
+  { name: 'Yiğit', abl: 'Yiğit’ten', gen: 'Yiğit’in' },
+];
+
+const DEDUCTION_WEEKDAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
+
+const DEDUCTION_ACTIVITIES = ['müzik', 'resim', 'spor', 'satranç', 'kodlama', 'yüzme', 'tiyatro', 'robotik'];
+
+const DEDUCTION_BOX_COLORS = [
+  { adj: 'kırmızı', cap: 'Kırmızı' },
+  { adj: 'sarı', cap: 'Sarı' },
+  { adj: 'mavi', cap: 'Mavi' },
+  { adj: 'yeşil', cap: 'Yeşil' },
+  { adj: 'mor', cap: 'Mor' },
+  { adj: 'turuncu', cap: 'Turuncu' },
+];
+
+const DEDUCTION_OBJECT_TRIOS = [
+  ['elma', 'muz', 'armut'],
+  ['kalem', 'silgi', 'defter'],
+  ['top', 'araba', 'uçurtma'],
+  ['kitap', 'boya', 'cetvel'],
+  ['çilek', 'kiraz', 'üzüm'],
+  ['saat', 'anahtar', 'gözlük'],
+];
+
+const DEDUCTION_COMPARE_TRAITS = [
+  { more: 'uzun', less: 'kısa', superMore: 'en uzun', superLess: 'en kısa' },
+  { more: 'hızlı', less: 'yavaş', superMore: 'en hızlı', superLess: 'en yavaş' },
+  { more: 'büyük', less: 'küçük', superMore: 'en büyük', superLess: 'en küçük' },
+  { more: 'ağır', less: 'hafif', superMore: 'en ağır', superLess: 'en hafif' },
+];
+
+function capitalizeTr(word) {
+  if (!word) return '';
+  return word.charAt(0).toLocaleUpperCase('tr-TR') + word.slice(1);
+}
+
+// Parametrik MEB BİLSEM sözel mantık / tümdengelim üreticisi (6 farklı kalıp, binlerce benzersiz soru)
+function generateParametricVerbalDeduction(tier, index, random) {
+  const isAdvanced = tier === 'advanced';
+  const templateIdx = (index + randomInt(6, random)) % 6;
+
+  if (templateIdx === 0) {
+    // Kalıp 1: 3'lü veya 4'lü sıralama / karşılaştırma
+    if (isAdvanced) {
+      const [n0, n1, n2, n3, extra] = shuffle(DEDUCTION_NAMES, random).slice(0, 5);
+      const askSecond = randomInt(2, random) === 0;
+      const answer = askSecond ? n1.name : n2.name;
+      return {
+        prompt: `Dört arkadaş yarışı art arda bitirdi: ${n0.name} en önde, ${n3.name} en arkada yer aldı. ${n1.name}, ${n2.gen} hemen önündeydi. Yarışı baştan ${askSecond ? '2.' : '3.'} sırada kim bitirmiştir?`,
+        answer,
+        pool: [n0.name, n1.name, n2.name, n3.name, extra.name],
+        explanation: `Sıralama 1. ${n0.name}, 2. ${n1.name}, 3. ${n2.name}, 4. ${n3.name} şeklindedir. Baştan ${askSecond ? '2.' : '3.'} sıradaki ${answer} olur.`,
+        template: 'order_4',
+      };
+    }
+    const [n0, n1, n2, extra] = shuffle(DEDUCTION_NAMES, random).slice(0, 4);
+    const trait = DEDUCTION_COMPARE_TRAITS[randomInt(DEDUCTION_COMPARE_TRAITS.length, random)];
+    const useLess = randomInt(2, random) === 1;
+    const clueText = useLess
+      ? `${n2.name}, ${n1.abl} daha ${trait.less}. ${n1.name} ise ${n0.abl} daha ${trait.less}.`
+      : `${n1.name}, ${n2.abl} daha ${trait.more}. ${n0.name} ise ${n1.abl} daha ${trait.more}.`;
+    const askType = randomInt(3, random);
+    const answer = askType === 0 ? n0.name : askType === 1 ? n1.name : n2.name;
+    const questionTail = askType === 0
+      ? `Üçü arasında ${trait.superMore} kimdir?`
+      : askType === 1
+        ? 'Sıralamada tam ortada kim yer alır?'
+        : `Üçü arasında ${trait.superLess} kimdir?`;
+    return {
+      prompt: `${clueText} ${questionTail}`,
+      answer,
+      pool: [n0.name, n1.name, n2.name, extra.name, 'Eşitler'],
+      explanation: `Sıralama ${trait.superMore} → ${trait.superLess} şeklinde ${n0.name}, ${n1.name}, ${n2.name} olur. Doğru yanıt ${answer}.`,
+      template: 'order_3',
+    };
+  }
+
+  if (templateIdx === 1) {
+    // Kalıp 2: Kuyruk / sıra sayısı muhakemesi
+    const person = DEDUCTION_NAMES[randomInt(DEDUCTION_NAMES.length, random)];
+    const front = (isAdvanced ? 3 : 2) + randomInt(isAdvanced ? 6 : 4, random);
+    const back = (isAdvanced ? 3 : 2) + randomInt(isAdvanced ? 6 : 4, random);
+    const total = front + back - 1;
+    const answer = `${total} kişi`;
+    const pool = [-2, -1, 1, 2, 3]
+      .map((delta) => total + delta)
+      .filter((value) => value >= 2)
+      .map((value) => `${value} kişi`);
+    return {
+      prompt: `Bir sıra oyununda ${person.name} baştan ${front}. sırada, sondan ise ${back}. sıradadır. Bu sırada toplam kaç kişi vardır?`,
+      answer,
+      pool,
+      explanation: `${person.name} hem baştan hem sondan sayıldığı için toplam kişi sayısı ${front} + ${back} − 1 = ${total} kişi olur.`,
+      template: 'queue_count',
+    };
+  }
+
+  if (templateIdx === 2) {
+    // Kalıp 3: 3 katlı apartman eleme
+    const [p1, p2, p3] = shuffle(DEDUCTION_NAMES, random).slice(0, 3);
+    const clues = shuffle([
+      `${p1.name} 1. katta oturuyor.`,
+      `${p2.name} en üst katta (3. katta) oturmuyor.`,
+      `${p3.name} 2. katta oturmuyor.`,
+    ], random);
+    const askP2 = randomInt(2, random) === 0;
+    const targetPerson = askP2 ? p2 : p3;
+    const answer = askP2 ? '2. kat' : '3. kat';
+    return {
+      prompt: `Üç katlı bir apartmanda her katta bir kişi yaşıyor: ${clues.join(' ')} ${targetPerson.name} kaçıncı kattadır?`,
+      answer,
+      pool: ['1. kat', '2. kat', '3. kat', '4. kat', 'Zemin kat'],
+      explanation: `${p1.name} 1. kattadır. ${p2.name} 3. katta oturmadığına göre 2. kattadır; ${p3.name} ise 3. kattadır.`,
+      template: 'apartment_3',
+    };
+  }
+
+  if (templateIdx === 3) {
+    // Kalıp 4: 3 gün – 3 etkinlik eşleştirme
+    const startDay = randomInt(5, random);
+    const [d0, d1, d2] = DEDUCTION_WEEKDAYS.slice(startDay, startDay + 3);
+    const [a0, a1, a2] = shuffle(DEDUCTION_ACTIVITIES, random).slice(0, 3);
+    const clues = shuffle([
+      `${capitalizeTr(a0)} etkinliği ${d0} günüdür.`,
+      `${capitalizeTr(a1)} etkinliği ${d2} günü değildir.`,
+    ], random);
+    const askA1 = randomInt(2, random) === 0;
+    const targetAct = askA1 ? a1 : a2;
+    const answer = askA1 ? d1 : d2;
+    const extraDays = DEDUCTION_WEEKDAYS.filter((day) => day !== d0 && day !== d1 && day !== d2).slice(0, 2);
+    return {
+      prompt: `${d0}, ${d1} ve ${d2} günlerinde her gün farklı bir tane olmak üzere ${a0}, ${a1} ve ${a2} etkinlikleri var. ${clues.join(' ')} ${capitalizeTr(targetAct)} etkinliği hangi gündür?`,
+      answer,
+      pool: [d0, d1, d2, ...extraDays],
+      explanation: `${capitalizeTr(a0)} ${d0} günüdür. ${capitalizeTr(a1)} ${d2} günü olamadığına göre ${d1} günüdür; ${a2} ise ${d2} gününe kalır.`,
+      template: 'schedule_3',
+    };
+  }
+
+  if (templateIdx === 4) {
+    // Kalıp 5: 3 renkli kutu – 3 nesne eleme
+    const [c0, c1, c2, c3, c4] = shuffle(DEDUCTION_BOX_COLORS, random).slice(0, 5);
+    const trio = DEDUCTION_OBJECT_TRIOS[randomInt(DEDUCTION_OBJECT_TRIOS.length, random)];
+    const [o0, o1, o2] = shuffle(trio, random);
+    const clues = shuffle([
+      `${c1.cap} kutuda ${o1} vardır.`,
+      `${c0.cap} kutuda ${o0} yoktur.`,
+    ], random);
+    const askO0 = randomInt(2, random) === 0;
+    const targetObj = askO0 ? o0 : o2;
+    const answer = askO0 ? `${c2.cap} kutuda` : `${c0.cap} kutuda`;
+    return {
+      prompt: `${capitalizeTr(o0)}, ${o1} ve ${o2} ayrı ayrı ${c0.adj}, ${c1.adj} ve ${c2.adj} kutulara konulmuştur. ${clues.join(' ')} ${capitalizeTr(targetObj)} hangi kutudadır?`,
+      answer,
+      pool: [c0, c1, c2, c3, c4].map((color) => `${color.cap} kutuda`),
+      explanation: `${c1.cap} kutuda ${o1} vardır. ${c0.cap} kutuda ${o0} olamadığına göre ${o0} ${c2.adj} kutuda, ${o2} ise ${c0.adj} kutudadır.`,
+      template: 'boxes_3',
+    };
+  }
+
+  // Kalıp 6: Gün ve zaman akıl yürütme
+  if (isAdvanced) {
+    const todayIdx = randomInt(7, random);
+    const delta = 2 + randomInt(2, random);
+    const futureIdx = (todayIdx + delta) % 7;
+    const askYesterday = randomInt(2, random) === 0;
+    const ansIdx = askYesterday ? (todayIdx + 6) % 7 : (todayIdx + 1) % 7;
+    const askWord = askYesterday ? 'dün' : 'yarın';
+    return {
+      prompt: `Bugünden ${delta} gün sonra ${DEDUCTION_WEEKDAYS[futureIdx]} olduğuna göre ${askWord} hangi gündür?`,
+      answer: DEDUCTION_WEEKDAYS[ansIdx],
+      pool: DEDUCTION_WEEKDAYS,
+      explanation: `Bugünden ${delta} gün sonra ${DEDUCTION_WEEKDAYS[futureIdx]} ise bugün ${DEDUCTION_WEEKDAYS[todayIdx]} günüdür; bu nedenle ${askWord} ${DEDUCTION_WEEKDAYS[ansIdx]} olur.`,
+      template: 'calendar_shift',
+    };
+  }
+  const baseIdx = randomInt(7, random);
+  const delta = 2 + randomInt(3, random);
+  const forward = randomInt(2, random) === 0;
+  const ansIdx = forward ? (baseIdx + delta) % 7 : (baseIdx - delta + 7) % 7;
+  return {
+    prompt: `${DEDUCTION_WEEKDAYS[baseIdx]} gününden ${delta} gün ${forward ? 'sonra' : 'önce'} hangi gündür?`,
+    answer: DEDUCTION_WEEKDAYS[ansIdx],
+    pool: DEDUCTION_WEEKDAYS,
+    explanation: `${DEDUCTION_WEEKDAYS[baseIdx]} gününden ${delta} gün ${forward ? 'ileri' : 'geri'} sayıldığında ${DEDUCTION_WEEKDAYS[ansIdx]} günü bulunur.`,
+    template: 'calendar_basic',
+  };
+}
+
+// Dinamik bağlantılı asimetrik 3x3 küp üstten görünüş üreteci (tüm 6 simetrisi kesinlikle farklı 100+ taban şekli)
+let CACHED_ASYMMETRIC_FOOTPRINTS = null;
+
+function isConnectedFootprint(cells, allowDiagonal = false) {
+  if (cells.length <= 1) return true;
+  const visited = new Set([0]);
+  const queue = [0];
+  while (queue.length > 0) {
+    const current = queue.shift();
+    const [r1, c1] = cells[current];
+    for (let j = 0; j < cells.length; j += 1) {
+      if (visited.has(j)) continue;
+      const [r2, c2] = cells[j];
+      const dr = Math.abs(r1 - r2);
+      const dc = Math.abs(c1 - c2);
+      const adjacent = allowDiagonal
+        ? dr <= 1 && dc <= 1 && dr + dc > 0
+        : dr + dc === 1;
+      if (adjacent) {
+        visited.add(j);
+        queue.push(j);
+      }
+    }
+  }
+  return visited.size === cells.length;
+}
+
+function getAsymmetricTopViewFootprints() {
+  if (CACHED_ASYMMETRIC_FOOTPRINTS) return CACHED_ASYMMETRIC_FOOTPRINTS;
+  const footprints = [];
+  const symmetryModes = ['rotate_90', 'rotate_180', 'rotate_270', 'reflect_horizontal', 'reflect_vertical'];
+  for (let mask = 1; mask < 512; mask += 1) {
+    const cells = [];
+    for (let bit = 0; bit < 9; bit += 1) {
+      if (mask & (1 << bit)) {
+        cells.push([Math.floor(bit / 3), bit % 3]);
+      }
+    }
+    if (cells.length < 4 || cells.length > 6) continue;
+    const rows = new Set(cells.map(([r]) => r));
+    const cols = new Set(cells.map(([, c]) => c));
+    if (rows.size < 3 || cols.size < 3) continue;
+    const connected = cells.length >= 6
+      ? isConnectedFootprint(cells, false)
+      : isConnectedFootprint(cells, true);
+    if (!connected) continue;
+
+    const symmetryKeys = new Set([cellsKey(cells)]);
+    for (const mode of symmetryModes) {
+      symmetryKeys.add(cellsKey(transformCells(cells, mode)));
+    }
+    if (symmetryKeys.size === 6) {
+      footprints.push(cells);
+    }
+  }
+  CACHED_ASYMMETRIC_FOOTPRINTS = footprints;
+  return footprints;
+}
+
 const CUBE_NET_LAYOUTS = [
-  // 0: Klasik Haç / T açınımı
   [
     { id: 'A', row: 0, column: 1 },
     { id: 'B', row: 1, column: 0 },
@@ -186,7 +617,6 @@ const CUBE_NET_LAYOUTS = [
     { id: 'E', row: 2, column: 1 },
     { id: 'F', row: 3, column: 1 },
   ],
-  // 1: Kaydırılmış T (F altta değil üstte B'nin üstünde değil, D'nin altında değil; B solda aşağıda)
   [
     { id: 'A', row: 0, column: 1 },
     { id: 'C', row: 1, column: 1 },
@@ -195,7 +625,6 @@ const CUBE_NET_LAYOUTS = [
     { id: 'E', row: 2, column: 1 },
     { id: 'F', row: 3, column: 1 },
   ],
-  // 2: Bayrak açınımı (D altta E'nin sağında)
   [
     { id: 'A', row: 0, column: 1 },
     { id: 'B', row: 1, column: 0 },
@@ -204,7 +633,6 @@ const CUBE_NET_LAYOUTS = [
     { id: 'D', row: 2, column: 2 },
     { id: 'F', row: 3, column: 1 },
   ],
-  // 3: Simetrik kaydırmalı (B yukarıda A'nın solunda, D ortada C'nin sağında)
   [
     { id: 'B', row: 0, column: 0 },
     { id: 'A', row: 0, column: 1 },
@@ -213,7 +641,6 @@ const CUBE_NET_LAYOUTS = [
     { id: 'E', row: 2, column: 1 },
     { id: 'F', row: 3, column: 1 },
   ],
-  // 4: Çapraz kulaklı (B yukarıda A'nın solunda, D aşağıda E'nin sağında)
   [
     { id: 'B', row: 0, column: 0 },
     { id: 'A', row: 0, column: 1 },
@@ -222,7 +649,6 @@ const CUBE_NET_LAYOUTS = [
     { id: 'D', row: 2, column: 2 },
     { id: 'F', row: 3, column: 1 },
   ],
-  // 5: Alt kulaklı (B altta F'nin solunda, D ortada C'nin sağında)
   [
     { id: 'A', row: 0, column: 1 },
     { id: 'C', row: 1, column: 1 },
@@ -235,6 +661,7 @@ const CUBE_NET_LAYOUTS = [
 
 const CUBE_PALETTE = ['#2563eb', '#dc2626', '#16a34a', '#ea580c', '#9333ea', '#0891b2'];
 const CUBE_SYMBOLS = ['●', '▲', '■', '◆', '★', '✚'];
+const EQUATION_SHAPES = ['circle', 'square', 'triangle', 'star', 'diamond', 'hexagon'];
 
 function randomInt(max, random = Math.random) {
   return Math.floor(random() * max);
@@ -285,30 +712,125 @@ function makeOptions(answer, pool, optionCount, random) {
   };
 }
 
-function getUnfoldedHolePattern(row, column) {
-  return [
-    [row, column],
-    [row, 3 - column],
-    [3 - row, column],
-    [3 - row, 3 - column],
-  ];
+// ======================================================
+// ÇOKLU KÂĞIT KATLAMA (single_v, single_h, double_vh, double_two_holes, diagonal)
+// ======================================================
+function unfoldCuts(foldType, cuts) {
+  const pts = [];
+  const add = (r, c) => {
+    if (!pts.some(([pr, pc]) => pr === r && pc === c)) {
+      pts.push([r, c]);
+    }
+  };
+
+  cuts.forEach(({ row, column }) => {
+    if (foldType === 'single_v') {
+      add(row, column);
+      add(row, 3 - column);
+    } else if (foldType === 'single_h') {
+      add(row, column);
+      add(3 - row, column);
+    } else if (foldType === 'diagonal') {
+      add(row, column);
+      add(column, row);
+    } else {
+      // double_vh veya double_two_holes
+      add(row, column);
+      add(row, 3 - column);
+      add(3 - row, column);
+      add(3 - row, 3 - column);
+    }
+  });
+  return pts;
 }
 
 function getHolePatternKey(holes) {
   return holes.map(([row, column]) => `${row},${column}`).sort().join('|');
 }
 
-function makeMonotonicCubeStacks(random) {
+function makeMultiFoldPaperOptions(foldType, cuts, optionCount, random) {
+  const correct = unfoldCuts(foldType, cuts);
+  const correctKey = getHolePatternKey(correct);
+  const candidatePatterns = [];
+
+  if (foldType === 'single_v') {
+    for (let r = 0; r < 4; r += 1) {
+      for (let c = 0; c < 2; c += 1) {
+        candidatePatterns.push(unfoldCuts('single_v', [{ row: r, column: c }]));
+      }
+    }
+    // Yanlış eksen (yatay yansıma) tuzağı
+    candidatePatterns.push(unfoldCuts('single_h', [{ row: cuts[0].row % 2, column: cuts[0].column }]));
+  } else if (foldType === 'single_h') {
+    for (let r = 0; r < 2; r += 1) {
+      for (let c = 0; c < 4; c += 1) {
+        candidatePatterns.push(unfoldCuts('single_h', [{ row: r, column: c }]));
+      }
+    }
+    candidatePatterns.push(unfoldCuts('single_v', [{ row: cuts[0].row, column: cuts[0].column % 2 }]));
+  } else if (foldType === 'diagonal') {
+    const diagSpots = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]];
+    diagSpots.forEach(([r, c]) => {
+      candidatePatterns.push(unfoldCuts('diagonal', [{ row: r, column: c }]));
+    });
+    // Yatay/dikey simetri çeldiricisi
+    candidatePatterns.push([[cuts[0].row, cuts[0].column], [cuts[0].row, 3 - cuts[0].column]]);
+    candidatePatterns.push([[cuts[0].row, cuts[0].column], [3 - cuts[0].row, cuts[0].column]]);
+  } else if (foldType === 'double_two_holes') {
+    const quadCells = [[0, 0], [0, 1], [1, 0], [1, 1]];
+    for (let i = 0; i < quadCells.length; i += 1) {
+      for (let j = i + 1; j < quadCells.length; j += 1) {
+        candidatePatterns.push(
+          unfoldCuts('double_vh', [
+            { row: quadCells[i][0], column: quadCells[i][1] },
+            { row: quadCells[j][0], column: quadCells[j][1] },
+          ])
+        );
+      }
+    }
+  } else {
+    for (let r = 0; r < 2; r += 1) {
+      for (let c = 0; c < 2; c += 1) {
+        candidatePatterns.push(unfoldCuts('double_vh', [{ row: r, column: c }]));
+      }
+    }
+    candidatePatterns.push([[0, 0], [1, 1], [2, 2], [3, 3]]);
+    candidatePatterns.push([[0, 3], [1, 2], [2, 1], [3, 0]]);
+  }
+
+  const seen = new Set([correctKey]);
+  const uniqueDistractors = [];
+  for (const pat of shuffle(candidatePatterns, random)) {
+    const key = getHolePatternKey(pat);
+    if (!seen.has(key)) {
+      seen.add(key);
+      uniqueDistractors.push(pat);
+    }
+    if (uniqueDistractors.length >= optionCount - 1) break;
+  }
+
+  const optionVisualData = {};
+  const pool = uniqueDistractors.slice(0, optionCount - 1).map((holes) => {
+    const key = getHolePatternKey(holes);
+    optionVisualData[key] = { kind: 'paper_holes', holes };
+    return key;
+  });
+  optionVisualData[correctKey] = { kind: 'paper_holes', holes: correct };
+  return { answer: correctKey, pool, optionVisualData, correct };
+}
+
+function makeMonotonicCubeStacks(random, maxHeight = 3, gridSize = 3) {
   const stacks = [];
-  for (let row = 0; row < 3; row += 1) {
+  for (let row = 0; row < gridSize; row += 1) {
     const heights = [];
-    for (let column = 0; column < 3; column += 1) {
+    for (let column = 0; column < gridSize; column += 1) {
       const upperBound = Math.min(
-        3,
-        row > 0 ? stacks[row - 1][column] : 3,
-        column > 0 ? heights[column - 1] : 3
+        maxHeight,
+        row > 0 ? stacks[row - 1][column] : maxHeight,
+        column > 0 ? heights[column - 1] : maxHeight
       );
-      heights.push(1 + randomInt(upperBound, random));
+      const minH = gridSize === 2 ? 1 : row === 2 && column === 2 && maxHeight <= 2 ? 0 : 1;
+      heights.push(minH + randomInt(Math.max(1, upperBound - minH + 1), random));
     }
     stacks.push(heights);
   }
@@ -316,7 +838,8 @@ function makeMonotonicCubeStacks(random) {
 }
 
 function makeCubeProjectionOptions(heights, optionCount, random) {
-  const correct = heights.map((row) => Math.max(...row));
+  // İzometrik çizimde sağ yüz (+c, koyu lacivert) yönünden bakıldığında sol tarafta ön sıra (r=2), sağ tarafta arka sıra (r=0) görünür
+  const correct = [...heights].reverse().map((row) => Math.max(...row));
   const candidates = [];
   for (let column = 0; column < correct.length; column += 1) {
     for (const height of [1, 2, 3]) {
@@ -336,30 +859,6 @@ function makeCubeProjectionOptions(heights, optionCount, random) {
   });
   const answer = correct.join(',');
   optionVisualData[answer] = { kind: 'cube_projection', heights: correct };
-  return { answer, pool, optionVisualData, correct };
-}
-
-function makePaperFoldOptions(cut, optionCount) {
-  const patterns = [];
-  for (let row = 0; row < 2; row += 1) {
-    for (let column = 0; column < 2; column += 1) {
-      patterns.push(getUnfoldedHolePattern(row, column));
-    }
-  }
-  const correct = getUnfoldedHolePattern(cut.row, cut.column);
-  const correctKey = getHolePatternKey(correct);
-  const distractors = patterns.filter((pattern) => getHolePatternKey(pattern) !== correctKey);
-  if (optionCount > 4) {
-    distractors.push([[0, 0], [1, 1], [2, 2], [3, 3]]);
-  }
-  const optionVisualData = {};
-  const pool = distractors.slice(0, optionCount - 1).map((holes) => {
-    const key = getHolePatternKey(holes);
-    optionVisualData[key] = { kind: 'paper_holes', holes };
-    return key;
-  });
-  const answer = correctKey;
-  optionVisualData[answer] = { kind: 'paper_holes', holes: correct };
   return { answer, pool, optionVisualData, correct };
 }
 
@@ -385,18 +884,19 @@ function cellsKey(cells) {
 }
 
 function makeTopViewQuestion(grade, level, index, optionCount, random) {
-  const footprintIdx = (randomInt(TOP_VIEW_FOOTPRINTS.length, random) + index + level) % TOP_VIEW_FOOTPRINTS.length;
-  const sourceCells = TOP_VIEW_FOOTPRINTS[footprintIdx]
+  const footprints = getAsymmetricTopViewFootprints();
+  const footprintIdx = (randomInt(footprints.length, random) + index + level) % footprints.length;
+  const sourceCells = footprints[footprintIdx]
     .map(([r, c]) => [r, c])
     .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const stacksFlat = Array(9).fill(0);
   sourceCells.forEach(([row, column], cellIdx) => {
-    // Yüksekliği 1-2 arasında değiştirerek 3B görünümü zenginleştir (üstten görünüş değişmez)
-    stacksFlat[row * 3 + column] = level >= 3 && (cellIdx + row) % 2 === 0 ? 2 : 1;
+    // Yalnızca arka kenar (row=0 veya col=0) hücrelerde yükseklik 2 verilerek ön blokların gizlenmesi engellenir
+    const canElevate = level >= 3 && (row === 0 || column === 0) && (cellIdx + row + index) % 2 === 0;
+    stacksFlat[row * 3 + column] = canElevate ? 2 : 1;
   });
 
-  // İleri seviye: 90 derece saat yönünde döndürülmüş üstten görünüş (zihinsel döndürme)
-  const rotate90Top = grade >= 3 && level >= 4 && index >= 5;
+  const rotate90Top = grade >= 3 && level >= 4 && index % 2 === 1;
   const targetCells = rotate90Top ? transformCells(sourceCells, 'rotate_90') : sourceCells;
 
   const candidates = ['rotate_90', 'rotate_180', 'rotate_270', 'reflect_horizontal', 'reflect_vertical']
@@ -432,11 +932,12 @@ function makeTopViewQuestion(grade, level, index, optionCount, random) {
     };
   });
   return {
-    id: `logic_spatial_top_${grade}_${level}_${index}_${Date.now()}`,
+    id: `logic_spatial_top_${grade}_${level}_${index}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
     category: 'spatial',
     grade,
     level,
     difficulty: level,
+    ruleType: 'cube_top_view',
     audioKey: rotate90Top ? 'prompt_cube_top_rotate' : 'prompt_cube_top',
     promptText: rotate90Top
       ? 'Küp yığınının üstten görünüşü saat yönünde 90° döndürülürse hangisi elde edilir?'
@@ -462,7 +963,8 @@ function makeTopViewQuestion(grade, level, index, optionCount, random) {
 }
 
 function makeCubeNetQuestion(grade, level, index, optionCount, random) {
-  const layoutIdx = (randomInt(CUBE_NET_LAYOUTS.length, random) + index + level) % CUBE_NET_LAYOUTS.length;
+  const maxLayouts = level <= 3 ? 3 : CUBE_NET_LAYOUTS.length;
+  const layoutIdx = (randomInt(maxLayouts, random) + index + level) % maxLayouts;
   const shuffledColors = shuffle(CUBE_PALETTE, random);
   const shuffledSymbols = shuffle(CUBE_SYMBOLS, random);
   const faces = CUBE_NET_LAYOUTS[layoutIdx].map((face, faceIdx) => ({
@@ -471,16 +973,23 @@ function makeCubeNetQuestion(grade, level, index, optionCount, random) {
     symbol: shuffledSymbols[faceIdx],
   }));
   const byId = Object.fromEntries(faces.map((face) => [face.id, face]));
-  const choices = [
-    { top: 'A', front: 'C', right: 'D', correct: true },
+  // İlk 3 çeldirici de A üstte / C önde koşulunu sağlar; böylece 4 şıkta hiçbir seçenek katlamadan elenemez
+  const primaryDistractors = [
     { top: 'A', front: 'C', right: 'B' },
-    { top: 'A', front: 'F', right: 'D' },
-    { top: 'E', front: 'C', right: 'D' },
+    { top: 'A', front: 'C', right: 'E' },
+    { top: 'A', front: 'C', right: 'F' },
+  ];
+  const extraDistractors = [
     { top: 'A', front: 'D', right: 'C' },
+    { top: 'A', front: 'F', right: 'D' },
+  ];
+  const orderedDistractors = [
+    ...shuffle(primaryDistractors, random),
+    ...shuffle(extraDistractors, random),
   ];
   const selected = shuffle([
-    choices[0],
-    ...shuffle(choices.slice(1), random).slice(0, optionCount - 1),
+    { top: 'A', front: 'C', right: 'D', correct: true },
+    ...orderedDistractors.slice(0, optionCount - 1),
   ], random);
   let correctOptionId = 'A';
   const options = selected.map((choice, choiceIndex) => {
@@ -497,11 +1006,12 @@ function makeCubeNetQuestion(grade, level, index, optionCount, random) {
     };
   });
   return {
-    id: `logic_spatial_net_${grade}_${level}_${index}_${Date.now()}`,
+    id: `logic_spatial_net_${grade}_${level}_${index}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
     category: 'spatial',
     grade,
     level,
     difficulty: level,
+    ruleType: 'cube_net',
     audioKey: 'prompt_cube_net',
     promptText: `Küp açınımı katlanınca ${byId.A.symbol} üstte, ${byId.C.symbol} önde olursa hangi küp oluşur?`,
     voiceText: 'Küp açınımını zihninde katla. Üst, ön ve sağ yüzleri doğru eşleşen küpü seç.',
@@ -510,6 +1020,131 @@ function makeCubeNetQuestion(grade, level, index, optionCount, random) {
     options,
     correctOptionId,
     questionData: { mode: 'cube_net', layoutIdx, topFace: 'A', frontFace: 'C', rightFace: 'D' },
+  };
+}
+
+// YENİ: MEB SAYI MATRİSİ (2x2 ve 3x3 Tablo İçi Sayı İlişkisi)
+function makeNumberMatrixQuestion(grade, difficulty, index, optionCount, random) {
+  const is3x3 = difficulty >= 4 || (grade >= 3 && difficulty >= 3);
+  let matrix;
+  let answer;
+  let explanation;
+
+  if (!is3x3) {
+    const a = 2 + randomInt(8, random);
+    const stepH = 2 + randomInt(5, random);
+    const stepV = 3 + randomInt(6, random);
+    matrix = [
+      [a, a + stepH],
+      [a + stepV, null],
+    ];
+    answer = a + stepV + stepH;
+    explanation = `Her satırda sağdaki sayı soldakinden ${stepH} fazladır (yukarıdan aşağı da +${stepV} artar). ${a + stepV} + ${stepH} = ${answer}.`;
+  } else {
+    const useSumRule = index % 2 === 0;
+    if (useSumRule) {
+      const r0a = 2 + randomInt(7, random);
+      const r0b = 3 + randomInt(7, random);
+      const r1a = 4 + randomInt(8, random);
+      const r1b = 2 + randomInt(8, random);
+      const r2a = 3 + randomInt(9, random);
+      const r2b = 4 + randomInt(9, random);
+      matrix = [
+        [r0a, r0b, r0a + r0b],
+        [r1a, r1b, r1a + r1b],
+        [r2a, r2b, null],
+      ];
+      answer = r2a + r2b;
+      explanation = `Her satırda ilk iki sayının toplamı üçüncü sayıyı verir: ${r2a} + ${r2b} = ${answer}.`;
+    } else {
+      const start = 2 + randomInt(6, random);
+      const stepC = 2 + randomInt(4, random);
+      const stepR = 3 + randomInt(5, random);
+      matrix = [
+        [start, start + stepC, start + 2 * stepC],
+        [start + stepR, start + stepR + stepC, start + stepR + 2 * stepC],
+        [start + 2 * stepR, start + 2 * stepR + stepC, null],
+      ];
+      answer = start + 2 * stepR + 2 * stepC;
+      explanation = `Her satırda sayılar soldan sağa +${stepC}, yukarıdan aşağı +${stepR} artar. Eksik sayı ${answer} olur.`;
+    }
+  }
+
+  const spread = [-4, -3, -2, -1, 1, 2, 3, 4];
+  const pool = spread.map((d) => answer + d).filter((v) => v > 0);
+  const { options, correctOptionId } = makeOptions(answer, pool, optionCount, random);
+
+  return {
+    id: `logic_nummatrix_${grade}_${difficulty}_${index}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+    category: 'number_sequence',
+    grade,
+    level: difficulty,
+    difficulty,
+    ruleType: 'number_matrix',
+    promptText: 'Sayı tablosundaki kuralı bul. Soru işareti (?) yerine hangi sayı gelmelidir?',
+    voiceText: 'Sayı tablosundaki satır ve sütun ilişkisine bak. Soru işareti yerine hangi sayı gelmelidir?',
+    explanation,
+    visualData: { kind: 'number_matrix', matrix },
+    options,
+    correctOptionId,
+    questionData: { mode: 'number_matrix', matrix, answer },
+  };
+}
+
+// YENİ: MEB ŞEKİL–SAYI EŞİTLİĞİ (Görsel Denklem)
+function makeSymbolEquationQuestion(grade, difficulty, index, optionCount, random) {
+  const [s1, s2, s3] = shuffle(EQUATION_SHAPES, random).slice(0, 3);
+  const [c1, c2, c3] = shuffle(CUBE_PALETTE, random).slice(0, 3);
+  const aVal = 2 + randomInt(difficulty >= 4 ? 8 : 5, random);
+  let bVal = 2 + randomInt(difficulty >= 4 ? 8 : 5, random);
+  if (bVal === aVal) bVal += 2;
+  const cVal = 1 + randomInt(6, random);
+
+  const itemA = { shape: s1, color: c1 };
+  const itemB = { shape: s2, color: c2 };
+  const itemC = { shape: s3, color: c3 };
+
+  let equations;
+  let answer;
+  let explanation;
+
+  if (difficulty <= 3) {
+    equations = [
+      { left: itemA, right: itemA, op: '+', result: aVal + aVal },
+      { left: itemA, right: itemB, op: '+', result: aVal + bVal },
+      { left: itemB, right: itemB, op: '+', result: '?' },
+    ];
+    answer = bVal + bVal;
+    explanation = `İlk satırdan ilk şekil ${aVal} bulunur. İkinci satırdan diğer şekil ${aVal + bVal} − ${aVal} = ${bVal} olur. İkisinin toplamı ${bVal} + ${bVal} = ${answer}.`;
+  } else {
+    equations = [
+      { left: itemA, right: itemA, op: '+', result: aVal + aVal },
+      { left: itemA, right: itemB, op: '+', result: aVal + bVal },
+      { left: itemB, right: itemC, op: '+', result: bVal + cVal },
+      { left: itemA, right: itemC, op: '+', result: '?' },
+    ];
+    answer = aVal + cVal;
+    explanation = `Sırayla şekiller ${aVal}, ${bVal} ve ${cVal} değerindedir. Son satırda ${aVal} + ${cVal} = ${answer} bulunur.`;
+  }
+
+  const spread = [-4, -3, -2, -1, 1, 2, 3, 4];
+  const pool = spread.map((d) => answer + d).filter((v) => v > 0);
+  const { options, correctOptionId } = makeOptions(answer, pool, optionCount, random);
+
+  return {
+    id: `logic_symboleq_${grade}_${difficulty}_${index}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+    category: 'number_sequence',
+    grade,
+    level: difficulty,
+    difficulty,
+    ruleType: 'symbol_equation',
+    promptText: 'Her şekil bir sayıyı temsil ediyor. Son satırdaki soru işareti (?) yerine hangi sayı gelmelidir?',
+    voiceText: 'Üstteki eşitliklerden her şeklin değerini bul. En alttaki işlemin sonucu kaçtır?',
+    explanation,
+    visualData: { kind: 'symbol_equation', equations },
+    options,
+    correctOptionId,
+    questionData: { mode: 'symbol_equation', aVal, bVal, cVal, answer },
   };
 }
 
@@ -546,14 +1181,30 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
   let visualData = null;
   let optionVisualData = {};
   let audioKey = '';
+  let ruleType = '';
 
   if (category === 'spatial') {
     const visualOnly = Boolean(config?.visualOnly) || normalizedGrade === 1;
-    // 1. sınıfta ve Saf Görsel Modda yalnızca görsel (metinsiz) uzamsal sorular üretilir
-    const rawMode = index % 6;
-    const mode = visualOnly && rawMode === 0 ? 1 : rawMode;
-    if (mode === 0) {
-      const faceIndex = (Math.floor(index / 6) + normalizedDifficulty) % 3;
+    // GERÇEK 5 SEVİYELİ UZAMSAL ZORLUK MERDİVENİ
+    // L1: Küp Sayma + Tek Katlama + Üstten Görünüş
+    // L2: Küp Sayma + Tek/Çift Katlama + Üstten Görünüş + Sağdan Görünüş
+    // L3: Küp Sayma + Sağdan Görünüş + Çift Katlama + Üstten Görünüş + Temel Küp Açınımı
+    // L4: Sağdan Görünüş + 2 Delik / Köşegen Katlama + 6 Küp Açınımı + Döndürülmüş Üstten Görünüş
+    // L5: Tüm İleri Modlar (+ visualOnly değilse karşılıklı yüzler ve büyük küpe tamamlama)
+    const modeMapByLevel = {
+      1: ['cube_count', 'paper_fold', 'top_view'],
+      2: ['cube_count', 'paper_fold', 'top_view', 'right_view'],
+      3: ['cube_count', 'right_view', 'paper_fold', 'top_view', 'cube_net'],
+      4: ['right_view', 'paper_fold', 'top_view', 'cube_net', 'cube_count'],
+      5: visualOnly
+        ? ['cube_net', 'paper_fold', 'top_view', 'right_view', 'cube_count']
+        : ['cube_net', 'paper_fold', 'top_view', 'right_view', 'cube_count', 'opposite_faces'],
+    };
+    const allowedModes = modeMapByLevel[normalizedDifficulty] || modeMapByLevel[3];
+    const selectedMode = allowedModes[index % allowedModes.length];
+
+    if (selectedMode === 'opposite_faces' && !visualOnly) {
+      const faceIndex = (Math.floor(index / 6) + normalizedDifficulty + randomInt(3, random)) % 3;
       const facePairs = [
         ['ön yüz', 'arka yüz'],
         ['sol yüz', 'sağ yüz'],
@@ -563,19 +1214,23 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
       const [face, opposite] = flip ? [facePairs[faceIndex][1], facePairs[faceIndex][0]] : facePairs[faceIndex];
       answer = opposite;
       audioKey = 'prompt_cube_opposite';
+      ruleType = 'opposite_faces';
       promptText = `Bir küpte “${face}” yüzünün tam karşısında hangi yüz bulunur?`;
       explanation = `Küpün karşılıklı yüz çiftleri: ön-arka, sol-sağ ve üst-alt. Bu nedenle cevap “${opposite}”dır.`;
       pool = CUBE_FACES;
       questionData = { mode: 'opposite_faces', face };
-    } else if (mode === 1) {
-      const stacks = makeMonotonicCubeStacks(random);
+    } else if (selectedMode === 'cube_count') {
+      const maxH = normalizedDifficulty <= 1 ? 2 : 3;
+      const gSize = normalizedDifficulty === 1 && normalizedGrade === 1 ? 2 : 3;
+      const stacks = makeMonotonicCubeStacks(random, maxH, gSize);
       const total = stacks.flat().reduce((sum, height) => sum + height, 0);
-      const askMissing = !visualOnly && index >= 7 && total < 27;
+      const askMissing = !visualOnly && normalizedDifficulty >= 5 && gSize === 3 && total < 27 && index % 2 === 0;
       if (askMissing) {
         const targetVolume = 27;
         const missing = targetVolume - total;
         answer = missing;
         audioKey = 'prompt_cube_missing';
+        ruleType = 'cube_missing';
         promptText = 'Bu yapıyı 3×3×3 boyutunda eksiksiz büyük bir küpe tamamlamak için en az kaç küp daha gerekir?';
         explanation = `Tam bir 3×3×3 küp 27 birim küpten oluşur. Yapıda ${total} küp olduğu için 27 − ${total} = ${missing} küp daha gerekir.`;
         pool = [-3, -2, -1, 1, 2, 3, 4]
@@ -586,6 +1241,7 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
       } else {
         answer = total;
         audioKey = 'prompt_cube_count';
+        ruleType = 'cube_count';
         promptText = 'Yığındaki bütün küpleri say. Alttaki, görünmeyen küpleri de unutma.';
         explanation = `Sütunlardaki küp yüksekliklerini topladığında ${total} küp eder.`;
         pool = [-2, -1, 1, 2, 3, 4]
@@ -594,51 +1250,134 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
         visualData = { kind: 'cube_stack', stacks };
         questionData = { mode: 'cube_stack_count', total };
       }
-    } else if (mode === 2) {
-      const heights = makeMonotonicCubeStacks(random);
+    } else if (selectedMode === 'right_view') {
+      const heights = makeMonotonicCubeStacks(random, 3, 3);
       const projection = makeCubeProjectionOptions(heights, optionCount, random);
       answer = projection.answer;
       pool = projection.pool;
       optionVisualData = projection.optionVisualData;
       audioKey = 'prompt_cube_right';
-      promptText = 'Küp yığınına sağdan bak. Her sıradaki en yüksek kuleyi gösteren görünümü seç.';
-      explanation = `Sağ görünüşte her sıranın en yüksek sütunu alınır: ${projection.correct.join(', ')}.`;
+      ruleType = 'cube_right_view';
+      promptText = 'Küp yığınına sağdan (koyu yüzlerden) bak. Soldan sağa her sıradaki en yüksek kuleyi gösteren görünümü seç.';
+      explanation = `Sağdan bakınca soldan sağa (önden arkaya) her sıranın en yüksek kulesi görünür: ${projection.correct.join(', ')}.`;
       visualData = { kind: 'cube_stack', stacks: heights };
       questionData = { mode: 'cube_right_view', projection: projection.correct };
-    } else if (mode === 3) {
-      const cut = { row: randomInt(2, random), column: randomInt(2, random) };
-      const paperFold = makePaperFoldOptions(cut, optionCount);
+    } else if (selectedMode === 'paper_fold') {
+      // Seviyeye göre katlama türü: L1 tek katlama, L2 tek/çift, L3 çift, L4-5 çift 2 delik veya köşegen
+      let foldType = 'double_vh';
+      let cuts = [];
+      let foldPrompt = 'Kare kâğıt ortadan dikey ve yatay katlandı. Katlı kâğıttaki deliği açınca delikler nasıl görünür?';
+      let foldExplain = 'Delik iki kat çizgisinde yansır ve açıldığında 4 simetrik konumda görünür.';
+
+      if (normalizedDifficulty === 1) {
+        foldType = index % 2 === 0 ? 'single_v' : 'single_h';
+        cuts = foldType === 'single_v'
+          ? [{ row: randomInt(4, random), column: randomInt(2, random) }]
+          : [{ row: randomInt(2, random), column: randomInt(4, random) }];
+        foldPrompt = foldType === 'single_v'
+          ? 'Kare kâğıt ortadan dikey olarak ikiye katlanıp delindi. Kâğıt açılınca delikler nerede görünür?'
+          : 'Kare kâğıt ortadan yatay olarak ikiye katlanıp delindi. Kâğıt açılınca delikler nerede görünür?';
+        foldExplain = 'Kâğıt tek bir kat çizgisinden katlandığı için açıldığında delik kat çizgisinin tam karşısına yansır (2 delik oluşur).';
+      } else if (normalizedDifficulty === 2) {
+        foldType = index % 2 === 0 ? 'single_v' : 'double_vh';
+        cuts = foldType === 'single_v'
+          ? [{ row: randomInt(4, random), column: randomInt(2, random) }]
+          : [{ row: randomInt(2, random), column: randomInt(2, random) }];
+        if (foldType === 'single_v') {
+          foldPrompt = 'Kare kâğıt ortadan dikey olarak ikiye katlanıp delindi. Kâğıt açılınca delikler nasıl görünür?';
+          foldExplain = 'Delik dikey kat çizgisinin tam karşısına yansır ve 2 delik oluşur.';
+        }
+      } else if (normalizedDifficulty === 3) {
+        foldType = 'double_vh';
+        cuts = [{ row: randomInt(2, random), column: randomInt(2, random) }];
+      } else if (normalizedDifficulty === 4) {
+        foldType = index % 2 === 0 ? 'diagonal' : 'double_vh';
+        if (foldType === 'diagonal') {
+          const diagSpots = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]];
+          const [r, c] = diagSpots[randomInt(diagSpots.length, random)];
+          cuts = [{ row: r, column: c }];
+          foldPrompt = 'Kare kâğıt köşegeni boyunca üçgen şeklinde katlanıp delindi. Kâğıt açılınca delikler nerede görünür?';
+          foldExplain = 'Köşegen katlamada delik çapraz kat çizgisinin tam karşısına simetrik olarak yansır.';
+        } else {
+          cuts = [{ row: randomInt(2, random), column: randomInt(2, random) }];
+        }
+      } else {
+        foldType = index % 2 === 0 ? 'double_two_holes' : 'diagonal';
+        if (foldType === 'double_two_holes') {
+          const quadCells = shuffle([[0, 0], [0, 1], [1, 0], [1, 1]], random);
+          cuts = [
+            { row: quadCells[0][0], column: quadCells[0][1] },
+            { row: quadCells[1][0], column: quadCells[1][1] },
+          ];
+          foldPrompt = 'Dörde katlanmış kare kâğıtta iki farklı delik açıldı. Kâğıt tamamen açılınca delikler nasıl görünür?';
+          foldExplain = 'Her iki delik de hem dikey hem yatay kat çizgilerinden yansıyarak toplam 8 simetrik delik oluşturur.';
+        } else {
+          const diagSpots = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]];
+          const [r, c] = diagSpots[randomInt(diagSpots.length, random)];
+          cuts = [{ row: r, column: c }];
+          foldPrompt = 'Kare kâğıt köşegeni boyunca üçgen şeklinde katlanıp delindi. Kâğıt açılınca delikler nerede görünür?';
+          foldExplain = 'Köşegen katlamada delik çapraz çizginin tam karşısına yansır.';
+        }
+      }
+
+      const paperFold = makeMultiFoldPaperOptions(foldType, cuts, optionCount, random);
       answer = paperFold.answer;
       pool = paperFold.pool;
       optionVisualData = paperFold.optionVisualData;
       audioKey = 'prompt_paper_fold';
-      promptText = 'Kare kâğıt ortadan dikey ve yatay katlandı. Katlı kâğıttaki deliği açınca delikler nasıl görünür?';
-      explanation = `Delik iki kat çizgisinde yansır ve açıldığında ${paperFold.correct.length} konumda görünür.`;
-      visualData = { kind: 'paper_fold', cut };
-      questionData = { mode: 'paper_folding', cut };
-    } else if (mode === 4) {
+      ruleType = 'paper_folding';
+      promptText = foldPrompt;
+      explanation = foldExplain;
+      visualData = { kind: 'paper_fold', foldType, cut: cuts[0], cuts };
+      questionData = { mode: 'paper_folding', foldType, cut: cuts[0], cuts };
+    } else if (selectedMode === 'top_view') {
       return makeTopViewQuestion(normalizedGrade, normalizedDifficulty, index, optionCount, random);
     } else {
       return makeCubeNetQuestion(normalizedGrade, normalizedDifficulty, index, optionCount, random);
     }
   } else if (category === 'number_sequence') {
-    const modeCount = normalizedGrade <= 2 ? 4 : 7;
-    const mode = index % modeCount;
+    // Seviye 1-5 gerçek BİLSEM sayısal mantık merdiveni:
+    // L1: Sabit artış / azalış (ritmik örüntü)
+    // L2: Sabit artış/azalış + 2-yönlü dizi + 2x2 sayı matrisi
+    // L3: Artan adımlar + 2-yönlü + 2x2 sayı matrisi + sembol denklemi
+    // L4: Artan adımlar + çarpma + 3x3 sayı matrisi + sembol denklemi
+    // L5: İleri çarpma / kare / üçgensel (3-4. sınıf) + 3x3 sayı matrisi + ileri sembol denklemi
+    const modePlanByLevel = {
+      1: ['increasing', 'decreasing'],
+      2: ['increasing', 'decreasing', 'alternating', 'number_matrix'],
+      3: ['increasing_steps', 'alternating', 'number_matrix', 'symbol_equation'],
+      4: normalizedGrade <= 2
+        ? ['increasing_steps', 'alternating', 'number_matrix', 'symbol_equation']
+        : ['increasing_steps', 'multiplication', 'number_matrix', 'symbol_equation'],
+      5: normalizedGrade <= 2
+        ? ['increasing_steps', 'alternating', 'multiplication', 'number_matrix', 'symbol_equation']
+        : ['multiplication', 'square_numbers', 'triangular_numbers', 'number_matrix', 'symbol_equation'],
+    };
+    const allowedModes = modePlanByLevel[normalizedDifficulty] || modePlanByLevel[1];
+    const selectedSeqMode = allowedModes[index % allowedModes.length];
+
+    if (selectedSeqMode === 'number_matrix') {
+      return makeNumberMatrixQuestion(normalizedGrade, normalizedDifficulty, index, optionCount, random);
+    }
+    if (selectedSeqMode === 'symbol_equation') {
+      return makeSymbolEquationQuestion(normalizedGrade, normalizedDifficulty, index, optionCount, random);
+    }
+
     let sequence;
     let rule;
-    if (mode === 0) {
+    if (selectedSeqMode === 'increasing') {
       const step = 2 + ((index + normalizedDifficulty + randomInt(3, random)) % 6);
       const start = 2 + randomInt(9, random);
       sequence = Array.from({ length: 5 }, (_, position) => start + position * step);
       answer = start + sequence.length * step;
       rule = `Her adımda +${step} artar`;
-    } else if (mode === 1) {
+    } else if (selectedSeqMode === 'decreasing') {
       const step = 2 + ((index + normalizedDifficulty + randomInt(3, random)) % 5);
       const start = step * 6 + 4 + randomInt(10, random);
       sequence = Array.from({ length: 5 }, (_, position) => start - position * step);
       answer = start - sequence.length * step;
       rule = `Her adımda -${step} azalır`;
-    } else if (mode === 2) {
+    } else if (selectedSeqMode === 'increasing_steps') {
       const start = 1 + randomInt(6, random);
       const firstJump = 1 + (normalizedDifficulty >= 3 ? randomInt(2, random) : 0);
       sequence = [start];
@@ -647,7 +1386,7 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
       }
       answer = sequence[4] + firstJump + 4;
       rule = `Artış miktarı her adımda 1 büyür (+${firstJump}, +${firstJump + 1}, +${firstJump + 2}, …)`;
-    } else if (mode === 3) {
+    } else if (selectedSeqMode === 'alternating') {
       const stepPairs = [[3, -1], [4, -2], [5, -2], [4, -1], [6, -2]];
       const steps = stepPairs[(index + normalizedDifficulty + randomInt(stepPairs.length, random)) % stepPairs.length];
       const start = 3 + randomInt(6, random);
@@ -657,13 +1396,13 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
       }
       answer = sequence[4] + steps[0];
       rule = `Sırayla +${steps[0]} artar, ${steps[1]} azalır`;
-    } else if (mode === 4) {
-      const multiplier = normalizedDifficulty >= 4 && index % 2 === 1 ? 3 : 2;
+    } else if (selectedSeqMode === 'multiplication') {
+      const multiplier = normalizedGrade >= 3 && normalizedDifficulty >= 4 && index % 2 === 1 ? 3 : 2;
       const start = multiplier === 3 ? 1 + randomInt(2, random) : 2 + randomInt(4, random);
       sequence = Array.from({ length: 5 }, (_, position) => start * (multiplier ** position));
       answer = sequence[4] * multiplier;
       rule = `Her sayı ${multiplier} ile çarpılır`;
-    } else if (mode === 5) {
+    } else if (selectedSeqMode === 'square_numbers') {
       const offset = 1 + randomInt(3, random);
       sequence = Array.from({ length: 5 }, (_, position) => (position + offset) ** 2);
       answer = (5 + offset) ** 2;
@@ -683,19 +1422,21 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
     const spread = answer > 30 ? [-4, -2, -1, 1, 2, 4, 6] : [-3, -2, -1, 1, 2, 3, 4];
     pool = spread.map((delta) => answer + delta).filter((v) => v > 0);
     questionData = {
-      mode: ['increasing', 'decreasing', 'increasing_steps', 'alternating', 'multiplication', 'square_numbers', 'triangular_numbers'][mode],
+      mode: selectedSeqMode,
       sequence,
       answer,
     };
   } else if (category === 'verbal_antonym') {
     const tier = getTierKey(normalizedGrade, normalizedDifficulty);
-    // 4 gerçek BİLSEM sözel türü: Zıt Anlam, Eş Anlam, Sınıflandırma (Farklı Olan), Sözel Analoji
-    const verbalMode = index % 4;
+    // 2-4. sınıfta 5 gerçek BİLSEM sözel türü: Zıt, Eş, Sınıflama, Sözel Analoji + Sözel Mantık/Tümdengelim
+    const useDeduction = normalizedGrade >= 2 || normalizedDifficulty >= 3;
+    const verbalMode = index % (useDeduction ? 5 : 4);
 
     if (verbalMode === 0) {
       const pairs = getWordPairs(normalizedGrade, normalizedDifficulty);
       const [word, expected] = pairs[(Math.floor(index / 4) + normalizedDifficulty + randomInt(pairs.length, random)) % pairs.length];
       answer = expected;
+      ruleType = 'antonym';
       promptText = `“${word}” kelimesinin zıt anlamlısı hangisidir?`;
       explanation = `“${word}” kelimesinin zıt anlamlısı “${expected}” kelimesidir.`;
       pool = pairs.flat().filter((candidate) => candidate !== word);
@@ -704,6 +1445,7 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
       const pairs = getSynonymPairs(normalizedGrade, normalizedDifficulty);
       const [word, expected] = pairs[(Math.floor(index / 4) + normalizedDifficulty + randomInt(pairs.length, random)) % pairs.length];
       answer = expected;
+      ruleType = 'synonym';
       promptText = `“${word}” kelimesinin eş anlamlısı hangisidir?`;
       explanation = `“${word}” ve “${expected}” aynı anlama gelen eş anlamlı kelimelerdir.`;
       pool = pairs.flat().filter((candidate) => candidate !== word);
@@ -712,18 +1454,41 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
       const groups = CLASSIFICATION_GROUPS[tier];
       const group = groups[(Math.floor(index / 4) + normalizedDifficulty + randomInt(groups.length, random)) % groups.length];
       answer = group.odd;
+      ruleType = 'verbal_classification';
       promptText = 'Aşağıdaki kavramlardan hangisi diğerlerinden farklı bir gruba aittir?';
       explanation = group.reason;
       pool = group.items;
       questionData = { mode: 'classification', odd: group.odd };
-    } else {
+    } else if (verbalMode === 3) {
       const analogies = VERBAL_ANALOGIES[tier];
       const item = analogies[(Math.floor(index / 4) + normalizedDifficulty + randomInt(analogies.length, random)) % analogies.length];
       answer = item.answer;
+      ruleType = 'verbal_analogy';
       promptText = `“${item.a} → ${item.b}” ilişkisi gibi, “${item.c} → ?” yerine hangisi gelmelidir?`;
       explanation = item.reason;
       pool = item.pool;
       questionData = { mode: 'verbal_analogy', a: item.a, b: item.b, c: item.c };
+    } else {
+      const useParametric = random() < 0.78;
+      let ded;
+      if (useParametric) {
+        ded = generateParametricVerbalDeduction(tier, index, random);
+      } else {
+        const eligible = tier === 'advanced'
+          ? VERBAL_DEDUCTIONS
+          : VERBAL_DEDUCTIONS.filter((d) => d.tier === 'standard');
+        ded = eligible[(index + normalizedDifficulty + randomInt(eligible.length, random)) % eligible.length];
+      }
+      answer = ded.answer;
+      ruleType = 'verbal_deduction';
+      promptText = ded.prompt;
+      explanation = ded.explanation;
+      pool = ded.pool;
+      questionData = {
+        mode: 'verbal_deduction',
+        answer: ded.answer,
+        ...(ded.template ? { template: ded.template } : {}),
+      };
     }
   } else {
     throw new Error(`Bilinmeyen mantık soru kategorisi: ${category}`);
@@ -740,6 +1505,7 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
     grade: normalizedGrade,
     level: normalizedDifficulty,
     difficulty: normalizedDifficulty,
+    ...(ruleType ? { ruleType } : {}),
     ...(audioKey ? { audioKey } : {}),
     promptText,
     voiceText: promptText,
@@ -751,9 +1517,56 @@ export function makeLogicQuestion(category, grade = 1, index = 0, difficulty = 1
   };
 }
 
+function getLogicQuestionSignature(q) {
+  const hasVisualBoard = Boolean(q.visualData);
+  return JSON.stringify({
+    promptText: q.promptText,
+    ruleType: q.ruleType || null,
+    mode: q.questionData?.mode || null,
+    subMode: q.questionData?.subMode || null,
+    ruleMode: q.questionData?.ruleMode || null,
+    storyId: q.questionData?.storyId || null,
+    word: q.questionData?.word || null,
+    odd: q.questionData?.odd || null,
+    oddItem: q.questionData?.oddItem || null,
+    a: q.questionData?.a || null,
+    c: q.questionData?.c || null,
+    pictogram: q.questionData?.pictogram || null,
+    answerItem: q.questionData?.answerItem || null,
+    visual: q.visualData || null,
+    options: hasVisualBoard
+      ? null
+      : (q.options || []).map((o) => o.visualData ?? o.value ?? null),
+  });
+}
+
+// 10 soruluk akıllı mantık turu: tur içi tekrarsızlık + Seviye 2+'da %30 sarmal tekrar
 export function generateLogicTour(category, grade = 1, count = 10, difficulty = 1, random = Math.random) {
+  const lvl = Math.min(5, Math.max(1, Number(difficulty) || 1));
+  const reviewCount = lvl === 1 ? 0 : Math.round(count * 0.3);
+  const targetCount = count - reviewCount;
+
+  const levelSlots = [];
+  for (let i = 0; i < targetCount; i += 1) levelSlots.push(lvl);
+  for (let i = 0; i < reviewCount; i += 1) {
+    levelSlots.push(1 + randomInt(lvl - 1, random));
+  }
+  const shuffledLevels = shuffle(levelSlots, random);
   const indices = shuffle(Array.from({ length: count }, (_, index) => index), random);
-  return indices.map((index) =>
-    makeLogicQuestion(category, grade, index, difficulty, random)
-  );
+  const seenSignatures = new Set();
+
+  return indices.map((baseIndex, slotIdx) => {
+    const qLevel = shuffledLevels[slotIdx] || lvl;
+    let chosen = makeLogicQuestion(category, grade, baseIndex, qLevel, random);
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const sig = getLogicQuestionSignature(chosen);
+      if (!seenSignatures.has(sig)) {
+        seenSignatures.add(sig);
+        return chosen;
+      }
+      chosen = makeLogicQuestion(category, grade, baseIndex + attempt + 1, qLevel, random);
+    }
+    seenSignatures.add(getLogicQuestionSignature(chosen));
+    return chosen;
+  });
 }

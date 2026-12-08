@@ -784,6 +784,613 @@ function renderPictogramPaths(id, { silhouette = false, wireframe = false, strok
         </g>
       );
 
+    case 'snowball':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <circle cx="50" cy="52" r="28" fill={f('#e0f2fe')} stroke={s('#64748b')} strokeWidth={sw} />
+          {detail && (
+            <>
+              <path d="M36 42 Q42 34 52 34" fill="none" stroke="#ffffff" strokeWidth="4" />
+              <circle cx="62" cy="60" r="3" fill="#bae6fd" />
+            </>
+          )}
+        </g>
+      );
+
+    case 'melted_snowman':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <ellipse cx="50" cy="76" rx="36" ry="12" fill={f('#bae6fd')} stroke={s('#0284c7')} strokeWidth={sw} />
+          <ellipse cx="48" cy="66" rx="18" ry="10" fill={f('#f8fafc')} stroke={s('#64748b')} strokeWidth={sw} />
+          <rect x="28" y="48" width="22" height="9" rx="2" fill={f('#1e293b')} transform="rotate(-18 39 52)" />
+          <rect x="23" y="56" width="32" height="4" rx="2" fill={f('#1e293b')} transform="rotate(-18 39 58)" />
+          <polygon points="56,66 72,69 56,72" fill={f('#f97316')} />
+          {detail && (
+            <>
+              <circle cx="43" cy="66" r="2" fill="#0f172a" />
+              <circle cx="51" cy="68" r="2" fill="#0f172a" />
+            </>
+          )}
+        </g>
+      );
+
+    case 'flower_bud':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <path d="M50 86 V48" fill="none" stroke={s('#16a34a')} strokeWidth={sw + 2} />
+          <path d="M50 72 Q32 66 28 54 Q42 56 50 66 Z" fill={f('#22c55e')} stroke={s()} strokeWidth={sw} />
+          <path d="M50 68 Q68 62 72 50 Q58 52 50 62 Z" fill={f('#22c55e')} stroke={s()} strokeWidth={sw} />
+          <path d="M50 22 C64 30 64 50 50 52 C36 50 36 30 50 22 Z" fill={f('#f43f5e')} stroke={s()} strokeWidth={sw} />
+          <path d="M40 48 Q50 56 60 48 Q50 40 40 48 Z" fill={f('#16a34a')} stroke={s()} strokeWidth={1.6} />
+        </g>
+      );
+
+    case 'flower':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <path d="M50 88 V54" fill="none" stroke={s('#16a34a')} strokeWidth={sw + 2} />
+          <path d="M50 74 Q32 68 28 58 Q42 60 50 68 Z" fill={f('#22c55e')} stroke={s()} strokeWidth={sw} />
+          <circle cx="50" cy="24" r="11" fill={f('#f43f5e')} stroke={s()} strokeWidth={sw} />
+          <circle cx="66" cy="36" r="11" fill={f('#f43f5e')} stroke={s()} strokeWidth={sw} />
+          <circle cx="60" cy="54" r="11" fill={f('#f43f5e')} stroke={s()} strokeWidth={sw} />
+          <circle cx="40" cy="54" r="11" fill={f('#f43f5e')} stroke={s()} strokeWidth={sw} />
+          <circle cx="34" cy="36" r="11" fill={f('#f43f5e')} stroke={s()} strokeWidth={sw} />
+          <circle cx="50" cy="41" r="11" fill={f('#facc15')} stroke={s()} strokeWidth={sw} />
+        </g>
+      );
+
+    case 'wilted_flower':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <path d="M36 86 Q34 42 54 34 Q68 30 68 48" fill="none" stroke={s('#65a30d')} strokeWidth={sw + 2} />
+          <path d="M36 74 Q22 76 18 84 Q30 82 36 78 Z" fill={f('#a16207')} stroke={s()} strokeWidth={1.8} />
+          <ellipse cx="68" cy="54" rx="12" ry="9" fill={f('#be123c')} stroke={s()} strokeWidth={sw} />
+          <circle cx="68" cy="57" r="5" fill={f('#ca8a04')} stroke={s()} strokeWidth={1.6} />
+          {detail && (
+            <>
+              <ellipse cx="52" cy="84" rx="5" ry="3" fill="#e11d48" />
+              <ellipse cx="76" cy="82" rx="5" ry="3" fill="#e11d48" />
+            </>
+          )}
+        </g>
+      );
+
+    case 'acorn':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <path d="M50 14 Q52 20 50 24" fill="none" stroke={s('#78350f')} strokeWidth={sw + 1} />
+          <path d="M26 42 C26 68 38 84 50 86 C62 84 74 68 74 42 Z" fill={f('#d97706')} stroke={s()} strokeWidth={sw} />
+          <path d="M22 42 C22 24 78 24 78 42 Z" fill={f('#78350f')} stroke={s()} strokeWidth={sw} />
+          {detail && <path d="M30 34 H70 M36 28 H64" stroke="#b45309" strokeWidth="1.6" />}
+        </g>
+      );
+
+    case 'cake_batter':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <path d="M20 48 H80 C78 74 68 82 50 82 C32 82 22 74 20 48 Z" fill={f('#38bdf8')} stroke={s()} strokeWidth={sw} />
+          <ellipse cx="50" cy="48" rx="28" ry="8" fill={f('#fef08a')} stroke={s()} strokeWidth={sw} />
+          <path d="M58 46 L74 20" stroke={s('#92400e')} strokeWidth="4" />
+          <ellipse cx="76" cy="18" rx="6" ry="4" fill={f('#d97706')} stroke={s()} strokeWidth={1.6} />
+        </g>
+      );
+
+    case 'cake':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <rect x="20" y="46" width="60" height="36" rx="6" fill={f('#fde68a')} stroke={s()} strokeWidth={sw} />
+          <path d="M20 52 Q30 62 40 52 Q50 62 60 52 Q70 62 80 52 V46 H20 Z" fill={f('#f472b6')} stroke={s()} strokeWidth={sw} />
+          <rect x="47" y="26" width="6" height="20" rx="2" fill={f('#38bdf8')} stroke={s()} strokeWidth={1.6} />
+          <path d="M50 14 C55 20 54 26 50 26 C46 26 45 20 50 14 Z" fill={f('#f59e0b')} stroke={s()} strokeWidth={1.5} />
+          {detail && <circle cx="34" cy="44" r="4" fill="#ef4444" />}
+          {detail && <circle cx="66" cy="44" r="4" fill="#ef4444" />}
+        </g>
+      );
+
+    case 'cake_slice':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <polygon points="18,46 82,46 82,78 18,78" fill={f('#fde68a')} stroke={s()} strokeWidth={sw} />
+          <polygon points="18,46 56,28 82,46" fill={f('#f472b6')} stroke={s()} strokeWidth={sw} />
+          {detail && (
+            <>
+              <line x1="18" y1="62" x2="82" y2="62" stroke="#ec4899" strokeWidth="4" />
+              <circle cx="54" cy="30" r="6" fill="#ef4444" stroke={s()} strokeWidth={1.6} />
+            </>
+          )}
+        </g>
+      );
+
+    case 'milk_bottle':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <path d="M38 16 H62 V28 L70 42 V82 A6 6 0 0 1 64 88 H36 A6 6 0 0 1 30 82 V42 L38 28 Z" fill={f('#f8fafc')} stroke={s()} strokeWidth={sw} />
+          <rect x="36" y="12" width="28" height="8" rx="3" fill={f('#2563eb')} stroke={s()} strokeWidth={1.8} />
+          {detail && <rect x="30" y="52" width="40" height="18" fill="#dbeafe" stroke="#2563eb" strokeWidth="1.6" />}
+        </g>
+      );
+
+    case 'cheese':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <polygon points="14,52 68,26 86,52" fill={f('#fde047')} stroke={s()} strokeWidth={sw} />
+          <rect x="14" y="52" width="72" height="28" rx="4" fill={f('#facc15')} stroke={s()} strokeWidth={sw} />
+          {detail && (
+            <>
+              <circle cx="32" cy="64" r="5" fill="#eab308" />
+              <circle cx="56" cy="68" r="6" fill="#eab308" />
+              <circle cx="72" cy="60" r="4" fill="#eab308" />
+            </>
+          )}
+        </g>
+      );
+
+    case 'cow':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <ellipse cx="50" cy="54" rx="28" ry="26" fill={f('#f8fafc')} stroke={s()} strokeWidth={sw} />
+          <ellipse cx="22" cy="40" rx="10" ry="6" fill={f('#1e293b')} stroke={s()} strokeWidth={sw} transform="rotate(-20 22 40)" />
+          <ellipse cx="78" cy="40" rx="10" ry="6" fill={f('#1e293b')} stroke={s()} strokeWidth={sw} transform="rotate(20 78 40)" />
+          <path d="M34 28 Q28 16 36 16" fill="none" stroke={s('#d97706')} strokeWidth="4" />
+          <path d="M66 28 Q72 16 64 16" fill="none" stroke={s('#d97706')} strokeWidth="4" />
+          <ellipse cx="50" cy="68" rx="22" ry="13" fill={f('#fbcfe8')} stroke={s()} strokeWidth={sw} />
+          {detail && (
+            <>
+              <circle cx="38" cy="46" r="3.5" fill="#0f172a" />
+              <circle cx="62" cy="46" r="3.5" fill="#0f172a" />
+              <circle cx="42" cy="68" r="2.6" fill="#9d174d" />
+              <circle cx="58" cy="68" r="2.6" fill="#9d174d" />
+            </>
+          )}
+        </g>
+      );
+
+    case 'sheep':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <circle cx="34" cy="46" r="16" fill={f('#f8fafc')} stroke={s()} strokeWidth={sw} />
+          <circle cx="50" cy="36" r="17" fill={f('#f8fafc')} stroke={s()} strokeWidth={sw} />
+          <circle cx="66" cy="46" r="16" fill={f('#f8fafc')} stroke={s()} strokeWidth={sw} />
+          <circle cx="62" cy="62" r="15" fill={f('#f8fafc')} stroke={s()} strokeWidth={sw} />
+          <circle cx="38" cy="62" r="15" fill={f('#f8fafc')} stroke={s()} strokeWidth={sw} />
+          <ellipse cx="50" cy="56" rx="14" ry="16" fill={f('#334155')} stroke={s()} strokeWidth={sw} />
+          <line x1="38" y1="74" x2="38" y2="88" stroke={s('#334155')} strokeWidth="4" />
+          <line x1="62" y1="74" x2="62" y2="88" stroke={s('#334155')} strokeWidth="4" />
+          {detail && (
+            <>
+              <circle cx="45" cy="53" r="2.4" fill="#ffffff" />
+              <circle cx="55" cy="53" r="2.4" fill="#ffffff" />
+            </>
+          )}
+        </g>
+      );
+
+    case 'wool':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <circle cx="48" cy="52" r="28" fill={f('#ec4899')} stroke={s()} strokeWidth={sw} />
+          <path d="M74 62 Q86 68 84 80" fill="none" stroke={s('#ec4899')} strokeWidth="4" />
+          {detail && (
+            <>
+              <path d="M26 42 Q48 26 70 42" fill="none" stroke="#fbcfe8" strokeWidth="2.5" />
+              <path d="M22 56 Q48 40 74 56" fill="none" stroke="#fbcfe8" strokeWidth="2.5" />
+              <path d="M32 72 Q52 54 68 32" fill="none" stroke="#be185d" strokeWidth="2.5" />
+            </>
+          )}
+        </g>
+      );
+
+    case 'sweater':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <path d="M34 22 H66 L86 40 L76 52 L68 46 V82 H32 V46 L24 52 L14 40 Z" fill={f('#8b5cf6')} stroke={s()} strokeWidth={sw} />
+          {detail && (
+            <>
+              <path d="M34 46 L42 54 L50 46 L58 54 L66 46" fill="none" stroke="#fde047" strokeWidth="3.2" />
+              <line x1="32" y1="72" x2="68" y2="72" stroke="#ddd6fe" strokeWidth="3" />
+            </>
+          )}
+        </g>
+      );
+
+    case 'ice_cube':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <rect x="22" y="24" width="56" height="56" rx="12" fill={f('#bae6fd')} stroke={s('#0284c7')} strokeWidth={sw} />
+          {detail && (
+            <>
+              <path d="M32 36 H48 M32 36 V50" fill="none" stroke="#ffffff" strokeWidth="4" />
+              <path d="M56 66 H68 V54" fill="none" stroke="#7dd3fc" strokeWidth="3" />
+            </>
+          )}
+        </g>
+      );
+
+    case 'water_drop':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <path d="M50 14 C50 14 78 48 78 64 A28 28 0 0 1 22 64 C22 48 50 14 50 14 Z" fill={f('#38bdf8')} stroke={s('#0369a1')} strokeWidth={sw} />
+          {detail && <path d="M36 62 A14 14 0 0 0 46 76" fill="none" stroke="#ffffff" strokeWidth="3.5" />}
+        </g>
+      );
+
+    case 'puddle':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <path d="M16 64 C16 50 34 46 50 50 C66 44 84 52 84 64 C84 78 66 84 48 80 C30 84 16 76 16 64 Z" fill={f('#38bdf8')} stroke={s('#0284c7')} strokeWidth={sw} />
+          {detail && <ellipse cx="44" cy="64" rx="14" ry="5" fill="none" stroke="#e0f2fe" strokeWidth="2.5" />}
+        </g>
+      );
+
+    case 'leaf_green':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <path d="M22 76 C22 36 52 18 82 20 C82 54 62 82 22 76 Z" fill={f('#22c55e')} stroke={s()} strokeWidth={sw} />
+          <path d="M20 78 L66 34" fill="none" stroke={s('#15803d')} strokeWidth="3" />
+        </g>
+      );
+
+    case 'leaf_autumn':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <path d="M22 76 C22 36 52 18 82 20 C82 54 62 82 22 76 Z" fill={f('#ea580c')} stroke={s()} strokeWidth={sw} />
+          <path d="M20 78 L66 34" fill="none" stroke={s('#9a3412')} strokeWidth="3" />
+        </g>
+      );
+
+    case 'clock':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <circle cx="50" cy="52" r="34" fill={f('#f8fafc')} stroke={s('#2563eb')} strokeWidth={sw + 2} />
+          <line x1="50" y1="52" x2="50" y2="30" stroke={s('#1e293b')} strokeWidth="4" />
+          <line x1="50" y1="52" x2="66" y2="56" stroke={s('#dc2626')} strokeWidth="3.5" />
+          <circle cx="50" cy="52" r="4" fill={f('#1e293b')} />
+        </g>
+      );
+
+    case 'scissors':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <line x1="36" y1="62" x2="76" y2="20" stroke={s('#475569')} strokeWidth="5" />
+          <line x1="64" y1="62" x2="24" y2="20" stroke={s('#475569')} strokeWidth="5" />
+          <circle cx="30" cy="70" r="12" fill="none" stroke={s('#dc2626')} strokeWidth="5" />
+          <circle cx="70" cy="70" r="12" fill="none" stroke={s('#dc2626')} strokeWidth="5" />
+          <circle cx="50" cy="46" r="3.5" fill={f('#94a3b8')} />
+        </g>
+      );
+
+    case 'hammer':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <rect x="44" y="42" width="12" height="44" rx="4" fill={f('#d97706')} stroke={s()} strokeWidth={sw} />
+          <path d="M24 22 H74 L82 32 L74 42 H24 Z" fill={f('#64748b')} stroke={s()} strokeWidth={sw} />
+        </g>
+      );
+
+    case 'nail':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <rect x="30" y="18" width="40" height="10" rx="3" fill={f('#64748b')} stroke={s()} strokeWidth={sw} />
+          <polygon points="44,28 56,28 53,76 50,86 47,76" fill={f('#94a3b8')} stroke={s()} strokeWidth={sw} />
+        </g>
+      );
+
+    case 'guitar':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <line x1="58" y1="42" x2="82" y2="18" stroke={s('#78350f')} strokeWidth="7" />
+          <circle cx="42" cy="64" r="20" fill={f('#f59e0b')} stroke={s()} strokeWidth={sw} />
+          <circle cx="54" cy="48" r="14" fill={f('#f59e0b')} stroke={s()} strokeWidth={sw} />
+          {detail && <circle cx="44" cy="60" r="6" fill="#451a03" />}
+        </g>
+      );
+
+    case 'drum':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <rect x="20" y="40" width="60" height="38" rx="6" fill={f('#ef4444')} stroke={s()} strokeWidth={sw} />
+          <ellipse cx="50" cy="40" rx="30" ry="10" fill={f('#fef3c7')} stroke={s()} strokeWidth={sw} />
+          <line x1="28" y1="20" x2="46" y2="38" stroke={s('#92400e')} strokeWidth="3.5" />
+          <line x1="72" y1="20" x2="54" y2="38" stroke={s('#92400e')} strokeWidth="3.5" />
+          {detail && <path d="M22 48 L36 76 L50 48 L64 76 L78 48" fill="none" stroke="#fde047" strokeWidth="2.5" />}
+        </g>
+      );
+
+    case 'stethoscope':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <path d="M28 20 V44 A22 22 0 0 0 72 44 V20" fill="none" stroke={s('#0284c7')} strokeWidth="5" />
+          <path d="M50 66 V76 A12 12 0 0 0 74 76 V64" fill="none" stroke={s('#0284c7')} strokeWidth="5" />
+          <circle cx="74" cy="58" r="9" fill={f('#cbd5e1')} stroke={s('#334155')} strokeWidth={sw} />
+        </g>
+      );
+
+    case 'glasses':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <circle cx="30" cy="54" r="16" fill={f('#e0f2fe')} stroke={s('#1e293b')} strokeWidth="4" />
+          <circle cx="70" cy="54" r="16" fill={f('#e0f2fe')} stroke={s('#1e293b')} strokeWidth="4" />
+          <path d="M46 54 Q50 48 54 54" fill="none" stroke={s('#1e293b')} strokeWidth="4" />
+        </g>
+      );
+
+    case 'eye':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <path d="M12 50 Q50 18 88 50 Q50 82 12 50 Z" fill={f('#f8fafc')} stroke={s()} strokeWidth={sw} />
+          <circle cx="50" cy="50" r="15" fill={f('#2563eb')} stroke={s()} strokeWidth={sw} />
+          {detail && (
+            <>
+              <circle cx="50" cy="50" r="7" fill="#0f172a" />
+              <circle cx="55" cy="45" r="3" fill="#ffffff" />
+            </>
+          )}
+        </g>
+      );
+
+    case 'ear':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <path d="M36 36 C36 16 70 16 70 42 C70 58 58 64 56 74 C54 84 38 84 36 74" fill={f('#fdba74')} stroke={s()} strokeWidth={sw} />
+          {detail && <path d="M44 42 C44 30 60 30 60 44 C60 54 48 54 48 64" fill="none" stroke="#9a3412" strokeWidth="3" />}
+        </g>
+      );
+
+    case 'hand':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <path d="M30 56 V32 A5 5 0 0 1 40 32 V48 V24 A5 5 0 0 1 50 24 V48 V26 A5 5 0 0 1 60 26 V48 V34 A5 5 0 0 1 70 34 V62 C70 76 60 84 48 84 C36 84 24 74 20 62 L18 54 A5 5 0 0 1 28 50 Z" fill={f('#fdba74')} stroke={s()} strokeWidth={sw} />
+        </g>
+      );
+
+    case 'foot':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <ellipse cx="48" cy="60" rx="18" ry="24" fill={f('#fdba74')} stroke={s()} strokeWidth={sw} />
+          <circle cx="34" cy="28" r="6" fill={f('#fdba74')} stroke={s()} strokeWidth={1.8} />
+          <circle cx="46" cy="24" r="5" fill={f('#fdba74')} stroke={s()} strokeWidth={1.8} />
+          <circle cx="56" cy="26" r="4.5" fill={f('#fdba74')} stroke={s()} strokeWidth={1.8} />
+          <circle cx="64" cy="31" r="4" fill={f('#fdba74')} stroke={s()} strokeWidth={1.8} />
+          <circle cx="70" cy="38" r="3.5" fill={f('#fdba74')} stroke={s()} strokeWidth={1.8} />
+        </g>
+      );
+
+    case 'candle_tall':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <rect x="34" y="34" width="32" height="50" rx="5" fill={f('#fef3c7')} stroke={s()} strokeWidth={sw} />
+          <path d="M50 12 C57 20 56 30 50 32 C44 30 43 20 50 12 Z" fill={f('#f97316')} stroke={s('#c2410c')} strokeWidth={sw} />
+          {detail && <path d="M34 44 Q42 52 50 44 Q58 52 66 44" fill="none" stroke="#fde68a" strokeWidth="3" />}
+        </g>
+      );
+
+    case 'candle_short':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <ellipse cx="50" cy="82" rx="30" ry="7" fill={f('#fde68a')} stroke={s()} strokeWidth={sw} />
+          <rect x="34" y="60" width="32" height="22" rx="5" fill={f('#fef3c7')} stroke={s()} strokeWidth={sw} />
+          <path d="M50 42 C55 48 55 56 50 58 C45 56 45 48 50 42 Z" fill={f('#f97316')} stroke={s('#c2410c')} strokeWidth={sw} />
+        </g>
+      );
+
+    case 'balloon_flat':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <path d="M26 56 C24 44 36 42 50 48 C64 54 76 48 76 58 C76 68 62 72 48 68 C34 64 28 66 26 56 Z" fill={f('#f43f5e')} stroke={s()} strokeWidth={sw} />
+          <polygon points="75,58 84,53 84,63" fill={f('#e11d48')} stroke={s()} strokeWidth={sw} />
+        </g>
+      );
+
+    case 'balloon':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <path d="M50 66 Q44 76 52 86" fill="none" stroke={s('#64748b')} strokeWidth={sw + 0.5} />
+          <ellipse cx="50" cy="40" rx="24" ry="28" fill={f('#f43f5e')} stroke={s()} strokeWidth={sw} />
+          <polygon points="45,67 55,67 50,73" fill={f('#e11d48')} stroke={s()} strokeWidth={sw} />
+          {detail && <path d="M36 28 Q34 38 38 46" fill="none" stroke="#fecdd3" strokeWidth="3.5" />}
+        </g>
+      );
+
+    case 'banana_peeled':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <path d="M40 22 C44 16 56 16 60 22 L58 58 H42 Z" fill={f('#fef9c3')} stroke={s('#ca8a04')} strokeWidth={sw} />
+          <path d="M42 52 C28 54 18 68 20 80 C30 78 38 70 46 62 Z" fill={f('#facc15')} stroke={s()} strokeWidth={sw} />
+          <path d="M58 52 C72 54 82 68 80 80 C70 78 62 70 54 62 Z" fill={f('#facc15')} stroke={s()} strokeWidth={sw} />
+          <path d="M44 58 L50 84 L56 58 Z" fill={f('#eab308')} stroke={s()} strokeWidth={sw} />
+        </g>
+      );
+
+    case 'pencil_stub':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <polygon points="34,76 42,58 58,42 70,54 54,70" fill={f('#facc15')} stroke={s()} strokeWidth={sw} />
+          <polygon points="34,76 42,58 54,70" fill={f('#fde68a')} stroke={s()} strokeWidth={sw} />
+          <polygon points="34,76 37,69 41,73" fill={f('#0f172a')} />
+          <polygon points="58,42 65,35 77,47 70,54" fill={f('#f472b6')} stroke={s()} strokeWidth={sw} />
+        </g>
+      );
+
+    case 'honey_jar':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <rect x="30" y="20" width="40" height="10" rx="4" fill={f('#92400e')} stroke={s()} strokeWidth={sw} />
+          <rect x="24" y="30" width="52" height="52" rx="14" fill={f('#f59e0b')} stroke={s('#78350f')} strokeWidth={sw} />
+          {!silhouette && (
+            <>
+              <path d="M26 42 Q38 50 50 42 Q62 50 74 42 V32 H26 Z" fill={f('#fde047')} />
+              <rect x="34" y="54" width="32" height="18" rx="4" fill={f('#fef3c7')} stroke={s('#b45309')} strokeWidth={1.6} />
+            </>
+          )}
+        </g>
+      );
+
+    case 'orange_juice':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <line x1="60" y1="32" x2="72" y2="12" stroke={s('#ef4444')} strokeWidth={wireframe ? 3 : 4.5} />
+          <polygon points="28,28 72,28 64,84 36,84" fill={f('#fb923c')} stroke={s('#c2410c')} strokeWidth={sw} />
+          {detail && (
+            <>
+              <circle cx="68" cy="30" r="10" fill="#f97316" stroke="#c2410c" strokeWidth="2" />
+              <line x1="34" y1="38" x2="66" y2="38" stroke="#fed7aa" strokeWidth="3" />
+            </>
+          )}
+        </g>
+      );
+
+    case 'tadpole':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <path d="M46 52 C60 44 70 60 86 50" fill="none" stroke={s('#1e293b')} strokeWidth={wireframe ? 3.2 : 6} />
+          <ellipse cx="34" cy="52" rx="18" ry="13" fill={f('#334155')} stroke={s()} strokeWidth={sw} />
+          {detail && <circle cx="27" cy="48" r="2.8" fill="#ffffff" />}
+        </g>
+      );
+
+    case 'frog':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <circle cx="34" cy="30" r="10" fill={f('#22c55e')} stroke={s()} strokeWidth={sw} />
+          <circle cx="66" cy="30" r="10" fill={f('#22c55e')} stroke={s()} strokeWidth={sw} />
+          <ellipse cx="50" cy="56" rx="28" ry="22" fill={f('#22c55e')} stroke={s()} strokeWidth={sw} />
+          <ellipse cx="22" cy="74" rx="10" ry="6" fill={f('#16a34a')} stroke={s()} strokeWidth={sw} />
+          <ellipse cx="78" cy="74" rx="10" ry="6" fill={f('#16a34a')} stroke={s()} strokeWidth={sw} />
+          {detail && (
+            <>
+              <circle cx="34" cy="29" r="4" fill="#ffffff" />
+              <circle cx="66" cy="29" r="4" fill="#ffffff" />
+              <circle cx="34" cy="29" r="2" fill="#0f172a" />
+              <circle cx="66" cy="29" r="2" fill="#0f172a" />
+              <path d="M36 58 Q50 68 64 58" fill="none" stroke="#14532d" strokeWidth="3" />
+            </>
+          )}
+        </g>
+      );
+
+    case 'wood_log':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <rect x="16" y="34" width="60" height="34" rx="8" fill={f('#92400e')} stroke={s()} strokeWidth={sw} />
+          <ellipse cx="74" cy="51" rx="10" ry="17" fill={f('#fde68a')} stroke={s('#78350f')} strokeWidth={sw} />
+          {detail && (
+            <>
+              <ellipse cx="74" cy="51" rx="5" ry="9" fill="none" stroke="#b45309" strokeWidth="2" />
+              <line x1="26" y1="44" x2="54" y2="44" stroke="#78350f" strokeWidth="2.5" />
+              <line x1="30" y1="58" x2="58" y2="58" stroke="#78350f" strokeWidth="2.5" />
+            </>
+          )}
+        </g>
+      );
+
+    case 'chair':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <rect x="28" y="18" width="44" height="32" rx="4" fill={f('#d97706')} stroke={s()} strokeWidth={sw} />
+          <rect x="24" y="50" width="52" height="10" rx="3" fill={f('#b45309')} stroke={s()} strokeWidth={sw} />
+          <rect x="28" y="60" width="8" height="26" rx="2" fill={f('#92400e')} stroke={s()} strokeWidth={sw} />
+          <rect x="64" y="60" width="8" height="26" rx="2" fill={f('#92400e')} stroke={s()} strokeWidth={sw} />
+        </g>
+      );
+
+    case 'brick':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <polygon points="16,44 34,30 84,30 66,44" fill={f('#f87171')} stroke={s('#7f1d1d')} strokeWidth={sw} />
+          <rect x="16" y="44" width="50" height="28" rx="2" fill={f('#dc2626')} stroke={s('#7f1d1d')} strokeWidth={sw} />
+          <polygon points="66,44 84,30 84,58 66,72" fill={f('#b91c1c')} stroke={s('#7f1d1d')} strokeWidth={sw} />
+        </g>
+      );
+
+    case 'wall':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <rect x="16" y="24" width="68" height="54" rx="4" fill={f('#dc2626')} stroke={s('#7f1d1d')} strokeWidth={sw} />
+          {!silhouette && (
+            <>
+              <line x1="16" y1="42" x2="84" y2="42" stroke="#fef2f2" strokeWidth="3" />
+              <line x1="16" y1="60" x2="84" y2="60" stroke="#fef2f2" strokeWidth="3" />
+              <line x1="50" y1="24" x2="50" y2="42" stroke="#fef2f2" strokeWidth="3" />
+              <line x1="34" y1="42" x2="34" y2="60" stroke="#fef2f2" strokeWidth="3" />
+              <line x1="66" y1="42" x2="66" y2="60" stroke="#fef2f2" strokeWidth="3" />
+              <line x1="50" y1="60" x2="50" y2="78" stroke="#fef2f2" strokeWidth="3" />
+            </>
+          )}
+        </g>
+      );
+
+    case 'moon_full':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <circle cx="50" cy="50" r="30" fill={f('#fef08a')} stroke={s('#ca8a04')} strokeWidth={sw} />
+          {detail && (
+            <>
+              <circle cx="38" cy="40" r="6" fill="#fde047" />
+              <circle cx="62" cy="56" r="8" fill="#fde047" />
+              <circle cx="46" cy="64" r="4" fill="#fde047" />
+            </>
+          )}
+        </g>
+      );
+
+    case 'rocket':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <path d="M50 12 C64 26 66 48 64 68 H36 C34 48 36 26 50 12 Z" fill={f('#f8fafc')} stroke={s()} strokeWidth={sw} />
+          <polygon points="36,54 20,74 36,68" fill={f('#ef4444')} stroke={s()} strokeWidth={sw} />
+          <polygon points="64,54 80,74 64,68" fill={f('#ef4444')} stroke={s()} strokeWidth={sw} />
+          <polygon points="42,68 58,68 50,88" fill={f('#f97316')} stroke={s()} strokeWidth={sw} />
+          {!silhouette && <circle cx="50" cy="40" r="8" fill={f('#38bdf8')} stroke={s()} strokeWidth={2} />}
+        </g>
+      );
+
+    case 'train':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <rect x="20" y="34" width="60" height="36" rx="6" fill={f('#2563eb')} stroke={s()} strokeWidth={sw} />
+          <rect x="52" y="20" width="24" height="16" rx="3" fill={f('#ef4444')} stroke={s()} strokeWidth={sw} />
+          <rect x="26" y="22" width="10" height="14" rx="2" fill={f('#334155')} stroke={s()} strokeWidth={sw} />
+          <circle cx="32" cy="74" r="8" fill={f('#1e293b')} stroke={s()} strokeWidth={sw} />
+          <circle cx="52" cy="74" r="8" fill={f('#1e293b')} stroke={s()} strokeWidth={sw} />
+          <circle cx="70" cy="74" r="8" fill={f('#1e293b')} stroke={s()} strokeWidth={sw} />
+          {detail && <rect x="56" y="40" width="16" height="12" rx="2" fill="#bae6fd" />}
+        </g>
+      );
+
+    case 'soap':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <rect x="18" y="36" width="64" height="36" rx="18" fill={f('#f472b6')} stroke={s('#be185d')} strokeWidth={sw} />
+          {detail && (
+            <>
+              <rect x="28" y="46" width="44" height="16" rx="8" fill="none" stroke="#fbcfe8" strokeWidth="2.5" />
+              <circle cx="74" cy="24" r="6" fill="#bae6fd" stroke="#0284c7" strokeWidth="1.8" />
+              <circle cx="84" cy="34" r="4" fill="#bae6fd" stroke="#0284c7" strokeWidth="1.6" />
+            </>
+          )}
+        </g>
+      );
+
+    case 'rainbow':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <path d="M14 70 A36 36 0 0 1 86 70" fill="none" stroke={s('#ef4444')} strokeWidth={wireframe ? 3 : 7} />
+          <path d="M22 70 A28 28 0 0 1 78 70" fill="none" stroke={s('#facc15')} strokeWidth={wireframe ? 3 : 7} />
+          <path d="M30 70 A20 20 0 0 1 70 70" fill="none" stroke={s('#22c55e')} strokeWidth={wireframe ? 3 : 7} />
+          <path d="M38 70 A12 12 0 0 1 62 70" fill="none" stroke={s('#3b82f6')} strokeWidth={wireframe ? 3 : 6} />
+        </g>
+      );
+
+    case 'watering_can':
+      return (
+        <g strokeLinejoin="round" strokeLinecap="round">
+          <path d="M26 42 H60 V76 H26 Z" fill={f('#22c55e')} stroke={s()} strokeWidth={sw} />
+          <path d="M60 54 L82 36 L86 42 L60 66" fill={f('#16a34a')} stroke={s()} strokeWidth={sw} />
+          <path d="M26 46 C12 46 12 68 26 68" fill="none" stroke={s('#15803d')} strokeWidth={wireframe ? 3.2 : 5} />
+          <path d="M34 42 C34 26 52 26 52 42" fill="none" stroke={s('#15803d')} strokeWidth={wireframe ? 3.2 : 4.5} />
+        </g>
+      );
+
     case 'house':
     default:
       return (

@@ -99,7 +99,6 @@ export const LOCAL_AUDIO_KEYS = {
     matrix: 'prompt_matrix',
     visual_classification: 'prompt_odd',
     odd: 'prompt_odd',
-    number_sequence: 'prompt_pattern',
     analogy: 'prompt_analogy',
     cipher: 'prompt_pattern',
     pattern: 'prompt_pattern',
@@ -113,7 +112,6 @@ export const LOCAL_AUDIO_KEYS = {
     symmetry: 'prompt_symmetry',
     spatial: 'prompt_cube',
     cube: 'prompt_cube',
-    visual_attention: 'prompt_count',
     count: 'prompt_count',
     part_whole: 'prompt_part_puzzle',
     story_order: 'prompt_story_order',
@@ -140,13 +138,29 @@ export const LOCAL_AUDIO_KEYS = {
     part_union: 'prompt_part_union',
     part_xor: 'prompt_part_xor',
     missing_piece: 'prompt_part_missing',
+    mosaic_completion: 'prompt_part_missing',
     polyomino: 'prompt_part_puzzle',
+    count_target: 'prompt_count',
     color_order: 'prompt_memory_order',
     changed_frame: 'prompt_memory_change',
     recall_present: 'prompt_memory_recall',
     position_recall: 'prompt_memory_position',
   },
 };
+
+// Her sorunun metni benzersiz olduğu için sabit ses dosyası yerine doğrudan metnin okunması gereken alanlar
+const DYNAMIC_SPEECH_CATEGORIES = new Set(['verbal_antonym', 'number_sequence']);
+const DYNAMIC_SPEECH_SUBMODES = new Set([
+  'exact_match',
+  'spot_difference',
+  'number_matrix',
+  'symbol_equation',
+  'verbal_deduction',
+  'verbal_analogy',
+  'synonym',
+  'antonym',
+  'classification',
+]);
 
 const VALID_AUDIO_KEY_RE = /^[a-z0-9_-]+$/i;
 
@@ -293,6 +307,12 @@ export function resolveLocalAudioKey({
 
   // Alt-mod tabanlı soru yönergesi eşleştirme
   const normSubMode = typeof subMode === 'string' ? subMode.trim().toLowerCase() : '';
+  const normCategory = typeof category === 'string' ? category.trim().toLowerCase() : '';
+
+  if (DYNAMIC_SPEECH_SUBMODES.has(normSubMode) || DYNAMIC_SPEECH_CATEGORIES.has(normCategory)) {
+    return { key: null, lastCorrectIndex, lastWrongIndex };
+  }
+
   if (normSubMode && LOCAL_AUDIO_KEYS.SUBMODE_PROMPTS[normSubMode]) {
     return {
       key: LOCAL_AUDIO_KEYS.SUBMODE_PROMPTS[normSubMode],
@@ -302,7 +322,6 @@ export function resolveLocalAudioKey({
   }
 
   // Kategori tabanlı soru yönergesi eşleştirme
-  const normCategory = typeof category === 'string' ? category.trim().toLowerCase() : '';
   if (normCategory && LOCAL_AUDIO_KEYS.PROMPTS[normCategory]) {
     return {
       key: LOCAL_AUDIO_KEYS.PROMPTS[normCategory],

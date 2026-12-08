@@ -1,4 +1,4 @@
-import { ArrowLeft, Flame, Layers, Star, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft, Flame, Layers, Star, Timer, Volume2, VolumeX } from 'lucide-react';
 
 const BAR_COLORS = {
   indigo: 'bg-indigo-600',
@@ -23,6 +23,8 @@ export function GameHeader({
   voiceEnabled,
   onToggleVoice,
   flagNode = null,
+  isSpeedMode = false,
+  timeLeft = null,
 }) {
   const barColor = BAR_COLORS[accent] || BAR_COLORS.indigo;
   const clampedPct = Math.max(0, Math.min(100, progressPct));
@@ -57,6 +59,20 @@ export function GameHeader({
         </div>
 
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          {isSpeedMode && typeof timeLeft === 'number' && (
+            <div
+              className={`inline-flex items-center gap-1 px-2 py-1.5 sm:px-2.5 sm:py-1.5 rounded-xl border text-xs font-extrabold tabular-nums shrink-0 transition-colors ${
+                timeLeft <= 10
+                  ? 'bg-rose-50 border-rose-300 text-rose-700 animate-pulse'
+                  : 'bg-amber-50 border-amber-200 text-amber-800'
+              }`}
+              aria-label={`Kalan süre ${timeLeft} saniye`}
+            >
+              <Timer size={13} />
+              <span>{timeLeft} sn</span>
+            </div>
+          )}
+
           {levelLabel && onSelectLevel && (
             <button
               type="button"

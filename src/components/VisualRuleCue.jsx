@@ -1,7 +1,21 @@
 // Saf MEB Görsel Modunda okuma bilmeyen 1. sınıf öğrencilerinin alt-modu tek bakışta
 // ayırt edebilmesi için metinsiz / minimal görsel kural ipucu ikon şeridi.
 
-import { Eye, ArrowDown, ArrowLeft, Plus, Minus, Search, Layers, Scissors, Box, Sun, FlipHorizontal2 } from 'lucide-react';
+import {
+  Eye,
+  ArrowDown,
+  ArrowLeft,
+  Plus,
+  Minus,
+  Search,
+  Layers,
+  Scissors,
+  Box,
+  Sun,
+  FlipHorizontal2,
+  Grid2X2,
+  CopyCheck,
+} from 'lucide-react';
 
 export function VisualRuleCue({ question, compact = false }) {
   if (!question) return null;
@@ -98,6 +112,17 @@ export function VisualRuleCue({ question, compact = false }) {
           </>
         ),
       };
+    } else if (mode === 'mosaic_completion' || question.visualData?.layout === 'mosaic') {
+      cue = {
+        aria: 'Eksik mozaik parçasını bul',
+        tone: 'bg-emerald-50 border-emerald-200 text-emerald-800',
+        content: (
+          <>
+            <Grid2X2 size={15} />
+            <span className="font-black">→ ?</span>
+          </>
+        ),
+      };
     } else if (mode === 'polyomino' || question.visualData?.layout === 'polyomino') {
       cue = {
         aria: 'Parçaları birleştir',
@@ -109,6 +134,60 @@ export function VisualRuleCue({ question, compact = false }) {
             <span className="font-black">= ?</span>
           </>
         ),
+      };
+    }
+  } else if (cat === 'visual_attention') {
+    if (mode === 'exact_match') {
+      cue = {
+        aria: 'Birebir aynısını bul',
+        tone: 'bg-lime-50 border-lime-300 text-lime-900',
+        content: (
+          <>
+            <CopyCheck size={15} />
+            <span className="font-black">= ?</span>
+          </>
+        ),
+      };
+    } else if (mode === 'spot_difference') {
+      cue = {
+        aria: 'İki tablo arasındaki farkı bul',
+        tone: 'bg-amber-50 border-amber-300 text-amber-900',
+        content: (
+          <>
+            <Search size={14} />
+            <span className="font-black">≠ ?</span>
+          </>
+        ),
+      };
+    } else if (mode === 'count_target') {
+      cue = {
+        aria: 'Hedef şekli say',
+        tone: 'bg-lime-50 border-lime-300 text-lime-900',
+        content: (
+          <>
+            <Search size={14} />
+            <span className="font-black tabular-nums">1·2·3… ?</span>
+          </>
+        ),
+      };
+    }
+  } else if (cat === 'number_sequence') {
+    if (mode === 'number_matrix') {
+      cue = {
+        aria: 'Sayı matrisi kuralı',
+        tone: 'bg-amber-50 border-amber-200 text-amber-900',
+        content: (
+          <>
+            <Grid2X2 size={14} />
+            <span className="font-black">⊞ ?</span>
+          </>
+        ),
+      };
+    } else if (mode === 'symbol_equation') {
+      cue = {
+        aria: 'Sembol denklemi',
+        tone: 'bg-amber-50 border-amber-200 text-amber-900',
+        content: <span className="font-black">▲ + ● = ?</span>,
       };
     }
   } else if (cat === 'shadow_reflection') {

@@ -1,10 +1,14 @@
 import { GRADE_RULES } from '../config/gradeRules.js';
 
 const OPTION_IDS = ['A', 'B', 'C', 'D', 'E'];
-const SHAPES = ['circle', 'square', 'triangle', 'diamond', 'star', 'arrow'];
+const SHAPES = ['circle', 'square', 'triangle', 'diamond', 'star', 'arrow', 'hexagon', 'pentagon', 'cross', 'crescent'];
+const DIR_SHAPES = ['arrow', 'triangle', 'crescent', 'semicircle'];
+const INNER_SHAPES = ['circle', 'square', 'triangle', 'star', 'diamond', 'cross'];
 const COLORS = ['#2563eb', '#dc2626', '#16a34a', '#ea580c', '#9333ea', '#0891b2'];
-const FILLS = ['solid', 'outline', 'dotted'];
-const SEGMENTS = ['top', 'right', 'bottom', 'left', 'diag1', 'diag2', 'midH', 'midV'];
+const BASIC_FILLS = ['solid', 'outline', 'dotted'];
+const ADVANCED_FILLS = ['solid', 'outline', 'dotted', 'striped', 'half'];
+const CORNER_POSITIONS = ['tl', 'tr', 'bl', 'br'];
+const FRAMES = ['solid', 'dashed', 'double'];
 
 function randInt(max, random) {
   return Math.floor(random() * max);
@@ -56,11 +60,14 @@ function makeGridMarkerOptions(answerCell, gridSize, optionCount, random) {
 function makeCountTargetQuestion(grade, level, index, optionCount, random) {
   const gridSize = level >= 3 || grade >= 3 ? 4 : 3;
   const totalCells = gridSize * gridSize;
-  const targetShape = SHAPES[(index + level) % SHAPES.length];
-  const targetColor = COLORS[(index + grade) % COLORS.length];
-  const targetFill = level >= 3 ? FILLS[(index + level) % FILLS.length] : 'solid';
+  const shapePool = level <= 2 ? SHAPES.slice(0, 6) : SHAPES;
+  const fillPool = level >= 4 ? ADVANCED_FILLS : BASIC_FILLS;
+
+  const targetShape = shapePool[(index + level + randInt(shapePool.length, random)) % shapePool.length];
+  const targetColor = COLORS[(index + grade + randInt(COLORS.length, random)) % COLORS.length];
+  const targetFill = level >= 3 ? fillPool[(index + level) % fillPool.length] : 'solid';
   const targetRotation =
-    level >= 4 && (targetShape === 'arrow' || targetShape === 'triangle')
+    level >= 4 && DIR_SHAPES.includes(targetShape)
       ? [0, 90, 180, 270][(index + grade) % 4]
       : 0;
 
@@ -78,10 +85,10 @@ function makeCountTargetQuestion(grade, level, index, optionCount, random) {
   const distractorPool = [
     { ...target, color: COLORS[(COLORS.indexOf(targetColor) + 1) % COLORS.length] },
     { ...target, color: COLORS[(COLORS.indexOf(targetColor) + 2) % COLORS.length] },
-    { ...target, shape: SHAPES[(SHAPES.indexOf(targetShape) + 1) % SHAPES.length] },
-    { ...target, shape: SHAPES[(SHAPES.indexOf(targetShape) + 2) % SHAPES.length] },
-    { ...target, fill: FILLS[(FILLS.indexOf(targetFill) + 1) % FILLS.length] },
-    ...(targetShape === 'arrow' || targetShape === 'triangle'
+    { ...target, shape: shapePool[(shapePool.indexOf(targetShape) + 1) % shapePool.length] },
+    { ...target, shape: shapePool[(shapePool.indexOf(targetShape) + 2) % shapePool.length] },
+    { ...target, fill: fillPool[(fillPool.indexOf(targetFill) + 1) % fillPool.length] },
+    ...(level >= 3 && DIR_SHAPES.includes(targetShape)
       ? [{ ...target, rotation: (targetRotation + 90) % 360 }, { ...target, rotation: (targetRotation + 180) % 360 }]
       : []),
   ];
@@ -100,7 +107,7 @@ function makeCountTargetQuestion(grade, level, index, optionCount, random) {
   const { options, correctOptionId } = makeNumericOptions(targetCount, optionCount, random);
   const promptText =
     level >= 3
-      ? 'Yukarıdaki hedef şeklin (aynı şekil, renk ve dolguyla) tabloda kaç tane olduğunu bul.'
+      ? 'Yukarıdaki hedef şeklin (aynı şekil, renk, dolgu ve yönle) tabloda kaç tane olduğunu bul.'
       : 'Yukarıdaki hedef şekilden tabloda tam kaç tane var?';
 
   return {
@@ -109,6 +116,8 @@ function makeCountTargetQuestion(grade, level, index, optionCount, random) {
     grade,
     level,
     difficulty: level,
+    ruleType: 'count_target',
+    audioKey: 'prompt_count',
     promptText,
     voiceText: promptText,
     explanation: `Tablo satır satır tarandığında hedef şekille birebir aynı olan toplam ${targetCount} kare bulunur.`,
@@ -133,12 +142,16 @@ function makeCountTargetQuestion(grade, level, index, optionCount, random) {
 function makeSpotDifferenceQuestion(grade, level, index, optionCount, random) {
   const gridSize = level >= 4 || (grade >= 3 && level >= 3) ? 4 : 3;
   const totalCells = gridSize * gridSize;
-  const baseFlat = Array.from({ length: totalCells }, (_, i) => ({
-    shape: SHAPES[(i + index + level) % SHAPES.length],
-    color: COLORS[(i * 2 + grade + index) % COLORS.length],
-    fill: level >= 3 && i % 3 === 0 ? 'outline' : 'solid',
-    rotation: level >= 4 && (SHAPES[(i + index + level) % SHAPES.length] === 'arrow') ? 90 * (i % 4) : 0,
-  }));
+  const shapePool = level <= 2 ? SHAPES.slice(0, 6) : SHAPES;
+  const baseFlat = Array.from({ length: totalCells }, (_, i) => {
+    const sh = shapePool[(i + index + level) % shapePool.length];
+    return {
+      shape: sh,
+      color: COLORS[(i * 2 + grade + index) % COLORS.length],
+      fill: level >= 4 && i % 3 === 0 ? 'striped' : level >= 3 && i % 3 === 0 ? 'outline' : 'solid',
+      rotation: level >= 4 && DIR_SHAPES.includes(sh) ? 90 * (i % 4) : 0,
+    };
+  });
 
   const diffCell = randInt(totalCells, random);
   const afterFlat = baseFlat.map((cell, i) => {
@@ -146,7 +159,7 @@ function makeSpotDifferenceQuestion(grade, level, index, optionCount, random) {
     if (level >= 4) {
       return {
         ...cell,
-        fill: cell.fill === 'solid' ? 'dotted' : 'solid',
+        fill: cell.fill === 'solid' ? 'half' : cell.fill === 'striped' ? 'dotted' : 'solid',
       };
     }
     if (level >= 2) {
@@ -157,7 +170,7 @@ function makeSpotDifferenceQuestion(grade, level, index, optionCount, random) {
     }
     return {
       ...cell,
-      shape: SHAPES[(SHAPES.indexOf(cell.shape) + 1) % SHAPES.length],
+      shape: shapePool[(shapePool.indexOf(cell.shape) + 1) % shapePool.length],
     };
   });
 
@@ -178,6 +191,7 @@ function makeSpotDifferenceQuestion(grade, level, index, optionCount, random) {
     grade,
     level,
     difficulty: level,
+    ruleType: 'spot_difference',
     promptText: 'İki tabloyu dikkatlice karşılaştır. Farklı olan tek kare hangisidir?',
     voiceText: 'İki tabloyu karşılaştır ve farklı olan tek karenin yerini seç.',
     explanation: `İki tablo arasında yalnızca ${diffRow}. satır, ${diffCol}. sütundaki kare farklıdır.`,
@@ -198,49 +212,88 @@ function makeSpotDifferenceQuestion(grade, level, index, optionCount, random) {
   };
 }
 
-// MOD 3: Görsel Akış / Adım Adım Tamamlama (Neden-Sonuç / Çizgi Büyüme Akışı)
-function makeVisualProgressionQuestion(grade, level, index, optionCount, random) {
-  const color = COLORS[(index + grade) % COLORS.length];
-  const order = shuffle(SEGMENTS, random);
-  const startCount = level >= 3 ? 2 : 1;
-  const step = 1;
-  const seqLength = 4;
-  const blankIdx = level >= 4 ? 1 + (index % 2) : seqLength - 1;
+// MOD 3: GERÇEK MEB GÖRSEL DİKKAT — BİREBİR EŞİNİ BUL (Exact Visual Discrimination)
+function makeExactMatchQuestion(grade, level, index, optionCount, random) {
+  const shapePool = level >= 3 ? [...DIR_SHAPES, 'hexagon', 'pentagon', 'star', 'diamond'] : ['circle', 'square', 'triangle', 'diamond', 'star', 'arrow'];
+  // exact_match kartında her zaman iç şekil olduğundan dotted merkez noktası iç şeklin altında kalır; yalnızca belirgin dolgular kullanılır
+  const fillPool = ['solid', 'outline', 'striped', 'half'];
 
-  const fullSeq = Array.from({ length: seqLength }, (_, i) => ({
-    kind: 'segments',
-    segs: order.slice(0, startCount + i * step).sort(),
-    color,
-  }));
-  const answer = fullSeq[blankIdx];
-  const masked = fullSeq.map((item, i) => (i === blankIdx ? null : item));
+  const outerShape = shapePool[(index + level + randInt(shapePool.length, random)) % shapePool.length];
+  const colorIdx = (index + grade + randInt(COLORS.length, random)) % COLORS.length;
+  const outerColor = COLORS[colorIdx];
+  const innerColor = COLORS[(colorIdx + 2) % COLORS.length];
+  const dotColor = COLORS[(colorIdx + 3) % COLORS.length];
 
-  const usedKeys = new Set([answer.segs.join('|')]);
-  const wrongItems = [];
-  const tryAdd = (segs) => {
-    const sorted = [...new Set(segs)].sort();
-    const key = sorted.join('|');
-    if (sorted.length > 0 && !usedKeys.has(key)) {
-      usedKeys.add(key);
-      wrongItems.push({ kind: 'segments', segs: sorted, color });
-    }
+  const fill = level >= 3 ? fillPool[randInt(fillPool.length, random)] : 'solid';
+  const rotation = DIR_SHAPES.includes(outerShape) && level >= 2 ? [0, 90, 180, 270][randInt(4, random)] : 0;
+  const innerShape = INNER_SHAPES[(index + level + randInt(INNER_SHAPES.length, random)) % INNER_SHAPES.length];
+  const cornerPos = CORNER_POSITIONS[randInt(CORNER_POSITIONS.length, random)];
+  const outerFrame = level >= 4 ? FRAMES[randInt(FRAMES.length, random)] : 'solid';
+  const hasCornerDot = level >= 2;
+
+  const target = {
+    kind: 'exact_match_card',
+    shape: outerShape,
+    color: outerColor,
+    fill,
+    rotation,
+    innerShape,
+    innerColor,
+    cornerDot: hasCornerDot ? { position: cornerPos, color: dotColor } : null,
+    outerFrame,
   };
 
-  // Yakın çeldiriciler: bir çizgi fazla, bir çizgi eksik veya yanlış çizgi eklenmiş
-  tryAdd(order.slice(0, answer.segs.length + 1));
-  if (answer.segs.length > 1) tryAdd(order.slice(0, answer.segs.length - 1));
-  for (let shift = 1; shift < SEGMENTS.length && wrongItems.length < optionCount - 1; shift += 1) {
-    const mutated = [...answer.segs.slice(0, -1), order[(answer.segs.length + shift) % SEGMENTS.length]];
-    tryAdd(mutated);
+  const otherColor = COLORS[(colorIdx + 1) % COLORS.length];
+  const otherInnerColor = COLORS[(colorIdx + 4) % COLORS.length];
+  const otherDotColor = COLORS[(colorIdx + 5) % COLORS.length];
+  const otherInnerShape = INNER_SHAPES[(INNER_SHAPES.indexOf(innerShape) + 1) % INNER_SHAPES.length];
+  const otherOuterShape = shapePool[(shapePool.indexOf(outerShape) + 1) % shapePool.length];
+  const otherCornerPos = CORNER_POSITIONS[(CORNER_POSITIONS.indexOf(cornerPos) + 1) % CORNER_POSITIONS.length];
+  const otherCornerPos2 = CORNER_POSITIONS[(CORNER_POSITIONS.indexOf(cornerPos) + 2) % CORNER_POSITIONS.length];
+  const otherFill = fillPool[(fillPool.indexOf(fill) + 1) % fillPool.length];
+  const otherFrame = FRAMES[(FRAMES.indexOf(outerFrame) + 1) % FRAMES.length];
+
+  // Her çeldirici hedeften YALNIZCA TEK BİR İNCE DETAYLA ayrılır!
+  const candidatePool = [];
+  if (hasCornerDot) {
+    candidatePool.push({ ...target, cornerDot: { position: otherCornerPos, color: dotColor } });
+    candidatePool.push({ ...target, cornerDot: { position: cornerPos, color: otherDotColor } });
+  }
+  candidatePool.push({ ...target, innerShape: otherInnerShape });
+  candidatePool.push({ ...target, innerColor: otherInnerColor });
+  if (DIR_SHAPES.includes(outerShape) && level >= 2) {
+    candidatePool.push({ ...target, rotation: (rotation + 90) % 360 });
+    candidatePool.push({ ...target, rotation: (rotation + 180) % 360 });
+  }
+  if (level >= 3) {
+    candidatePool.push({ ...target, fill: otherFill });
+  }
+  if (level >= 4) {
+    candidatePool.push({ ...target, outerFrame: otherFrame });
+    candidatePool.push({ ...target, cornerDot: { position: otherCornerPos2, color: dotColor } });
+  }
+  candidatePool.push({ ...target, color: otherColor });
+  candidatePool.push({ ...target, shape: otherOuterShape });
+
+  const seen = new Set([JSON.stringify(target)]);
+  const wrongItems = [];
+  for (const cand of shuffle(candidatePool, random)) {
+    const key = JSON.stringify(cand);
+    if (!seen.has(key)) {
+      seen.add(key);
+      wrongItems.push(cand);
+    }
+    if (wrongItems.length >= optionCount - 1) break;
   }
 
   const choices = shuffle(
     [
-      { visualData: answer, correct: true },
+      { visualData: target, correct: true },
       ...wrongItems.slice(0, optionCount - 1).map((visualData) => ({ visualData, correct: false })),
     ],
     random
   );
+
   let correctOptionId = OPTION_IDS[0];
   const options = choices.map((choice, idx) => {
     const id = OPTION_IDS[idx];
@@ -249,24 +302,28 @@ function makeVisualProgressionQuestion(grade, level, index, optionCount, random)
   });
 
   return {
-    id: `vatt_prog_${grade}_${level}_${index}_${Math.random().toString(36).slice(2, 7)}`,
+    id: `vatt_exact_${grade}_${level}_${index}_${Math.random().toString(36).slice(2, 7)}`,
     category: 'visual_attention',
     grade,
     level,
     difficulty: level,
-    promptText: 'Görsel akışta her adımda şekle yeni bir çizgi ekleniyor. Boş kutuya hangisi gelmelidir?',
-    voiceText: 'Görsel akışı takip et. Her adımda eklenen çizgiye göre boş kutuya hangi şekil gelmelidir?',
-    explanation: `Her adımda önceki şekil korunarak 1 yeni çizgi eklenir; soru işareti olan kutuda toplam ${answer.segs.length} çizgi olmalıdır.`,
+    ruleType: 'exact_match',
+    promptText: 'Yukarıdaki hedef kartın her detayıyla birebir aynısı hangi seçenekte?',
+    voiceText: hasCornerDot
+      ? 'Yukarıdaki kartın iç şekline, yönüne, rengine ve köşe noktasına dikkat et. Birebir aynısını seç.'
+      : 'Yukarıdaki kartın dış şekline, iç şekline ve renklerine dikkat et. Birebir aynısını seç.',
+    explanation: hasCornerDot
+      ? 'Doğru kart dış şekil, iç desen, renk, yön ve köşe noktası bakımından hedef kartla eksiksiz eşleşir; diğer şıkların her birinde küçük bir detay farklıdır.'
+      : 'Doğru kart dış şekil, iç şekil ve renkler bakımından hedef kartla eksiksiz eşleşir; diğer şıkların her birinde bir detay farklıdır.',
     visualData: {
-      layout: 'sequence',
-      sequence: masked,
+      layout: 'single',
+      item: target,
     },
     options,
     correctOptionId,
     questionData: {
-      mode: 'visual_progression',
-      blankIdx,
-      answer,
+      mode: 'exact_match',
+      target,
     },
   };
 }
@@ -283,5 +340,5 @@ export function generateVisualAttentionQuestion(grade = 1, level = 1, index = 0,
   if (mode === 1) {
     return makeSpotDifferenceQuestion(normalizedGrade, normalizedLevel, index, optionCount, random);
   }
-  return makeVisualProgressionQuestion(normalizedGrade, normalizedLevel, index, optionCount, random);
+  return makeExactMatchQuestion(normalizedGrade, normalizedLevel, index, optionCount, random);
 }
