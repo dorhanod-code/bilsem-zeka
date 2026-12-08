@@ -6,18 +6,6 @@ export const DEFAULT_VOICE_PROFILE_ID = 'cocuk';
 
 export const CHILD_VOICE_PROFILES = [
   {
-    id: 'ogretmen',
-    label: 'Öğretmen',
-    shortLabel: 'Öğretmen',
-    displayVoiceName: 'Emel',
-    displayLabel: 'Öğretmen (Emel)',
-    badge: 'Yumuşak & Şefkatli · Emel',
-    desc: 'Sıcak, şefkatli ve tane tane öğretmen sesi',
-    voiceName: 'Sulafat',
-    audioSource: 'emel',
-    shortCue: 'Sıcak ve tane tane bir öğretmen gibi Türkçe oku:',
-  },
-  {
     id: 'cocuk',
     label: 'Çocuk',
     shortLabel: 'Çocuk',
@@ -53,11 +41,23 @@ export const CHILD_VOICE_PROFILES = [
     audioSource: 'emel',
     shortCue: 'Heyecanlı bir oyun arkadaşı gibi Türkçe oku:',
   },
+  {
+    id: 'ogretmen',
+    label: 'Öğretmen',
+    shortLabel: 'Öğretmen',
+    displayVoiceName: 'Emel',
+    displayLabel: 'Öğretmen (Emel)',
+    badge: 'Yumuşak & Şefkatli · Emel',
+    desc: 'Sıcak, şefkatli ve tane tane öğretmen sesi',
+    voiceName: 'Sulafat',
+    audioSource: 'emel',
+    shortCue: 'Sıcak ve tane tane bir öğretmen gibi Türkçe oku:',
+  },
 ];
 
-// Arayüzde gösterilen iki ana yerel ses profili: Öğretmen (Emel) ve Çocuk (Leda)
+// Arayüzde gösterilen iki ana yerel ses profili: önce Çocuk (Leda), en sonda Öğretmen (Emel)
 export const PRIMARY_VOICE_PROFILES = CHILD_VOICE_PROFILES.filter(
-  (item) => item.id === 'ogretmen' || item.id === 'cocuk'
+  (item) => item.id === 'cocuk' || item.id === 'ogretmen'
 );
 
 // Eski kayıtlı profillerin veya doğrudan ses adlarının sorunsuz eşleşmesi
@@ -148,6 +148,31 @@ export const LOCAL_AUDIO_KEYS = {
   },
 };
 
+// Alt-mod Leda .wav dosyası yoksa Emel'e düşmeden önce ana kategori Leda .wav dosyasını dene
+const SUBMODE_LEDA_FALLBACKS = {
+  prompt_pictorial_analogy: 'prompt_analogy',
+  prompt_pictorial_odd: 'prompt_odd',
+  prompt_silhouette_shadow: 'prompt_shadow',
+  prompt_reflection: 'prompt_shadow',
+  prompt_reflection_double: 'prompt_shadow',
+  prompt_figure_ground_missing: 'prompt_figure_ground',
+  prompt_cube_count: 'prompt_cube',
+  prompt_cube_missing: 'prompt_cube',
+  prompt_cube_right: 'prompt_cube',
+  prompt_paper_fold: 'prompt_symmetry',
+  prompt_cube_top: 'prompt_cube',
+  prompt_cube_top_rotate: 'prompt_cube',
+  prompt_cube_net: 'prompt_cube',
+  prompt_cube_opposite: 'prompt_cube',
+  prompt_part_union: 'prompt_part_puzzle',
+  prompt_part_xor: 'prompt_part_puzzle',
+  prompt_part_missing: 'prompt_part_puzzle',
+  prompt_memory_order: 'prompt_memory',
+  prompt_memory_change: 'prompt_memory',
+  prompt_memory_recall: 'prompt_memory',
+  prompt_memory_position: 'prompt_memory',
+};
+
 const VALID_AUDIO_KEY_RE = /^[a-z0-9_-]+$/i;
 
 const AUDITORY_TOKEN_MAP = {
@@ -210,8 +235,9 @@ export function getPrimaryVoiceProfile(profileId) {
 
 /**
  * Seçili ses profiline göre yerel ses dosyası adaylarını öncelik sırasıyla döndürür:
- * - Leda (Çocuk): önce `/audio/leda/<dosyaAdi>.wav`, yoksa `/audio/<dosyaAdi>.mp3`
- * - Diğer tüm profiller: doğrudan `/audio/<dosyaAdi>.mp3`
+ * - Leda (Çocuk): önce `/audio/leda/<dosyaAdi>.wav`, yoksa ana kategori `/audio/leda/<fallback>.wav`,
+ *   en son çare olarak Emel `/audio/<dosyaAdi>.mp3`
+ * - Diğer profiller: doğrudan `/audio/<dosyaAdi>.mp3`
  */
 export function getLocalAudioCandidates(audioKey, voiceProfileId = DEFAULT_VOICE_PROFILE_ID) {
   const safeKey = typeof audioKey === 'string' ? audioKey.trim() : '';
@@ -219,7 +245,16 @@ export function getLocalAudioCandidates(audioKey, voiceProfileId = DEFAULT_VOICE
     return [];
   }
   if (isLedaVoiceProfile(voiceProfileId)) {
-    return [`/audio/leda/${safeKey}.wav`, `/audio/${safeKey}.mp3`];
+    const candidates = [`/audio/leda/${safeKey}.wav`];
+    const fallbackKey = SUBMODE_LEDA_FALLBACKS[safeKey];
+    if (fallbackKey && fallbackKey !== safeKey) {
+      candidates.push(`/audio/leda/${fallbackKey}.wav`);
+    }
+    candidates.push(`/audio/${safeKey}.mp3`);
+    if (fallbackKey && fallbackKey !== safeKey) {
+      candidates.push(`/audio/${fallbackKey}.mp3`);
+    }
+    return candidates;
   }
   return [`/audio/${safeKey}.mp3`];
 }
@@ -409,14 +444,18 @@ export function resolveLocalAudioKey({
 /**
  * Tarayıcı speechSynthesis yedeği için Türkçe ses seçimi:
  * 1) "Tolga" sesini kesinlikle eler.
- * 2) Önce "Emel", sonra "Google Türkçe" sesini seçer.
- * 3) Yoksa Tolga dışındaki uygun bir Türkçe sesi döndürür.
+ * 2) Önce "Google Türkçe" ve diğer doğal kadın Türkçe seslerini seçer.
+ * 3) Emel dışındaki diğer Türkçe sesleri dener.
+ * 4) "Emel" sesini yalnızca başka uygun Türkçe ses yoksa en son çare olarak seçer.
  */
 export function selectPreferredTurkishVoice(voices = []) {
   if (!Array.isArray(voices) || voices.length === 0) return null;
 
   const isTolga = (voice) =>
     /tolga/i.test(String(voice?.name || '')) || /tolga/i.test(String(voice?.voiceURI || ''));
+
+  const isEmel = (voice) =>
+    /emel/i.test(String(voice?.name || '')) || /emel/i.test(String(voice?.voiceURI || ''));
 
   const isTurkish = (voice) => {
     const lang = String(voice?.lang || '').toLowerCase();
@@ -426,27 +465,31 @@ export function selectPreferredTurkishVoice(voices = []) {
 
   const allowed = voices.filter((v) => v && !isTolga(v));
   const turkish = allowed.filter(isTurkish);
+  const nonEmelTurkish = turkish.filter((v) => !isEmel(v));
 
-  const emelTurkish = turkish.find((v) => /emel/i.test(String(v.name || '')));
-  if (emelTurkish) return emelTurkish;
-
-  const emelAny = allowed.find((v) => /emel/i.test(String(v.name || '')));
-  if (emelAny) return emelAny;
-
-  const googleTurkish = turkish.find((v) => /google/i.test(String(v.name || '')));
+  const googleTurkish = nonEmelTurkish.find((v) => /google/i.test(String(v.name || '')));
   if (googleTurkish) return googleTurkish;
 
   const googleByName = allowed.find(
-    (v) => /google/i.test(String(v.name || '')) && /türkçe|turkish|tr/i.test(String(v.name || ''))
+    (v) => !isEmel(v) && /google/i.test(String(v.name || '')) && /türkçe|turkish|tr/i.test(String(v.name || ''))
   );
   if (googleByName) return googleByName;
 
-  const preferredFemale = turkish.find((v) =>
+  const preferredFemale = nonEmelTurkish.find((v) =>
     /yelda|filiz|seda|aylin|zeynep|natural|online/i.test(String(v.name || ''))
   );
   if (preferredFemale) return preferredFemale;
 
-  return turkish[0] || null;
+  if (nonEmelTurkish[0]) return nonEmelTurkish[0];
+
+  // En son çare: Emel
+  const emelTurkish = turkish.find(isEmel);
+  if (emelTurkish) return emelTurkish;
+
+  const emelAny = allowed.find(isEmel);
+  if (emelAny) return emelAny;
+
+  return null;
 }
 
 export function buildChildTtsStyle({ voiceProfileId, tone = 'question' } = {}) {
