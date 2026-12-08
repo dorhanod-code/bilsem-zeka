@@ -12,7 +12,7 @@ service cloud.firestore {
       return request.auth != null
         && request.auth.token.firebase.sign_in_provider == 'google.com'
         && request.auth.token.email_verified == true
-        && request.auth.token.email == 'SIZIN_GMAIL_ADRESINIZ@gmail.com';
+        && request.auth.token.email == 'd.orhan.od@gmail.com';
     }
 
     function ownsUserDoc(userId) {
@@ -48,12 +48,28 @@ service cloud.firestore {
         && request.resource.data.updatedAt is int;
     }
 
+    function validErrorLog() {
+      return request.resource.data.keys().hasAll(['source', 'message'])
+        && request.resource.data.keys().size() <= 15
+        && request.resource.data.source is string
+        && request.resource.data.source.size() <= 120
+        && request.resource.data.message is string
+        && request.resource.data.message.size() <= 1000;
+    }
+
     // Kalıcı bulut kullanıcı belgeleri (Google ve Öğrenci PIN hesapları)
     match /users/{userId} {
       allow get: if ownsUserDoc(userId) || isAdmin();
       allow list: if isAdmin();
       allow create, update: if ownsUserDoc(userId) && validUserDoc(userId);
       allow delete: if isAdmin();
+    }
+
+    // Uygulama hata denetim kayıtları (Runtime Watchdog)
+    match /app_error_logs/{logId} {
+      allow create: if isAuthenticatedNonAnonymous() && validErrorLog();
+      allow read, delete: if isAdmin();
+      allow update: if false;
     }
 
     // Eski koleksiyondan güvenli tek yönlü geçiş için yalnızca okuma izni
