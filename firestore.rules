@@ -59,11 +59,16 @@ service cloud.firestore {
 
     // Kalıcı bulut kullanıcı belgeleri (Google ve Öğrenci PIN hesapları)
     match /users/{userId} {
-      allow get: if ownsUserDoc(userId) || isAdmin();
-      allow list: if isAdmin();
-      allow create, update: if ownsUserDoc(userId) && validUserDoc(userId);
-      allow delete: if isAdmin();
-    }
+  allow read, write: if (request.auth != null
+    && request.auth.token.firebase.sign_in_provider != 'anonymous'
+    && request.auth.uid == userId) || isAdmin();
+
+  match /{allSubcollections=**} {
+    allow read, write: if (request.auth != null
+      && request.auth.token.firebase.sign_in_provider != 'anonymous'
+      && request.auth.uid == userId) || isAdmin();
+  }
+}
 
     // Uygulama hata denetim kayıtları (Runtime Watchdog)
     match /app_error_logs/{logId} {
