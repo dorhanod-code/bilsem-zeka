@@ -228,7 +228,8 @@ function mergeProfilesSafely(localProfiles = [], cloudProfiles = []) {
           : existing;
       const other = winner === normalizedLocal ? existing : normalizedLocal;
       const mergedChecklist =
-        winner.coachChecklist?.weekKey === other.coachChecklist?.weekKey
+        winner.coachChecklist?.weekKey &&
+        winner.coachChecklist.weekKey === other.coachChecklist?.weekKey
           ? {
               weekKey: winner.coachChecklist.weekKey,
               completedDays: {
