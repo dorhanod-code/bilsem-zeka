@@ -464,8 +464,8 @@ function writeStore(data) {
 }
 
 // Bulut Öncelikli (Firestore-First) kullanıcı verisi yükleme:
-// Önce users/{uid} belgesini getDoc ile okur; varsa buluttaki gerçek adını, tüm puanlarını,
-// seviyelerini, yıldızlarını ve Hata Kutusu verilerini yükler. Yalnızca belge yoksa (!docSnap.exists()) oluşturur.
+// Önce users/{uid} belgesini getDoc ile okur; varsa yerel önbellekle güvenle birleştirir.
+// Yalnızca belge yoksa (!docSnap.exists()) oluşturur.
 async function hydrateUserFromCloud(user, { displayNameOverride = '' } = {}) {
   if (!isRealAuthenticatedUser(user)) {
     return { exists: false, profiles: [], activeProfileId: null, displayName: null };
@@ -509,24 +509,31 @@ async function hydrateUserFromCloud(user, { displayNameOverride = '' } = {}) {
       const cloudProfiles = Array.isArray(decoded)
         ? decoded.map(normalizeProfile).filter(Boolean)
         : [];
-      const cloudActiveId = cloudProfiles.some((p) => p.id === cloud.activeProfileId)
+      const local = readStore(uid);
+      const mergedProfiles =
+        local.profiles.length > 0
+          ? mergeProfilesSafely(local.profiles, cloudProfiles)
+          : cloudProfiles;
+      const mergedActiveId = mergedProfiles.some((p) => p.id === cloud.activeProfileId)
         ? cloud.activeProfileId
-        : cloudProfiles[0]?.id || null;
+        : mergedProfiles.some((p) => p.id === local.activeProfileId)
+          ? local.activeProfileId
+          : mergedProfiles[0]?.id || null;
       const cloudUpdatedAt = Number(cloud.updatedAt) || Date.now();
 
       writeLocalOnly(
         {
-          profiles: cloudProfiles,
-          activeProfileId: cloudActiveId,
-          updatedAt: cloudUpdatedAt,
+          profiles: mergedProfiles,
+          activeProfileId: mergedActiveId,
+          updatedAt: Math.max(local.updatedAt || 0, cloudUpdatedAt),
         },
         uid
       );
 
       return {
         exists: true,
-        profiles: cloudProfiles,
-        activeProfileId: cloudActiveId,
+        profiles: mergedProfiles,
+        activeProfileId: mergedActiveId,
         displayName: cloudDisplayName || resolveDisplayName(user, displayNameOverride),
       };
     }
@@ -1025,25 +1032,26 @@ export const storageService = {
           const cloudUpdatedAt = Number(cloud.updatedAt) || 0;
           const local = readStore(user.uid);
 
-          // Sadece buluttaki kayıt daha güncel veya yerelde kayıt yoksa yerel önbelleği güncelle
-          if (local.profiles.length > 0 && local.updatedAt > cloudUpdatedAt) {
-            return;
-          }
+          // Saat farkından dolayı güncelleme kaçırmamak için yerel ve bulut verisini güvenle birleştir
+          const mergedProfiles =
+            local.profiles.length > 0
+              ? mergeProfilesSafely(local.profiles, cloudProfiles)
+              : cloudProfiles;
 
-          const validLocalActive = cloudProfiles.some((p) => p.id === local.activeProfileId)
+          const validLocalActive = mergedProfiles.some((p) => p.id === local.activeProfileId)
             ? local.activeProfileId
             : null;
           const nextActiveId =
             validLocalActive ||
-            (cloudProfiles.some((p) => p.id === cloud.activeProfileId)
+            (mergedProfiles.some((p) => p.id === cloud.activeProfileId)
               ? cloud.activeProfileId
-              : cloudProfiles[0]?.id || null);
+              : mergedProfiles[0]?.id || null);
 
           writeLocalOnly(
             {
-              profiles: cloudProfiles,
+              profiles: mergedProfiles,
               activeProfileId: nextActiveId,
-              updatedAt: cloudUpdatedAt,
+              updatedAt: Math.max(local.updatedAt || 0, cloudUpdatedAt),
             },
             user.uid
           );
